@@ -29,7 +29,7 @@ jobs:
           fail: true
 
   plugin:
-    name: Typecheck, test and build
+    name: Lint, typecheck, test and build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,9 +40,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/lint/package-lock.json
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install lint dependencies (isolated, TypeScript 5 for typescript-eslint)
+        run: npm ci --prefix tools/lint
+
+      - name: Lint (eslint-plugin-obsidianmd)
+        run: npm run lint
 
       - name: Run tests
         run: npm test

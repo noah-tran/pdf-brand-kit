@@ -1,0 +1,49 @@
+name: Feature request
+description: Propose a new capability or an improvement
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        PDF Brand Kit stamps a reusable brand kit (logo, header, footer, page numbers, watermark) onto PDFs that already exist. It does not render notes to PDF, and it makes no network requests. Requests that fit this scope are the easiest to take on.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What should the plugin do? Describe the result you want, not the implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+      description: What do you do today instead, and which other tools or plugins did you consider?
+    validations:
+      required: false
+  - type: dropdown
+    id: os
+    attributes:
+      label: Where would you use it?
+      multiple: true
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Mobile (not supported yet)
+    validations:
+      required: false
+  - type: checkboxes
+    id: confidentiality
+    attributes:
+      label: Confidentiality
+      options:
+        - label: I have not attached or pasted any confidential PDF, document text or personal data.
+          required: true

@@ -1,7 +1,7 @@
 # ADR-0001: Stamp existing PDFs instead of rendering notes
 
 - **Date:** 2026-12-04
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 

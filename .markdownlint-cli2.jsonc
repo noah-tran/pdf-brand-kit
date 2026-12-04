@@ -3,11 +3,13 @@
   // the docs (long table rows, status header lines) are off.
   "config": {
     "MD013": false,
+    // Keep a Changelog repeats Added / Changed / Fixed under each release.
+    "MD024": { "siblings_only": true },
     "MD029": false,
     "MD033": false,
     "MD036": false,
     "MD041": false,
     "MD060": false
   },
-  "ignores": ["node_modules/**"]
+  "ignores": ["node_modules/**", "tools/lint/node_modules/**"]
 }

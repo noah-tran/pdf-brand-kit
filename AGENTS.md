@@ -25,6 +25,7 @@ Working values.
 - **Test command:** `npm test`
 - **Build command:** `npm run build` (`tsc --noEmit`, then esbuild production, then `check:no-network`)
 - **Typecheck command:** `npm run typecheck`
+- **Lint command:** `npm run lint` (Obsidian review rules; run `npm run lint:install` once; the tooling lives in `tools/lint` with its own TypeScript 5)
 
 ## Project rules
 

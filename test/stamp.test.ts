@@ -35,7 +35,8 @@ function find(page: PageText, str: string) {
 describe('preflight', () => {
   it('reports page count for a valid PDF', async () => {
     const r = await preflight(fixture('chromium-outline.pdf'));
-    expect(r).toEqual({ encrypted: false, pageCount: 4, title: expect.any(String), error: null });
+    expect(r).toMatchObject({ encrypted: false, pageCount: 4, error: null });
+    expect(typeof r.title).toBe('string');
     expect(r.title).not.toBe('');
   });
 

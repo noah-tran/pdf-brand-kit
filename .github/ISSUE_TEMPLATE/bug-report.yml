@@ -1,0 +1,104 @@
+name: Bug report
+description: Report a bug or unexpected behavior
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. PDF Brand Kit works on a PDF file, so the details about the PDF below matter a lot.
+
+        **Do not attach confidential PDFs.** Make a small sample PDF with no private content that shows the same problem, or describe the PDF instead. Do not paste secrets, client names or personal data into this issue.
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: Settings, Community plugins, PDF Brand Kit (for example 0.1.1).
+    validations:
+      required: true
+  - type: input
+    id: obsidian-version
+    attributes:
+      label: Obsidian version
+      description: Settings, General (for example 1.15.1).
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: pdf-source
+    attributes:
+      label: Which tool produced the PDF?
+      options:
+        - Obsidian built-in export
+        - Better Export PDF
+        - Other Obsidian plugin
+        - Not from Obsidian (another app, scanner or download)
+        - I am not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: pdf-protection
+    attributes:
+      label: Is the PDF encrypted, password-protected or digitally signed?
+      options:
+        - "No"
+        - Encrypted or password-protected
+        - Digitally signed
+        - Both encrypted and signed
+        - I am not sure
+    validations:
+      required: true
+  - type: input
+    id: header-footer-text
+    attributes:
+      label: Language and characters in the header and footer
+      description: For example "English only", "German with umlauts" or "contains Vietnamese or Chinese text". This version supports Western European characters (Windows-1252) only.
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened instead. Include any message shown by the plugin, and errors from the developer console (Ctrl+Shift+I, or Cmd+Option+I on macOS) if you have them.
+    validations:
+      required: true
+  - type: textarea
+    id: kit
+    attributes:
+      label: Kit settings (optional)
+      description: The relevant lines of your `kit.md` frontmatter, if the problem depends on the kit. Remove anything private.
+      render: yaml
+    validations:
+      required: false
+  - type: checkboxes
+    id: confidentiality
+    attributes:
+      label: Confidentiality
+      options:
+        - label: I have not attached or pasted any confidential PDF, document text or personal data.
+          required: true

@@ -1,6 +1,6 @@
 {
   "name": "pdf-brand-kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Stamp reusable brand kits (logo, colors, header, footer, page numbers, watermark) stored in your vault onto any PDF.",
   "license": "GPL-3.0-or-later",
@@ -9,6 +9,8 @@
     "dev": "node esbuild.config.mjs",
     "build": "tsc --noEmit && node esbuild.config.mjs production && npm run check:no-network",
     "check:no-network": "node scripts/check-no-network.mjs",
+    "lint": "node scripts/lint.mjs",
+    "lint:install": "npm ci --prefix tools/lint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

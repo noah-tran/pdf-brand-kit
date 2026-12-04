@@ -1,7 +1,7 @@
 Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 # Testing Guide — Brand Kit
 
@@ -18,6 +18,7 @@ How we verify the stamping core (automated, outside Obsidian) and the plugin (ma
 | Unit (core) | placeholders, kit schema, kit merge, WinAnsi, overlap geometry, package (de)serialization, Rhino mapping | `npm test` (or `npm test -- placeholders kit-schema kit-merge winansi overlap kit-package rhino-theme color`) |
 | Integration (core + real PDFs) | `stampPdf()` and `preflight()` on fixture PDFs: preservation checks, text extraction and positions with pdf.js, overlap check on real text boxes | `npm test -- stamp overlap` |
 | Guard | Import guard: `src/core` and `src/importers` import neither `obsidian` nor Node (`test/purity.test.ts`). Network guard: the bundle contains no network calls (`scripts/check-no-network.mjs`, run by `npm run build`) | `npm test -- purity` and `npm run check:no-network` |
+| Lint | Obsidian plugin review rules (`eslint-plugin-obsidianmd`) on `src/` and `test/`; the tooling is isolated in `tools/lint` (TypeScript 5 for `typescript-eslint`) | `npm run lint:install` once, then `npm run lint` |
 | Manual (Obsidian) | UI, vault I/O, two-step chain (mobile deferred until mobile support) | checklist 2.3 |
 
 ### 2.2 Core tests in detail
@@ -61,13 +62,13 @@ Set-up: a test vault with the plugin symlinked into `.obsidian/plugins/<id>/`, d
 **Stamping**
 
 - [ ] S1 File menu on a PDF → Stamp → `<name> (branded).pdf` appears next to it; original opens unchanged.
-- [ ] S2 Bookmarks panel of the output shows the same entries as the input; internal links jump to the same places.
+- [x] S2 Bookmarks panel of the output shows the same entries as the input; internal links jump to the same places.
 - [ ] S3 Password-protected PDF → clear message, nothing written.
 - [ ] S4 Corrupt PDF (truncated file) → clear message, nothing written.
-- [ ] S5 PDF with a same-name note that has `brand: X` → kit X preselected.
-- [ ] S6 `{prop:client}` prints the note's value; a value with accents such as "Zürich" renders correctly; a value with non-Latin characters shows `?` and the dialog warning.
+- [x] S5 PDF with a same-name note that has `brand: X` → kit X preselected.
+- [x] S6 `{prop:client}` prints the note's value; a value with accents such as "Zürich" renders correctly; a value with non-Latin characters shows `?` and the dialog warning.
 - [ ] S7 `brand-watermark: false` on the note → no watermark; dialog says "1 override".
-- [ ] S8 PDF with no same-name note but a Title in its metadata → `{title}` prints that Title; without a Title it prints the file name.
+- [x] S8 PDF with no same-name note but a Title in its metadata → `{title}` prints that Title; without a Title it prints the file name.
 - [ ] S9 Overwrite original on: output replaces the PDF and no `.brandkit-backup` file is left behind.
 
 **Kits**
@@ -80,7 +81,7 @@ Set-up: a test vault with the plugin symlinked into `.obsidian/plugins/<id>/`, d
 
 **Two-step chain**
 
-- [ ] C1 Built-in export into the vault → notice "Stamp with …?" (setting on) → output correct. Record: margins, whether the built-in export adds an outline and whether it shows a save dialog (open research items Q3/Q10).
+- [x] C1 Built-in export into the vault → notice "Stamp with …?" (setting on) → output correct. Record: margins, whether the built-in export adds an outline and whether it shows a save dialog (open research items Q3/Q10).
 - [ ] C2 Better Export PDF with its own header/footer on → overlap warning shown.
 - [ ] C3 Batch PDF Export combined PDF → bookmarks and TOC links survive stamping.
 - [ ] C4 Desktop "Stamp a PDF from disk…" with a PDF outside the vault.
@@ -89,7 +90,7 @@ Set-up: a test vault with the plugin symlinked into `.obsidian/plugins/<id>/`, d
 
 - [ ] X1 Export kit → `.brandkit.json`; import into a second vault → same output.
 - [ ] X2 Import with an existing name → Replace / Keep both work.
-- [ ] X3 Malformed file → "Not a brand kit file."
+- [x] X3 Malformed file → "Not a brand kit file."
 - [ ] B1 Insert content block → embed renders in reading view.
 - [ ] B2 Editing the block updates every embedding note.
 
@@ -111,6 +112,6 @@ Set-up: a test vault with the plugin symlinked into `.obsidian/plugins/<id>/`, d
 
 ## 3. Done when
 
-- [ ] Unit, integration and guard commands exist and pass in CI.
+- [x] Unit, integration and guard commands exist and pass in CI.
 - [ ] Manual checklist completed on Windows and macOS (mobile items deferred until mobile support).
 - [x] Header `Status` is set to `Approved` with approver name and date.

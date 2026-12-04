@@ -20,5 +20,5 @@ labels: task
 ## Verification command
 
 ```text
-npm test && npm run build
+npm run lint && npm test && npm run build
 ```

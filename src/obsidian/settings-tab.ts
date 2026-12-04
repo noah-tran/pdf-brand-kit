@@ -1,13 +1,23 @@
 import { debounce, normalizePath, Notice, PluginSettingTab, Setting, TFile } from 'obsidian';
-import type { App } from 'obsidian';
+import type { App, SettingDefinitionItem } from 'obsidian';
 import type BrandKitPlugin from './main';
 import { exportKitFlow, importKitFlow, importRhinoFlow } from './kit-sharing';
 import { confirm } from './pickers';
 import { DEFAULT_SETTINGS } from './settings';
 import { ensureFolder, errorMessage } from './vault-utils';
 
+/** Where the kits section draws its rows: a container (Obsidian before 1.13) or hosted inside the declarative list. */
+interface KitRows {
+  /** Removes everything drawn so far. */
+  reset(): void;
+  /** Returns an empty setting row placed after the previous one. */
+  next(): Setting;
+}
+
 export class BrandKitSettingTab extends PluginSettingTab {
-  private kitsEl!: HTMLElement;
+  private kitsEl?: HTMLElement;
+  /** Set while the declarative kits section (Obsidian 1.13 and later) is on screen. */
+  private hostedRows: KitRows | null = null;
   private renderToken = 0;
   private readonly refreshKits = debounce(() => void this.renderKits(), 400, true);
 
@@ -40,13 +50,7 @@ export class BrandKitSettingTab extends PluginSettingTab {
     this.kitsEl = containerEl.createDiv();
     void this.renderKits();
 
-    new Setting(containerEl)
-      .setName('New kit')
-      .addButton((b) => b.setButtonText('Create kit').onClick(() => void this.plugin.createKitFlow(() => this.display())))
-      .addButton((b) => b.setButtonText('Import kit…').onClick(() => void importKitFlow(this.plugin).then(() => this.display())))
-      .addButton((b) =>
-        b.setButtonText('Import Rhino theme…').onClick(() => void importRhinoFlow(this.plugin).then(() => this.display())),
-      );
+    this.addNewKitButtons(new Setting(containerEl).setName('New kit'), () => this.display());
 
     new Setting(containerEl).setName('Behavior').setHeading();
 
@@ -84,16 +88,148 @@ export class BrandKitSettingTab extends PluginSettingTab {
       );
   }
 
+  /**
+   * Declarative settings for Obsidian 1.13 and later (searchable in Settings). Obsidian does not call
+   * display() when this returns items; display() stays as the fallback for older versions. The same
+   * settings, labels and order as display().
+   */
+  override getSettingDefinitions(): SettingDefinitionItem[] {
+    return [
+      {
+        name: 'Kits root folder',
+        desc: 'Vault folder that holds one subfolder per brand kit.',
+        control: { type: 'text', key: 'kitsRoot', placeholder: DEFAULT_SETTINGS.kitsRoot },
+      },
+      {
+        name: 'Brand kits',
+        aliases: ['Default kit', 'Kits root folder not found', 'Create folder', 'Edit kit', 'Duplicate kit', 'Export kit', 'Delete kit'],
+        render: (setting) => this.renderKitsSection(setting),
+      },
+      {
+        name: 'New kit',
+        aliases: ['Create kit', 'Import kit', 'Import Rhino theme'],
+        render: (setting) => {
+          this.addNewKitButtons(setting.setName('New kit'), () => void this.renderKits());
+        },
+      },
+      {
+        type: 'group',
+        heading: 'Behavior',
+        items: [
+          {
+            name: 'Output name suffix',
+            desc: 'Added to the file name of a stamped PDF, for example "report (branded).pdf".',
+            control: { type: 'text', key: 'outputSuffix', placeholder: DEFAULT_SETTINGS.outputSuffix },
+          },
+          {
+            name: 'Offer to stamp new PDFs',
+            desc: 'When a PDF is created in the vault, show a notice that offers to stamp it.',
+            control: { type: 'toggle', key: 'offerToStampNewPdfs' },
+          },
+          {
+            name: 'Allow overwriting the original',
+            desc: 'Adds an "Overwrite original" switch to the stamp dialog. The original PDF is replaced and cannot be restored by this plugin.',
+            control: { type: 'toggle', key: 'allowOverwrite' },
+          },
+        ],
+      },
+    ];
+  }
+
+  /** Values are read from `plugin.settings` (the default); writes go through here to keep the side effects of display(). */
+  override async setControlValue(key: string, value: unknown): Promise<void> {
+    const settings = this.plugin.settings;
+    switch (key) {
+      case 'kitsRoot': {
+        const typed = typeof value === 'string' ? value.trim() : '';
+        settings.kitsRoot = typed === '' ? DEFAULT_SETTINGS.kitsRoot : normalizePath(typed);
+        await this.plugin.saveSettings();
+        this.refreshKits();
+        break;
+      }
+      case 'outputSuffix':
+        settings.outputSuffix = typeof value === 'string' ? value : DEFAULT_SETTINGS.outputSuffix;
+        await this.plugin.saveSettings();
+        break;
+      case 'offerToStampNewPdfs':
+        settings.offerToStampNewPdfs = value === true;
+        await this.plugin.saveSettings();
+        break;
+      case 'allowOverwrite':
+        settings.allowOverwrite = value === true;
+        await this.plugin.saveSettings();
+        break;
+      default:
+        break;
+    }
+  }
+
+  private addNewKitButtons(setting: Setting, refresh: () => void): Setting {
+    return setting
+      .addButton((b) => b.setButtonText('Create kit').onClick(() => void this.plugin.createKitFlow(refresh)))
+      .addButton((b) => b.setButtonText('Import kit…').onClick(() => void importKitFlow(this.plugin).then(refresh)))
+      .addButton((b) => b.setButtonText('Import Rhino theme…').onClick(() => void importRhinoFlow(this.plugin).then(refresh)));
+  }
+
+  /** Draws the kits section inside the declarative list: the given row is the first row, the rest follow it. */
+  private renderKitsSection(host: Setting): () => void {
+    let extras: Setting[] = [];
+    let last: HTMLElement = host.settingEl;
+    let hostUsed = false;
+    const removeExtras = (): void => {
+      for (const extra of extras) extra.settingEl.remove();
+      extras = [];
+      last = host.settingEl;
+      hostUsed = false;
+    };
+    const rows: KitRows = {
+      reset: () => {
+        removeExtras();
+        host.clear();
+        host.setName('');
+        host.setDesc('');
+        host.settingEl.addClass('pdf-brand-kit-hidden');
+      },
+      next: () => {
+        if (!hostUsed) {
+          hostUsed = true;
+          host.settingEl.removeClass('pdf-brand-kit-hidden');
+          return host;
+        }
+        const row = new Setting(host.settingEl.parentElement ?? this.containerEl);
+        last.after(row.settingEl);
+        last = row.settingEl;
+        extras.push(row);
+        return row;
+      },
+    };
+    this.hostedRows = rows;
+    rows.reset();
+    void this.renderKits();
+    return () => {
+      if (this.hostedRows === rows) this.hostedRows = null;
+      removeExtras();
+    };
+  }
+
+  /** Called after a kit was created or imported. */
+  private refreshAfterKitChange(): void {
+    if (this.hostedRows) void this.renderKits();
+    else this.display();
+  }
+
   private async renderKits(): Promise<void> {
     const token = ++this.renderToken;
     const store = this.plugin.store;
     const kits = await store.list();
     if (token !== this.renderToken) return;
-    const el = this.kitsEl;
-    el.empty();
+    const rows = this.hostedRows ?? this.containerRows();
+    if (!rows) return;
+    rows.reset();
 
     if (!store.rootExists()) {
-      new Setting(el)
+      rows
+        .next()
         .setName('Kits root folder not found')
         .setDesc(`Folder not found: ${store.root}. Create it?`)
         .addButton((b) =>
@@ -110,18 +246,20 @@ export class BrandKitSettingTab extends PluginSettingTab {
     }
 
     if (kits.length === 0) {
-      new Setting(el)
+      rows
+        .next()
         .setName('No brand kits yet.')
         .addButton((b) =>
           b
             .setButtonText('Create your first kit')
             .setCta()
-            .onClick(() => void this.plugin.createKitFlow(() => this.display())),
+            .onClick(() => void this.plugin.createKitFlow(() => this.refreshAfterKitChange())),
         );
       return;
     }
 
-    new Setting(el)
+    rows
+      .next()
       .setName('Default kit')
       .setDesc('Used when a PDF has no note with a "brand" property.')
       .addDropdown((dd) => {
@@ -134,9 +272,9 @@ export class BrandKitSettingTab extends PluginSettingTab {
         });
       });
 
-    new Setting(el).setName('Brand kits').setHeading();
+    rows.next().setName('Brand kits').setHeading();
     for (const kit of kits) {
-      const row = new Setting(el).setName(kit.name);
+      const row = rows.next().setName(kit.name);
       if (kit.error) {
         row.setDesc(`This kit has a problem: ${kit.error}`);
         row.descEl.addClass('pdf-brand-kit-error');
@@ -201,5 +339,12 @@ export class BrandKitSettingTab extends PluginSettingTab {
           }),
       );
     }
+  }
+
+  /** Rows drawn into the container made by display() (Obsidian before 1.13). */
+  private containerRows(): KitRows | null {
+    const el = this.kitsEl;
+    if (!el) return null;
+    return { reset: () => el.empty(), next: () => new Setting(el) };
   }
 }

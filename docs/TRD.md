@@ -122,7 +122,7 @@ band-left-mm: 18
 band-right-mm: 18
 first-page-header: true            # F12
 first-page-footer: true
-first-page-number: false
+first-page-number: true
 tags: [brand-kit]
 ---
 
@@ -157,7 +157,7 @@ Rules:
 
 Text is NFC-normalized, then converted to WinAnsi. All output text goes through this conversion before drawing: typographic characters (curly quotes, dashes, ellipsis, bullet) map to their WinAnsi equivalents, and any other character outside WinAnsi is replaced with `?` and reported as an `unsupported-characters` warning. Unknown placeholders are printed as-is (visible typo, not silent loss).
 
-#### Single-file kit (F8): `<name>.brandkit.json` (pending D4)
+#### Single-file kit (F8): `<name>.brandkit.json` (D4 default)
 
 ```json
 {
@@ -247,7 +247,7 @@ Stamping behaviour (from the prototype):
 
 Runtime dependencies are bundled into `main.js`; all must be GPL-3.0-compatible (for example MIT, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0). This project itself is GPL-3.0-or-later ([ADR-0004](decisions/0004-license-gpl-3-or-later.md)). Sizes are minified + gzip from research Q1.
 
-Matches `package.json`. The production `main.js` is about 270 KB gzipped, almost all of it `@cantoo/pdf-lib` and its own dependencies.
+Runtime and build dev dependencies match `package.json`; the lint-only dev dependencies match `tools/lint/package.json`. The production `main.js` is about 270 KB gzipped, almost all of it `@cantoo/pdf-lib` and its own dependencies.
 
 | Package | Use | License | Where | Status |
 | --- | --- | --- | --- | --- |
@@ -258,6 +258,12 @@ Matches `package.json`. The production `main.js` is about 270 KB gzipped, almost
 | `typescript` ^7.0.2 | Type check (`tsc --noEmit`) | Apache-2.0 | dev only | — |
 | `vitest` ^5.1.2 | Tests | MIT | dev only | — |
 | `@types/node` ^26.6.11 | Node typings for tests and scripts | MIT | dev only | — |
+| `eslint` ^9.39.0 | Linter; runs the Obsidian review rules (`npm run lint`) | MIT | dev only, `tools/lint` | — |
+| `typescript-eslint` ^8.35.1 | TypeScript parser and type-checked rules for ESLint | MIT | dev only, `tools/lint` | — |
+| `eslint-plugin-obsidianmd` ^0.6.0 | Obsidian community plugin review rules | MIT | dev only, `tools/lint` | The plugin directory's automated review uses the latest rules |
+| `typescript` ~5.9.3 (lint only) | JavaScript compiler API that `typescript-eslint` needs | Apache-2.0 | dev only, `tools/lint` | — |
+
+The lint tooling lives in its own package, `tools/lint`, with its own lockfile. The build uses TypeScript 7 (the native compiler, which has no JavaScript API), but `typescript-eslint` 8 supports only TypeScript up to 6.0, so linting uses a separate TypeScript 5 that never touches the build. Install it with `npm run lint:install` (CI: `npm ci --prefix tools/lint`); run it with `npm run lint`.
 
 These are transitive dependencies of `@cantoo/pdf-lib`, bundled into `main.js`; none is a direct dependency of this project:
 

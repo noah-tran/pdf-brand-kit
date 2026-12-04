@@ -49,7 +49,7 @@ describe('purity of src/core and src/importers', () => {
   });
 
   it.each(files.map((f) => [f.slice(root.length + 1).replace(/\\/g, '/'), f]))('%s has no forbidden imports', (_name, file) => {
-    expect(violations(readFileSync(file as string, 'utf8'))).toEqual([]);
+    expect(violations(readFileSync(file, 'utf8'))).toEqual([]);
   });
 
   it('does not use Buffer or process in core code', () => {

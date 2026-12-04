@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Planned for 0.1.1 (patch release: housekeeping for the Obsidian plugin review and documentation; no new features, no kit-schema change).
+
+### Added
+
+- `npm run lint`: lints the plugin with `eslint-plugin-obsidianmd` (the rules the Obsidian plugin directory's automated review runs). The lint tooling is isolated in `tools/lint` with its own lockfile and TypeScript 5, because `typescript-eslint` cannot use the TypeScript 7 compiler of the build; the build is unchanged. CI runs the lint step.
+- GitHub issue forms for bug reports (plugin and Obsidian version, OS, PDF source, encryption or signature, header and footer text) and feature requests, replacing the Markdown templates for both.
+
+### Changed
+
+- The stamp dialog preview reads the device pixel ratio, window height and canvas document from its own element (`win`, `doc`) instead of the active window, so it is correct in a pop-out window.
+- The settings tab now also provides declarative setting definitions (Obsidian 1.13 and later), so its settings can be found with the search in Settings. The settings, labels, order and behavior are the same; the kits section (default kit, per-kit buttons, empty states) is drawn by render items. `display()` stays as the fallback for Obsidian before 1.13.
+- Destructive confirm buttons use `setDestructive()` when Obsidian provides it (1.13.0 and later) together with `setCta()`, instead of the deprecated `setWarning()`, so they look as before; older versions get the `mod-warning` style. `minAppVersion` stays 1.8.7: every API the plugin requires is in 1.8.7, and the 1.13 APIs (declarative settings, `setDestructive`) are used only when Obsidian provides them.
+- Two lint findings in the tests fixed (an unnecessary type assertion and an unsafe `any` assignment).
+- Documentation: ADR-0001 is Accepted, the implementation plan, testing guide and release checklist are ticked where evidence exists, and RELEASE.md has a pre-release lint step.
+
+### Fixed
+
+- The TRD example kit showed `first-page-number: false`; the default in the code and README is `true`. The "(pending D4)" note on the single-file kit format now reads "D4 default".
+
+## [0.1.0] - 2026-12-05
+
+### Added
+
+- Plugin source for v0.1.0:
+  - Brand kits as plain vault files (`kit.md`, `assets/`, `blocks/`) with a form editor, a default kit and per-note `brand` and `brand-*` overrides.
+  - Stamp a vault PDF (file menu, command, or a notice for new PDFs) or, on desktop, a PDF from disk: logo, header, footer, page numbers, watermark, first-page options and placeholders. Bookmarks, internal links and metadata are kept; the dialog shows a first-page preview.
+  - Overlap warning when existing text sits in the header or footer band (with "Stamp anyway"), a mobile warning above 50 MB, and an overwrite option that keeps a backup until the write succeeds.
+  - Kit export and import as `.brandkit.json`, Rhino PDF Export theme import (logo copied into the kit), and content blocks.
+  - Guards: `test/purity.test.ts` (core stays free of Obsidian and Node imports) and `npm run check:no-network` (run by `npm run build`).
+- Initial repository structure.
+- PRD, APP-FLOW, TRD, IMPLEMENTATION-PLAN and TESTING-GUIDE for the Brand Kit plugin.
+- Research findings for the 12 research questions (`docs/research/brand-kit-findings.md`).
+- ADR-0001: stamp existing PDFs instead of rendering notes.
+
 ### Changed
 
 - `THIRD-PARTY-NOTICES.md` and the `main.js` banner now credit the Apache-2.0 code (from pdf.js and XPDF) that `@cantoo/pdf-lib` contains, with the license text.
@@ -26,16 +60,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A truncated or damaged PDF is rejected ("Could not read this PDF. Try re-saving or printing it to a new PDF, then stamp that file.") instead of being repaired into a stamped file with missing page content. Encrypted PDFs that contain text are still reported as password-protected.
 - Importing a Rhino PDF Export theme no longer adds the default kit's `{title}` to the right header next to the theme's own header text.
 - Dialogs of the plugin are closed when the plugin is disabled. A new PDF that is password-protected is no longer offered for stamping.
-
-### Added
-
-- Plugin source for v0.1.0 (not released yet):
-  - Brand kits as plain vault files (`kit.md`, `assets/`, `blocks/`) with a form editor, a default kit and per-note `brand` and `brand-*` overrides.
-  - Stamp a vault PDF (file menu, command, or a notice for new PDFs) or, on desktop, a PDF from disk: logo, header, footer, page numbers, watermark, first-page options and placeholders. Bookmarks, internal links and metadata are kept; the dialog shows a first-page preview.
-  - Overlap warning when existing text sits in the header or footer band (with "Stamp anyway"), a mobile warning above 50 MB, and an overwrite option that keeps a backup until the write succeeds.
-  - Kit export and import as `.brandkit.json`, Rhino PDF Export theme import (logo copied into the kit), and content blocks.
-  - Guards: `test/purity.test.ts` (core stays free of Obsidian and Node imports) and `npm run check:no-network` (run by `npm run build`).
-- Initial repository structure.
-- PRD, APP-FLOW, TRD, IMPLEMENTATION-PLAN and TESTING-GUIDE for the Brand Kit plugin.
-- Research findings for the 12 research questions (`docs/research/brand-kit-findings.md`).
-- ADR-0001: stamp existing PDFs instead of rendering notes.

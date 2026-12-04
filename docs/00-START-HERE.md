@@ -58,7 +58,7 @@ To turn it off, delete the text between `<!-- model-routing:start -->` and `<!--
 ├── versions.json               # Plugin version → minimum Obsidian version
 ├── styles.css                  # Plugin styles (classes prefixed pdf-brand-kit-)
 ├── esbuild.config.mjs          # Bundles src/obsidian/main.ts into main.js
-├── package.json                # Scripts (dev, build, test, typecheck, check:no-network) and dependencies
+├── package.json                # Scripts (dev, build, test, typecheck, lint, check:no-network) and dependencies
 ├── tsconfig.json
 ├── vitest.config.ts
 ├── src/                        # Plugin source
@@ -67,6 +67,8 @@ To turn it off, delete the text between `<!-- model-routing:start -->` and `<!--
 │   ├── ports/                  # Extension interfaces (KitStore, DocumentTarget)
 │   ├── obsidian/               # Everything that imports 'obsidian'
 │   └── platform/               # Desktop-only file pickers
+├── tools/
+│   └── lint/                   # Isolated ESLint tooling (own package.json, lockfile and TypeScript 5)
 ├── test/                       # Vitest tests, fixtures and helpers (purity.test.ts is the import guard)
 ├── .claude/
 │   └── agents/                 # Optional Claude Code model routing agents
@@ -86,7 +88,8 @@ To turn it off, delete the text between `<!-- model-routing:start -->` and `<!--
 ├── .github/
 │   ├── ISSUE_TEMPLATE/
 │   └── workflows/
-│       └── ci.yml              # Plugin test/build job and docs lint
+│       └── ci.yml              # Plugin lint/test/build job and docs lint
 └── scripts/
-    └── check-no-network.mjs    # Network guard: fails the build if main.js contains a network API
+    ├── check-no-network.mjs    # Network guard: fails the build if main.js contains a network API
+    └── lint.mjs                # Runs ESLint (eslint-plugin-obsidianmd) from tools/lint
 ```

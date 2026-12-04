@@ -1,7 +1,7 @@
 Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 # Implementation Plan — Brand Kit
 
@@ -35,7 +35,7 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Scope / files:** `docs/PRD.md` §2.7, `docs/decisions/`
 - **Acceptance criteria:**
   - [ ] Each decision has an ADR in `docs/decisions/` with status `Accepted`.
-  - [ ] PRD, APP-FLOW and TRD headers are `Approved`.
+  - [x] PRD, APP-FLOW and TRD headers are `Approved`.
 - **Verification:** review of `docs/decisions/README.md` index.
 
 ### M1: Stamping core
@@ -49,10 +49,10 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Scope / files:** `package.json`, `tsconfig.json`, `vitest.config.ts`, `test/purity.test.ts` (import guard for `src/core` and `src/importers`), `scripts/check-no-network.mjs` (network guard), `src/core/stamp.ts`, `src/core/placeholders.ts`
 - **Description:** port the throwaway stamping prototype (plain JavaScript on upstream `pdf-lib`) to TypeScript on the chosen library.
 - **Acceptance criteria:**
-  - [ ] `npm test` runs; `src/core` or `src/importers` importing `obsidian`, Node or Electron fails `test/purity.test.ts` (the import guard). There is no ESLint.
-  - [ ] `npm run check:no-network` fails when `main.js` contains `fetch(`, `XMLHttpRequest`, `requestUrl`, `WebSocket`, `sendBeacon` or `EventSource`; `npm run build` runs it after esbuild (the network guard).
-  - [ ] Stamping `fixtures/chromium-outline.pdf` keeps outline count, internal link count and Info fields (Title, Author, Producer, CreationDate, ModDate) equal to the input.
-  - [ ] English header, footer and watermark strings extract back unchanged from the stamped PDF. Test fixtures and sample kits use English text only.
+  - [x] `npm test` runs; `src/core` or `src/importers` importing `obsidian`, Node or Electron fails `test/purity.test.ts` (the import guard). Lint is separate: `npm run lint` (see `tools/lint`).
+  - [x] `npm run check:no-network` fails when `main.js` contains `fetch(`, `XMLHttpRequest`, `requestUrl`, `WebSocket`, `sendBeacon` or `EventSource`; `npm run build` runs it after esbuild (the network guard).
+  - [x] Stamping `fixtures/chromium-outline.pdf` keeps outline count, internal link count and Info fields (Title, Author, Producer, CreationDate, ModDate) equal to the input.
+  - [x] English header, footer and watermark strings extract back unchanged from the stamped PDF. Test fixtures and sample kits use English text only.
 - **Verification:** `npm test -- stamp purity`
 
 #### Task 1.2: Placeholders and kit merge
@@ -61,8 +61,8 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 1.1
 - **Scope / files:** `src/core/placeholders.ts`, `src/core/kit-merge.ts`, tests
 - **Acceptance criteria:**
-  - [ ] `{title} {date} {page} {pages} {file} {prop:x}` resolve; lists join with ", "; missing prop → empty; unknown placeholder kept verbatim.
-  - [ ] Whitelisted `brand-*` overrides apply; others are ignored with a warning.
+  - [x] `{title} {date} {page} {pages} {file} {prop:x}` resolve; lists join with ", "; missing prop → empty; unknown placeholder kept verbatim.
+  - [x] Whitelisted `brand-*` overrides apply; others are ignored with a warning.
 - **Verification:** `npm test -- placeholders kit-merge`
 
 #### Task 1.3: Page geometry
@@ -71,7 +71,7 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 1.1
 - **Scope / files:** `src/core/layout.ts`, fixtures `rotated-90.pdf`, `cropbox-offset.pdf`, `mixed-sizes.pdf`
 - **Acceptance criteria:**
-  - [ ] Header and footer land in the visible top and bottom bands for pages with `/Rotate` 0, 90, 180, 270, non-zero CropBox origin, and mixed A4/Letter pages (checked by text positions from pdf.js).
+  - [x] Header and footer land in the visible top and bottom bands for pages with `/Rotate` 0, 90, 180, 270, non-zero CropBox origin, and mixed A4/Letter pages (checked by text positions from pdf.js).
 - **Verification:** `npm test -- stamp` (the geometry tests live in `test/stamp.test.ts`)
 
 #### Task 1.4: WinAnsi text handling
@@ -80,9 +80,9 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 1.1
 - **Scope / files:** `src/core/winansi.ts`, tests
 - **Acceptance criteria:**
-  - [ ] Western European text (Windows-1252; for example "Zürich", "café") passes through unchanged and renders in each standard font (Helvetica, Times, Courier).
-  - [ ] Typographic characters (curly quotes, dashes, ellipsis, bullet) map to their WinAnsi equivalents.
-  - [ ] Any other character is replaced with `?` and returned in `warnings` as `unsupported-characters`, with the characters listed.
+  - [x] Western European text (Windows-1252; for example "Zürich", "café") passes through unchanged and renders in each standard font (Helvetica, Times, Courier).
+  - [x] Typographic characters (curly quotes, dashes, ellipsis, bullet) map to their WinAnsi equivalents.
+  - [x] Any other character is replaced with `?` and returned in `warnings` as `unsupported-characters`, with the characters listed.
 - **Verification:** `npm test -- winansi`
 
 #### Task 1.5: Pre-flight
@@ -91,8 +91,8 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 1.3
 - **Scope / files:** `src/core/overlap.ts`, `src/core/stamp.ts` (`preflight()`), `src/obsidian/pdf-preview.ts` (`extractTextBoxes`), `src/obsidian/stamp-modal.ts`
 - **Acceptance criteria:**
-  - [ ] Encrypted fixture → `{ encrypted: true }` without throwing; `preflight()` also returns the PDF Title metadata.
-  - [ ] Given text boxes in visual page coordinates (from pdf.js in the Obsidian layer), content inside a band the kit draws yields an `overlap` warning with the page number; bands hidden on page 1 do not warn.
+  - [x] Encrypted fixture → `{ encrypted: true }` without throwing; `preflight()` also returns the PDF Title metadata.
+  - [x] Given text boxes in visual page coordinates (from pdf.js in the Obsidian layer), content inside a band the kit draws yields an `overlap` warning with the page number; bands hidden on page 1 do not warn.
   - [ ] The stamp dialog runs the check on the input before stamping (first pages only; any failure skips the check) and offers "Stamp anyway".
 - **Verification:** `npm test -- stamp overlap`
 
@@ -102,7 +102,7 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** D3
 - **Scope / files:** `src/core/kit-schema.ts`
 - **Acceptance criteria:**
-  - [ ] Defaults, validation errors per field, unknown keys preserved, migration runner with a dummy v0 → v1 test, newer schema → read-only flag.
+  - [x] Defaults, validation errors per field, unknown keys preserved, migration runner with a dummy v0 → v1 test, newer schema → read-only flag.
 - **Verification:** `npm test -- kit-schema`
 
 ### M2: Plugin skeleton and stamp an existing PDF
@@ -114,8 +114,8 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Scope / files:** `manifest.json`, `esbuild.config.mjs`, `src/obsidian/main.ts`, `LICENSE`, `README.md`
 - **Acceptance criteria:**
   - [ ] `npm run build` produces `main.js`; plugin loads in a test vault with no console errors.
-  - [ ] `manifest.json` id/name per D1, `isDesktopOnly` per D10.
-  - [ ] `AGENTS.md` Project facts filled.
+  - [x] `manifest.json` id/name per D1, `isDesktopOnly` per D10.
+  - [x] `AGENTS.md` Project facts filled.
 - **Verification:** `npm run build` + manual load
 
 #### Task 2.2: Stamp a vault PDF with a hard-coded kit
@@ -157,7 +157,7 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Scope / files:** `src/obsidian/note-context.ts`, stamp modal
 - **Acceptance criteria:**
   - [ ] PDF with a same-name note having `brand: X` pre-selects kit X; otherwise default.
-  - [ ] `{prop:x}` reads that note's properties via `metadataCache`.
+  - [x] `{prop:x}` reads that note's properties via `metadataCache`.
 - **Verification:** manual checklist S5–S6
 
 ### M4: Two-step chain and overrides
@@ -186,8 +186,8 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Tier:** `fast-worker`
 - **Depends on:** 1.2, 3.3
 - **Acceptance criteria:**
-  - [ ] `first-page-*` keys hide header, footer or page number on page 1 only.
-  - [ ] Dialog shows the number of overrides in effect.
+  - [x] `first-page-*` keys hide header, footer or page number on page 1 only.
+  - [x] Dialog shows the number of overrides in effect.
 - **Verification:** `npm test -- stamp kit-merge` (first-page and override tests) + manual S7
 
 ### M5: Sharing and content blocks
@@ -199,7 +199,7 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Scope / files:** `src/core/kit-package.ts`, commands
 - **Acceptance criteria:**
   - [ ] Export → import on a second vault gives a kit whose stamped output is pixel-identical on fixture pages.
-  - [ ] Path traversal and > 20 MB packages are rejected.
+  - [x] Path traversal and > 20 MB packages are rejected.
 - **Verification:** `npm test -- kit-package` + manual X1–X3
 
 #### Task 5.2: Content blocks (F7)
@@ -220,7 +220,7 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Scope / files:** `src/importers/rhino-theme.ts`
 - **Description:** read the theme JSON format described in research Q6. Do not look at or copy Rhino's source code (GPL-3.0); use the README and a theme file exported by the app.
 - **Acceptance criteria:**
-  - [ ] Mapped fields per research Q6; summary lists unmapped fields.
+  - [x] Mapped fields per research Q6; summary lists unmapped fields.
 - **Verification:** `npm test -- rhino-theme`
 
 #### Task 6.2: First-page preview (F10)
@@ -239,7 +239,7 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Tier:** `fast-worker` + `user`
 - **Depends on:** M1–M5 (M6 optional)
 - **Acceptance criteria:**
-  - [ ] README covers: what it does, two-step workflow, kit format, sync folders (any synced folder works because kits are vault files), mobile limits, no network use.
+  - [x] README covers: what it does, two-step workflow, kit format, sync folders (any synced folder works because kits are vault files), mobile limits, no network use.
   - [ ] `docs/RELEASE.md` filled; release built by CI; submission PR to the community directory prepared by the owner.
 - **Verification:** `docs/RELEASE.md` checklist
 
