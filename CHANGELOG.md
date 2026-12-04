@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `THIRD-PARTY-NOTICES.md` and the `main.js` banner now credit the Apache-2.0 code (from pdf.js and XPDF) that `@cantoo/pdf-lib` contains, with the license text.
 - The project license is GPL-3.0-or-later (owner decision 2026-12-05, ADR-0004). `LICENSE` holds the GNU GPL version 3 text, the README carries the copyright and license notice, and the `main.js` banner names the license. The bundled libraries keep their own licenses (MIT, and 0BSD for tslib).
 - v0.1.0 is desktop-only (`isDesktopOnly: true`); mobile support is deferred until it has been tested on devices (ADR-0003). The code keeps its `Platform` guards. The manifest now names the author, and the description starts with a verb.
 - Added `THIRD-PARTY-NOTICES.md` (MIT notices of the bundled libraries) and a short license banner at the top of `main.js`. The README no longer lists tslib (0BSD). "Latin-1" in the UI and docs now reads "Western European characters (Windows-1252)", which is what the encoding supports.
