@@ -1,0 +1,313 @@
+import { Notice, Platform } from 'obsidian';
+import type { TFile } from 'obsidian';
+import type { App } from 'obsidian';
+import {
+  UNREADABLE_PDF_MESSAGE,
+  applyNoteOverrides,
+  findBandOverlaps,
+  preflight,
+  resolveTitle,
+  stampPdf,
+  validateKit,
+} from '../core';
+import type {
+  FieldError,
+  Kit,
+  PageTextBoxes,
+  PreflightResult,
+  StampAssets,
+  StampContext,
+  StampResult,
+  StampWarning,
+} from '../core';
+import type BrandKitPlugin from './main';
+import { getNoteInfo } from './note-context';
+import { extractTextBoxes } from './pdf-preview';
+import { confirm } from './pickers';
+import type { NoteInfo } from './note-context';
+import { errorMessage, formatNow, isVaultFile, sanitizeName, toArrayBuffer, trashOrThrow, uniquePath } from './vault-utils';
+
+/** Files above this size show a "Stamping…" notice. */
+export const PROGRESS_NOTICE_BYTES = 5 * 1024 * 1024;
+
+/** On mobile, files above this size get a warning before any work starts. */
+export const MOBILE_WARN_BYTES = 50 * 1024 * 1024;
+
+/**
+ * A failure while writing the output. The message already says what happened to the
+ * original file, so callers show it as is.
+ */
+export class OutputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OutputError';
+  }
+}
+
+/**
+ * On mobile, asks before working on a PDF above 50 MB (it can run out of memory).
+ * Resolves to true when it is fine to go on.
+ */
+export async function confirmLargeOnMobile(plugin: BrandKitPlugin, sizeBytes: number): Promise<boolean> {
+  if (!Platform.isMobile || sizeBytes <= MOBILE_WARN_BYTES) return true;
+  const mb = Math.round(sizeBytes / (1024 * 1024));
+  return confirm(
+    plugin.app,
+    'Large PDF',
+    `This PDF is ${mb} MB. Stamping a file this large on a phone or tablet can be slow or run out of memory. Continue?`,
+    'Continue',
+  );
+}
+
+export interface PreparedStamp {
+  kit: Kit;
+  /** Override keys applied from note properties. */
+  applied: string[];
+  assets: StampAssets;
+  ctx: StampContext;
+  /** Validation errors; stamping is blocked while there are any. */
+  errors: FieldError[];
+  readOnly: boolean;
+  /** Non-fatal problems found while loading assets (for example a missing logo). */
+  notes: string[];
+}
+
+/** User-facing message for a PDF that cannot be stamped, or null if it is fine. */
+export function preflightMessage(pre: PreflightResult): string | null {
+  if (pre.encrypted) return 'This PDF is password-protected.';
+  if (pre.error !== null) return UNREADABLE_PDF_MESSAGE;
+  return null;
+}
+
+/**
+ * Loads a kit, applies note overrides, reads the logo and builds the stamp context.
+ * `pdfTitle` is the PDF's Title metadata; it is the `{title}` fallback when no note matches.
+ */
+export async function prepareStamp(
+  plugin: BrandKitPlugin,
+  kitId: string,
+  info: NoteInfo,
+  pdfBaseName: string,
+  pdfTitle: string | null,
+): Promise<PreparedStamp> {
+  const loaded = await plugin.store.load(kitId);
+  const merged = applyNoteOverrides(loaded.kit, info.properties);
+  const kit = merged.kit;
+  const errors: FieldError[] = validateKit(kit);
+
+  const assets: StampAssets = {};
+  const notes: string[] = [];
+  for (const e of loaded.errors) {
+    notes.push(`Kit field "${e.key}" was invalid and the default was used. ${e.message}`);
+  }
+  if (kit.logo !== '' && kit['logo-position'] !== 'none') {
+    const ext = kit.logo.split('.').pop()?.toLowerCase() ?? '';
+    const type = ext === 'png' ? 'png' : ext === 'jpg' || ext === 'jpeg' ? 'jpg' : null;
+    if (!type) {
+      notes.push(`The logo is not a PNG or JPG file, so it was skipped: ${kit.logo}`);
+    } else {
+      try {
+        assets.logo = await plugin.store.readAsset(kitId, kit.logo);
+        assets.logoType = type;
+      } catch {
+        notes.push(`Logo file not found, so it was skipped: ${kit.logo}`);
+      }
+    }
+  }
+
+  const format = kit['date-format'].trim() === '' ? 'YYYY-MM-DD' : kit['date-format'];
+  const ctx: StampContext = {
+    title: resolveTitle(info.title, pdfTitle, pdfBaseName),
+    date: formatNow(format),
+    file: pdfBaseName,
+    properties: info.properties,
+  };
+  return { kit, applied: merged.applied, assets, ctx, errors, readOnly: loaded.readOnly, notes };
+}
+
+/** Text boxes of the input's first pages for the overlap check; null when they cannot be read. */
+export async function readTextBoxes(bytes: Uint8Array): Promise<PageTextBoxes[] | null> {
+  try {
+    return await extractTextBoxes(bytes, 3);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Overlap warnings for a prepared kit on the input's first pages. Any failure skips the check.
+ * A logo that did not load is not drawn, so it does not count as an overlap either.
+ */
+export function overlapWarnings(prepared: PreparedStamp, boxes: PageTextBoxes[] | null): StampWarning[] {
+  if (!boxes) return [];
+  const kit: Kit = prepared.assets.logo ? prepared.kit : { ...prepared.kit, logo: '' };
+  try {
+    return findBandOverlaps(kit, boxes);
+  } catch {
+    return [];
+  }
+}
+
+export function runStamp(input: Uint8Array, prepared: PreparedStamp): Promise<StampResult> {
+  return stampPdf(input, prepared.kit, prepared.assets, prepared.ctx);
+}
+
+export async function readPdf(app: App, file: TFile): Promise<Uint8Array> {
+  return new Uint8Array(await app.vault.readBinary(file));
+}
+
+/** Writes stamped bytes as a new file. Returns the created file. */
+export async function writeNewOutput(plugin: BrandKitPlugin, path: string, bytes: Uint8Array): Promise<TFile> {
+  plugin.watcher.markOwn(path);
+  try {
+    return await plugin.app.vault.createBinary(path, toArrayBuffer(bytes));
+  } catch (e) {
+    plugin.watcher.unmarkOwn(path);
+    throw e;
+  }
+}
+
+/**
+ * Overwrites an existing PDF without ever losing the original:
+ * 1. the original bytes are kept in memory and written to a sibling backup file
+ *    (`<name>.pdf.brandkit-backup`, not a .pdf, so it is never offered for stamping);
+ *    if that fails, nothing is changed;
+ * 2. the original file is modified;
+ * 3. on success the backup is deleted; on failure the original bytes are written back from
+ *    memory, and if even that fails the backup is kept and named in the error.
+ * Every failure is thrown as an OutputError whose message states the state of the original.
+ */
+export async function overwriteOutput(plugin: BrandKitPlugin, target: TFile, bytes: Uint8Array): Promise<TFile> {
+  const app = plugin.app;
+
+  if (!isVaultFile(app, target)) {
+    throw new OutputError('This PDF is outside the vault, so it cannot be overwritten. The original was not changed.');
+  }
+
+  let original: Uint8Array;
+  try {
+    original = new Uint8Array(await app.vault.readBinary(target));
+  } catch (e) {
+    throw new OutputError(`Could not read the original PDF (${errorMessage(e)}). The original was not changed.`);
+  }
+
+  let backup: TFile;
+  try {
+    const backupPath = await uniquePath(app, target.parent?.path ?? '', target.name, '.brandkit-backup');
+    backup = await app.vault.createBinary(backupPath, toArrayBuffer(original));
+  } catch (e) {
+    throw new OutputError(
+      `Could not create a backup of the original PDF (${errorMessage(e)}), so nothing was overwritten. The original was not changed.`,
+    );
+  }
+
+  try {
+    await app.vault.modifyBinary(target, toArrayBuffer(bytes));
+  } catch (e) {
+    const reason = errorMessage(e);
+    try {
+      await app.vault.modifyBinary(target, toArrayBuffer(original));
+    } catch (restoreError) {
+      throw new OutputError(
+        `Could not write the stamped PDF (${reason}) and could not restore the original (${errorMessage(restoreError)}). ` +
+          `The original is saved as "${backup.path}".`,
+      );
+    }
+    try {
+      await trashOrThrow(app, backup);
+    } catch (deleteError) {
+      throw new OutputError(
+        `Could not write the stamped PDF (${reason}). The original was restored, but the backup file "${backup.path}" could not be removed (${errorMessage(deleteError)}).`,
+      );
+    }
+    throw new OutputError(`Could not write the stamped PDF (${reason}). The original was restored.`);
+  }
+
+  try {
+    await trashOrThrow(app, backup);
+  } catch (e) {
+    new Notice(`The PDF was stamped, but the backup file "${backup.path}" could not be removed: ${errorMessage(e)}`);
+  }
+  return target;
+}
+
+export function defaultOutputName(plugin: BrandKitPlugin, baseName: string): string {
+  return `${baseName}${plugin.settings.outputSuffix}.pdf`;
+}
+
+/**
+ * Notice after a successful stamp, with warnings and an "Open" button.
+ * Never throws: the file is already written, so a problem here must not be reported as a failed stamp.
+ * The notice hides itself after 12 s (Obsidian's own timer; no timer of ours to clean up).
+ */
+export function announceResult(plugin: BrandKitPlugin, file: TFile, warnings: string[]): void {
+  let notice: Notice | null = null;
+  try {
+    const shown = new Notice('', 12000);
+    notice = shown;
+    const box = shown.messageEl;
+    box.empty();
+    box.createDiv({ text: `Stamped → ${file.name}` });
+    for (const w of warnings.slice(0, 4)) {
+      box.createDiv({ text: w, cls: 'pdf-brand-kit-notice-warning' });
+    }
+    if (warnings.length > 4) {
+      box.createDiv({ text: `…and ${warnings.length - 4} more warning(s).`, cls: 'pdf-brand-kit-notice-warning' });
+    }
+    const row = box.createDiv({ cls: 'pdf-brand-kit-notice-actions' });
+    row.createEl('button', { text: 'Open' }).addEventListener('click', () => {
+      shown.hide();
+      void plugin.app.workspace.getLeaf('tab').openFile(file);
+    });
+    row.createEl('button', { text: 'Dismiss' }).addEventListener('click', () => shown.hide());
+  } catch {
+    try {
+      notice?.hide();
+      new Notice(`Stamped → ${file.name}`);
+    } catch {
+      // Nothing more can be shown; the stamped file exists.
+    }
+  }
+}
+
+/** Stamps a vault PDF with a given kit without opening the dialog (used by the new-PDF notice). */
+export async function quickStamp(plugin: BrandKitPlugin, pdf: TFile, kitId: string): Promise<void> {
+  if (!isVaultFile(plugin.app, pdf)) {
+    new Notice('This PDF is outside the vault, so it cannot be stamped here.');
+    return;
+  }
+  if (!(await confirmLargeOnMobile(plugin, pdf.stat.size))) return;
+  const progress = new Notice('Stamping…', 0);
+  try {
+    const bytes = await readPdf(plugin.app, pdf);
+    const pre = await preflight(bytes);
+    const problem = preflightMessage(pre);
+    if (problem) {
+      new Notice(problem);
+      return;
+    }
+    const info = getNoteInfo(plugin.app, pdf);
+    const prepared = await prepareStamp(plugin, kitId, info, pdf.basename, pre.title);
+    if (prepared.errors.length > 0) {
+      new Notice(`This kit has errors (${prepared.errors[0]?.message ?? 'invalid'}). Open the kit editor to fix them.`);
+      return;
+    }
+    // Same overlap check as the dialog. With warnings, let the user decide in the dialog.
+    if (overlapWarnings(prepared, await readTextBoxes(bytes)).length > 0) {
+      progress.hide();
+      plugin.stampPdfFile(pdf);
+      return;
+    }
+    const result = await runStamp(bytes, prepared);
+    const typed = sanitizeName(`${pdf.basename}${plugin.settings.outputSuffix}`);
+    const base = typed === '' ? `${pdf.basename}${plugin.settings.outputSuffix}`.trim() : typed;
+    const out = await uniquePath(plugin.app, pdf.parent?.path ?? '', base, '.pdf');
+    const file = await writeNewOutput(plugin, out, result.bytes);
+    announceResult(plugin, file, [...prepared.notes, ...result.warnings.map((w) => w.message)]);
+  } catch (e) {
+    new Notice(`Could not stamp this PDF: ${errorMessage(e)}`);
+  } finally {
+    progress.hide();
+  }
+}
+

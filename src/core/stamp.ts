@@ -1,0 +1,287 @@
+// Stamp a kit (watermark, header, footer, logo, page numbers) onto an existing
+// PDF. PURE: bytes in, bytes out; no Obsidian, Node or DOM APIs.
+import {
+  EncryptedPDFError,
+  PDFDocument,
+  StandardFonts,
+  degrees,
+  rgb,
+  type Color,
+  type PDFFont,
+  type PDFImage,
+} from '@cantoo/pdf-lib';
+import { hexToRgb01 } from './color';
+import {
+  MM,
+  pageFrame,
+  rotateVector,
+  slotX,
+  toUser,
+  toUserAngle,
+  type Slot,
+} from './layout';
+import { fillPlaceholders, hasPageNumberPlaceholder } from './placeholders';
+import type {
+  Kit,
+  KitFont,
+  PreflightResult,
+  StampAssets,
+  StampContext,
+  StampResult,
+  StampWarning,
+} from './types';
+import { toWinAnsi } from './winansi';
+
+const FONT_NAMES: Record<KitFont, { regular: StandardFonts; bold: StandardFonts }> = {
+  helvetica: { regular: StandardFonts.Helvetica, bold: StandardFonts.HelveticaBold },
+  times: { regular: StandardFonts.TimesRoman, bold: StandardFonts.TimesRomanBold },
+  courier: { regular: StandardFonts.Courier, bold: StandardFonts.CourierBold },
+};
+
+const SLOTS: Slot[] = ['left', 'center', 'right'];
+const LOGO_GAP = 2 * MM;
+const RULE_GAP = 4; // points between the header row and its rule
+const RULE_THICKNESS = 0.6;
+
+function color(hex: string): Color {
+  const { r, g, b } = hexToRgb01(hex);
+  return rgb(r, g, b);
+}
+
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** Detect a PNG or JPEG by magic bytes; null when neither. */
+function sniffImage(bytes: Uint8Array): 'png' | 'jpg' | null {
+  if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return 'png';
+  }
+  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
+  return null;
+}
+
+/**
+ * `updateMetadata: false` keeps Producer, ModDate and the rest of Info untouched. `throwOnInvalidObject`
+ * makes a truncated or damaged file fail here, instead of being "repaired" into a stamped file with
+ * missing page content.
+ */
+const LOAD_OPTIONS = { updateMetadata: false, throwOnInvalidObject: true } as const;
+
+/**
+ * Called after a strict load failed. An encrypted file fails the strict load on its scrambled
+ * objects before the library reports the encryption, so ask a lenient load what is wrong.
+ */
+async function isEncryptedPdf(input: Uint8Array): Promise<boolean> {
+  try {
+    await PDFDocument.load(input, { updateMetadata: false });
+    return false;
+  } catch (e) {
+    return e instanceof EncryptedPDFError;
+  }
+}
+
+/** Cheap pre-checks before stamping. Never throws. */
+/** User-facing message for a PDF that the strict loader rejects as damaged or unreadable. */
+export const UNREADABLE_PDF_MESSAGE =
+  'Could not read this PDF. Try re-saving or printing it to a new PDF, then stamp that file.';
+
+export async function preflight(input: Uint8Array): Promise<PreflightResult> {
+  try {
+    const doc = await PDFDocument.load(input, LOAD_OPTIONS);
+    const title = doc.getTitle()?.trim();
+    return { encrypted: false, pageCount: doc.getPageCount(), title: title ? title : null, error: null };
+  } catch (e) {
+    if (e instanceof EncryptedPDFError || (await isEncryptedPdf(input))) {
+      let pageCount = 0;
+      try {
+        const doc = await PDFDocument.load(input, { updateMetadata: false, ignoreEncryption: true });
+        pageCount = doc.getPageCount();
+      } catch {
+        // page count stays 0: an encrypted file is rejected anyway
+      }
+      return { encrypted: true, pageCount, title: null, error: null };
+    }
+    return { encrypted: false, pageCount: 0, title: null, error: errorMessage(e) };
+  }
+}
+
+export async function stampPdf(
+  input: Uint8Array,
+  kit: Kit,
+  assets: StampAssets,
+  ctx: StampContext,
+): Promise<StampResult> {
+  let doc: PDFDocument;
+  try {
+    doc = await PDFDocument.load(input, LOAD_OPTIONS);
+  } catch (e) {
+    if (e instanceof EncryptedPDFError || (await isEncryptedPdf(input))) {
+      throw new Error('This PDF is encrypted. Remove the password protection and try again.', { cause: e });
+    }
+    throw new Error(UNREADABLE_PDF_MESSAGE, { cause: e });
+  }
+
+  const warnings: StampWarning[] = [];
+  const warned = new Set<string>();
+  const warnOnce = (key: string, warning: StampWarning) => {
+    if (warned.has(key)) return;
+    warned.add(key);
+    warnings.push(warning);
+  };
+
+  const names = FONT_NAMES[kit.font] ?? FONT_NAMES.helvetica;
+  const font = await doc.embedFont(names.regular);
+  const boldFont = await doc.embedFont(names.bold);
+
+  let logo: PDFImage | null = null;
+  if (assets.logo && assets.logo.length > 0 && kit['logo-position'] !== 'none') {
+    const type = sniffImage(assets.logo) ?? assets.logoType;
+    try {
+      logo = type === 'jpg' ? await doc.embedJpg(assets.logo) : await doc.embedPng(assets.logo);
+    } catch (e) {
+      throw new Error(`The logo could not be read as a PNG or JPG image: ${errorMessage(e)}`, { cause: e });
+    }
+  }
+  const logoH = (kit['logo-height-mm'] ?? 8) * MM;
+  const logoW = logo ? (logo.width * logoH) / logo.height : 0;
+
+  const primary = color(kit['color-primary']);
+  const secondary = color(kit['color-secondary']);
+  const pages = doc.getPages();
+  const total = pages.length;
+
+  pages.forEach((page, index) => {
+    const frame = pageFrame(page.getCropBox(), page.getRotation().angle);
+    const pageNo = index + 1;
+    const first = index === 0;
+    const pageCtx = { ...ctx, page: pageNo, pages: total };
+
+    /** Fill, strip and encode one slot template. Returns '' when the slot is not drawn. */
+    const resolve = (slotName: string, template: string): string => {
+      if (!template) return '';
+      if (hasPageNumberPlaceholder(template)) {
+        if (!kit['page-numbers'] || (first && !kit['first-page-number'])) return '';
+      }
+      const filled = fillPlaceholders(template, pageCtx);
+      for (const ph of filled.unknown) {
+        warnOnce(`unknown:${slotName}:${ph}`, {
+          code: 'unknown-placeholder',
+          message: `Unknown placeholder ${ph} in ${slotName}; it is printed as written.`,
+          page: pageNo,
+        });
+      }
+      const encoded = toWinAnsi(filled.text);
+      if (encoded.replaced.length > 0) {
+        warnOnce(`chars:${slotName}:${encoded.replaced.join('')}`, {
+          code: 'unsupported-characters',
+          message:
+            `${slotName}: characters the standard PDF fonts cannot draw were replaced with "?": ` +
+            `${encoded.replaced.join(' ')}`,
+          page: pageNo,
+        });
+      }
+      return encoded.text.trim() === '' ? '' : encoded.text;
+    };
+
+    const text = (s: string, vx: number, vy: number, size: number, f: PDFFont, c: Color, angle = 0, opacity?: number) => {
+      const p = toUser(frame, vx, vy);
+      page.drawText(s, {
+        x: p.x,
+        y: p.y,
+        size,
+        font: f,
+        color: c,
+        rotate: degrees(toUserAngle(frame, angle)),
+        ...(opacity !== undefined ? { opacity } : {}),
+      });
+    };
+
+    // Watermark first, so header and footer sit on top of it.
+    if (kit.watermark) {
+      const wm = resolve('watermark-text', kit['watermark-text']);
+      if (wm) {
+        const size = kit['watermark-size'];
+        const w = boldFont.widthOfTextAtSize(wm, size);
+        const angle = kit['watermark-angle'];
+        const off = rotateVector(-w / 2, -size * 0.35, angle);
+        text(wm, frame.width / 2 + off.x, frame.height / 2 + off.y, size, boldFont, color(kit['watermark-color']), angle, kit['watermark-opacity']);
+      }
+    }
+
+    const drawLogo = (vx: number, vy: number) => {
+      if (!logo) return;
+      const p = toUser(frame, vx, vy);
+      page.drawImage(logo, {
+        x: p.x,
+        y: p.y,
+        width: logoW,
+        height: logoH,
+        rotate: degrees(toUserAngle(frame, 0)),
+      });
+    };
+
+    const bandLeft = kit['band-left-mm'];
+    const bandRight = kit['band-right-mm'];
+    const logoSide = kit['logo-position'];
+
+    /** Draw one row of three slots; returns true when anything was drawn. */
+    const drawRow = (
+      prefix: 'header' | 'footer',
+      size: number,
+      c: Color,
+      rowBottom: number,
+      rowH: number,
+      logoHere: 'left' | 'right' | null,
+    ): boolean => {
+      const ascent = font.heightAtSize(size, { descender: false });
+      const baseline = rowBottom + (rowH - ascent) / 2;
+      let drew = false;
+      for (const slot of SLOTS) {
+        const t = resolve(`${prefix}-${slot}`, kit[`${prefix}-${slot}` as keyof Kit] as string);
+        if (!t) continue;
+        const w = font.widthOfTextAtSize(t, size);
+        let x = slotX(frame, slot, w, bandLeft, bandRight);
+        if (logoHere === 'left' && slot === 'left') x += logoW + LOGO_GAP;
+        if (logoHere === 'right' && slot === 'right') x -= logoW + LOGO_GAP;
+        text(t, x, baseline, size, font, c);
+        drew = true;
+      }
+      if (logoHere) {
+        const lx = logoHere === 'left' ? bandLeft * MM : frame.width - bandRight * MM - logoW;
+        drawLogo(lx, rowBottom + (rowH - logoH) / 2);
+        drew = true;
+      }
+      return drew;
+    };
+
+    // Header
+    if (!first || kit['first-page-header']) {
+      const size = kit['header-size'];
+      const ascent = font.heightAtSize(size, { descender: false });
+      const logoHere = logo && logoSide.startsWith('header-') ? (logoSide.endsWith('left') ? 'left' : 'right') : null;
+      const rowH = Math.max(ascent, logoHere ? logoH : 0);
+      const rowBottom = frame.height - kit['band-top-mm'] * MM - rowH;
+      const drew = drawRow('header', size, primary, rowBottom, rowH, logoHere);
+      if (drew && kit['header-rule']) {
+        const y = rowBottom - RULE_GAP;
+        const a = toUser(frame, bandLeft * MM, y);
+        const b = toUser(frame, frame.width - bandRight * MM, y);
+        page.drawLine({ start: a, end: b, thickness: RULE_THICKNESS, color: primary });
+      }
+    }
+
+    // Footer
+    if (!first || kit['first-page-footer']) {
+      const size = kit['footer-size'];
+      const ascent = font.heightAtSize(size, { descender: false });
+      const logoHere = logo && logoSide.startsWith('footer-') ? (logoSide.endsWith('left') ? 'left' : 'right') : null;
+      const rowH = Math.max(ascent, logoHere ? logoH : 0);
+      drawRow('footer', size, secondary, kit['band-bottom-mm'] * MM, rowH, logoHere);
+    }
+  });
+
+  const bytes = await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
+  return { bytes, warnings };
+}
+

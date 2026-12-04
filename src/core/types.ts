@@ -1,0 +1,128 @@
+// Core contract shared by src/core, src/importers and src/obsidian.
+// PURE: this file and everything in src/core must not import 'obsidian',
+// Node built-ins or Electron.
+
+/** Current kit schema version written to `brand-kit-schema`. */
+export const KIT_SCHEMA_VERSION = 1;
+
+/** Standard PDF fonts. Text is encoded with WinAnsi (Windows-1252: Western European characters). */
+export type KitFont = 'helvetica' | 'times' | 'courier';
+
+export type LogoPosition = 'header-left' | 'header-right' | 'footer-left' | 'footer-right' | 'none';
+
+/**
+ * A kit as stored in the frontmatter of `<kit folder>/kit.md`.
+ * Keys are flat so every field is editable in Obsidian's Properties UI.
+ * Paths are relative to the kit folder. Colors are "#RRGGBB".
+ * Sizes are in points; band offsets in millimetres from the page edge.
+ */
+export interface Kit {
+  'brand-kit-schema': number;
+  name: string;
+  logo: string; // '' = no logo
+  'logo-position': LogoPosition;
+  'logo-height-mm': number;
+  'color-primary': string;
+  'color-secondary': string;
+  font: KitFont;
+  'header-left': string;
+  'header-center': string;
+  'header-right': string;
+  'header-size': number;
+  'header-rule': boolean;
+  'footer-left': string;
+  'footer-center': string;
+  'footer-right': string;
+  'footer-size': number;
+  /** false removes any slot that contains {page} or {pages}. */
+  'page-numbers': boolean;
+  /** moment-style format; the Obsidian layer formats the date, core receives the string. */
+  'date-format': string;
+  watermark: boolean;
+  'watermark-text': string;
+  'watermark-opacity': number;
+  'watermark-angle': number;
+  'watermark-size': number;
+  'watermark-color': string;
+  'band-top-mm': number;
+  'band-bottom-mm': number;
+  'band-left-mm': number;
+  'band-right-mm': number;
+  'first-page-header': boolean;
+  'first-page-footer': boolean;
+  'first-page-number': boolean;
+}
+
+/** Keys a note may override with a `brand-<key>` property (F13). */
+export const OVERRIDABLE_KEYS: readonly (keyof Kit)[] = [
+  'header-left', 'header-center', 'header-right',
+  'footer-left', 'footer-center', 'footer-right',
+  'page-numbers', 'watermark', 'watermark-text',
+  'first-page-header', 'first-page-footer', 'first-page-number',
+] as const;
+
+export interface FieldError {
+  key: string;
+  message: string;
+}
+
+export interface KitLoadResult {
+  kit: Kit;
+  /** Keys present in the source but not part of the schema; preserved on save. */
+  extra: Record<string, unknown>;
+  errors: FieldError[];
+  /** True when the source schema is newer than KIT_SCHEMA_VERSION. */
+  readOnly: boolean;
+}
+
+/** Values for placeholders. {page}/{pages} are filled per page by the stamper. */
+export interface StampContext {
+  title: string;
+  date: string; // already formatted
+  file: string; // PDF base name without extension
+  properties: Record<string, unknown>;
+}
+
+export interface StampAssets {
+  logo?: Uint8Array;
+  logoType?: 'png' | 'jpg';
+}
+
+export type StampWarningCode =
+  | 'unsupported-characters' // characters outside WinAnsi were replaced with '?'
+  | 'unknown-placeholder'
+  | 'overlap'; // existing content found inside a band (from preflight)
+
+export interface StampWarning {
+  code: StampWarningCode;
+  message: string;
+  page?: number; // 1-based
+}
+
+export interface StampResult {
+  bytes: Uint8Array;
+  warnings: StampWarning[];
+}
+
+export interface PreflightResult {
+  encrypted: boolean;
+  pageCount: number;
+  /** PDF Title metadata (trimmed); null when missing, empty, encrypted or unreadable. */
+  title: string | null;
+  /** null when the file could not be parsed */
+  error: string | null;
+}
+
+/** Single-file kit package (F8), file extension `.brandkit.json`. */
+export interface KitPackage {
+  format: 'brand-kit';
+  formatVersion: 1;
+  kitSchema: number;
+  kit: Record<string, unknown>;
+  body: string;
+  files: KitPackageFile[];
+}
+
+export type KitPackageFile =
+  | { path: string; base64: string }
+  | { path: string; text: string };

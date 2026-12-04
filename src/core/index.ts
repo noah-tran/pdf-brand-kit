@@ -1,0 +1,56 @@
+// Public surface of the pure core. The Obsidian layer imports only from here.
+// Signatures are the contract between src/core and src/obsidian; change them
+// only together with their callers.
+
+export * from './types';
+
+// kit-schema.ts
+//   DEFAULT_KIT: Kit
+//   parseKit(frontmatter: Record<string, unknown>): KitLoadResult   (runs migrations, fills defaults, validates)
+//   validateKit(kit: Kit): FieldError[]
+//   serializeKit(kit: Kit, extra?: Record<string, unknown>): Record<string, unknown>  (frontmatter object, schema key first)
+export { DEFAULT_KIT, parseKit, validateKit, serializeKit } from './kit-schema';
+
+// kit-merge.ts
+//   applyNoteOverrides(kit: Kit, properties: Record<string, unknown>):
+//     { kit: Kit; applied: string[]; ignored: string[] }
+//   Reads `brand-<key>` properties; only OVERRIDABLE_KEYS apply.
+export { applyNoteOverrides } from './kit-merge';
+
+// placeholders.ts
+//   fillPlaceholders(template: string, ctx: StampContext & { page: number; pages: number }):
+//     { text: string; unknown: string[] }
+//   {title} {date} {file} {page} {pages} {prop:key}; lists joined with ", "; missing prop -> "";
+//   unknown placeholders kept verbatim and reported.
+//   resolveTitle(noteTitle, pdfTitle, fileBase): string   (note title, else PDF Title metadata, else file name)
+export { fillPlaceholders, resolveTitle } from './placeholders';
+
+// winansi.ts
+//   toWinAnsi(text: string): { text: string; replaced: string[] }
+//   Maps typographic characters to WinAnsi where possible; anything else -> '?'.
+export { toWinAnsi } from './winansi';
+
+// stamp.ts
+//   stampPdf(input: Uint8Array, kit: Kit, assets: StampAssets, ctx: StampContext): Promise<StampResult>
+//   preflight(input: Uint8Array): Promise<PreflightResult>   (encrypted?, page count, PDF Title metadata)
+//   UNREADABLE_PDF_MESSAGE: user-facing text for a PDF the strict loader rejects
+export { stampPdf, preflight, UNREADABLE_PDF_MESSAGE } from './stamp';
+
+// kit-package.ts
+//   packKit(kit: Record<string, unknown>, body: string, files: KitPackageFile[]): string   (JSON text)
+//   unpackKit(json: string): { pkg: KitPackage | null; error: string | null }
+//   MAX_PACKAGE_BYTES = 20 * 1024 * 1024
+//   importErrorMessage(error): string   ("Not a brand kit file." for format errors; size/path errors stay specific)
+//   isAllowedPackagePath(path): boolean   (only assets/ and blocks/)
+export { packKit, unpackKit, importErrorMessage, isAllowedPackagePath, MAX_PACKAGE_BYTES } from './kit-package';
+
+// color.ts
+//   isHexColor(value: string): boolean
+export { isHexColor } from './color';
+
+// overlap.ts
+//   findBandOverlaps(kit: Kit, pages: PageTextBoxes[]): StampWarning[]
+//   Pure geometry: text boxes in visual page coordinates (origin bottom-left) vs. the header and footer bands.
+//   textRunToBox(transform, width, pageHeight): TextBox   (pdf.js text run -> visual box)
+export { findBandOverlaps, textRunToBox } from './overlap';
+export type { PageTextBoxes, TextBox } from './overlap';

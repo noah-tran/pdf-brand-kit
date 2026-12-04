@@ -1,0 +1,102 @@
+/* PDF Brand Kit */
+
+.pdf-brand-kit-hidden {
+  display: none;
+}
+
+.pdf-brand-kit-muted {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.pdf-brand-kit-source {
+  margin: 0 0 var(--size-4-2);
+}
+
+.pdf-brand-kit-error {
+  color: var(--text-error);
+}
+
+.pdf-brand-kit-warning,
+.pdf-brand-kit-notice-warning {
+  color: var(--text-warning);
+}
+
+.pdf-brand-kit-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-2);
+  margin: var(--size-4-2) 0;
+  font-size: var(--font-ui-small);
+}
+
+.pdf-brand-kit-preview {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 120px;
+  margin: var(--size-4-2) 0;
+  padding: var(--size-4-2);
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.pdf-brand-kit-preview-canvas {
+  width: var(--pdf-brand-kit-preview-width, 380px);
+  /* Height follows the bitmap's aspect ratio, so a narrow dialog (max-width) never stretches the page. */
+  height: auto;
+  max-width: 100%;
+  max-height: 45vh;
+  object-fit: contain;
+  background-color: #fff;
+  box-shadow: var(--shadow-s);
+}
+
+.pdf-brand-kit-danger {
+  border: 1px solid var(--text-error);
+  border-radius: var(--radius-m);
+  padding-inline: var(--size-4-2);
+}
+
+.pdf-brand-kit-editor-modal {
+  width: 640px;
+  max-width: 95vw;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.pdf-brand-kit-field-error {
+  color: var(--text-error);
+  font-size: var(--font-ui-smaller);
+}
+
+.pdf-brand-kit-field-error:empty,
+.pdf-brand-kit-field-warning:empty {
+  display: none;
+}
+
+.pdf-brand-kit-field-warning {
+  color: var(--text-warning);
+  font-size: var(--font-ui-smaller);
+}
+
+.pdf-brand-kit-help {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  margin: var(--size-2-2) 0 var(--size-4-2);
+}
+
+.pdf-brand-kit-summary:empty {
+  display: none;
+}
+
+.pdf-brand-kit-summary {
+  margin-top: var(--size-4-2);
+}
+
+.pdf-brand-kit-notice-actions {
+  display: flex;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-2);
+}

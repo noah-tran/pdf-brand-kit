@@ -1,0 +1,378 @@
+import { debounce, Modal, Notice, Setting, TFile } from 'obsidian';
+import type { ButtonComponent } from 'obsidian';
+import { preflight } from '../core';
+import type { PageTextBoxes, PreflightResult, StampResult } from '../core';
+import type { KitSummary } from '../ports/kit-store';
+import type BrandKitPlugin from './main';
+import { trackModal, untrackModal } from './modal-registry';
+import { brandProperty, getNoteInfo, matchKit, pickInitialKit } from './note-context';
+import type { NoteInfo } from './note-context';
+import { PREVIEW_MAX_BYTES, renderFirstPage } from './pdf-preview';
+import {
+  OutputError,
+  PROGRESS_NOTICE_BYTES,
+  announceResult,
+  confirmLargeOnMobile,
+  defaultOutputName,
+  overlapWarnings,
+  overwriteOutput,
+  prepareStamp,
+  preflightMessage,
+  readPdf,
+  readTextBoxes,
+  runStamp,
+  writeNewOutput,
+} from './stamp-service';
+import type { PreparedStamp } from './stamp-service';
+import { baseNameOf, errorMessage, isVaultFile, sanitizeName, uniquePath } from './vault-utils';
+
+export type StampSource =
+  | { kind: 'vault'; file: TFile }
+  | { kind: 'disk'; name: string; bytes: Uint8Array; folder: string };
+
+const TIP =
+  "Tip: the default kit fits Obsidian's built-in export with Default margins. If you add a logo or use Minimal or None margins, increase the export margins or expect an overlap warning. If your export plugin prints its own header and footer, turn them off.";
+
+/** Stamp dialog (F5, F6, F10, F13): kit picker, output options, first-page preview. */
+export class StampModal extends Modal {
+  private kits: KitSummary[] = [];
+  private kitId: string | null = null;
+  private bytes: Uint8Array | null = null;
+  private pre: PreflightResult | null = null;
+  private info: NoteInfo = { note: null, properties: {}, title: null };
+  private pdfBase: string;
+  private prepared: PreparedStamp | null = null;
+  private stamped: StampResult | null = null;
+  private gen = 0;
+  private closed = false;
+  private busy = false;
+  private ready = false;
+  private missingBrand: string | null = null;
+  private outputName = '';
+  private overwrite = false;
+  private hasOverlap = false;
+  /** Text boxes of the input's first pages: undefined = not read yet, null = could not be read. */
+  private textBoxes: PageTextBoxes[] | null | undefined = undefined;
+
+  private sourceEl!: HTMLElement;
+  private messageEl!: HTMLElement;
+  private warningsEl!: HTMLElement;
+  private previewEl!: HTMLElement;
+  private stampButton: ButtonComponent | null = null;
+  private readonly scheduleRefresh = debounce(() => void this.refresh(), 250, true);
+
+  constructor(
+    private readonly plugin: BrandKitPlugin,
+    private readonly source: StampSource,
+  ) {
+    super(plugin.app);
+    trackModal(this);
+    this.pdfBase = source.kind === 'vault' ? source.file.basename : baseNameOf(source.name);
+  }
+
+  override onOpen(): void {
+    this.setTitle('Stamp with brand kit');
+    this.contentEl.addClass('pdf-brand-kit-stamp');
+    this.contentEl.createEl('p', {
+      text: this.source.kind === 'vault' ? this.source.file.path : this.source.name,
+      cls: 'pdf-brand-kit-muted',
+    });
+    this.messageEl = this.contentEl.createDiv();
+    this.messageEl.setText('Checking the PDF…');
+    void this.init();
+  }
+
+  override onClose(): void {
+    untrackModal(this);
+    this.closed = true;
+    this.gen++;
+    this.contentEl.empty();
+  }
+
+  private async init(): Promise<void> {
+    if (this.source.kind === 'vault' && !(await confirmLargeOnMobile(this.plugin, this.source.file.stat.size))) {
+      this.close();
+      return;
+    }
+    if (this.closed) return;
+    if (this.source.kind === 'vault' && !isVaultFile(this.app, this.source.file)) {
+      this.messageEl.setText('This PDF is outside the vault, so it cannot be stamped here.');
+      this.messageEl.addClass('pdf-brand-kit-error');
+      this.addButtons(false);
+      return;
+    }
+    try {
+      this.kits = await this.plugin.store.list();
+      this.bytes = this.source.kind === 'vault' ? await readPdf(this.app, this.source.file) : this.source.bytes;
+      this.pre = await preflight(this.bytes);
+      this.info = this.source.kind === 'vault' ? getNoteInfo(this.app, this.source.file) : this.info;
+    } catch (e) {
+      if (this.closed) return;
+      this.messageEl.setText(`Could not read this PDF. ${errorMessage(e)}`);
+      this.messageEl.addClass('pdf-brand-kit-error');
+      return;
+    }
+    if (this.closed) return;
+
+    const problem = preflightMessage(this.pre);
+    if (problem) {
+      this.messageEl.setText(problem);
+      this.messageEl.addClass('pdf-brand-kit-error');
+      this.addButtons(false);
+      return;
+    }
+    this.messageEl.empty();
+
+    if (this.kits.length === 0) {
+      this.messageEl.setText('No brand kits yet. Create a kit first, then stamp this PDF.');
+      new Setting(this.contentEl).addButton((b) =>
+        b
+          .setButtonText('Create kit')
+          .setCta()
+          .onClick(() => {
+            this.close();
+            void this.plugin.createKitFlow();
+          }),
+      );
+      this.addButtons(false);
+      return;
+    }
+
+    const pick = pickInitialKit(this.kits, this.info.properties, this.plugin.settings.defaultKit);
+    this.kitId = pick.id;
+    this.missingBrand = pick.missingBrand;
+    this.outputName = await this.defaultName();
+    this.buildForm();
+    this.addButtons(true);
+    this.ready = true;
+    void this.refresh();
+  }
+
+  /** `<base><suffix>.pdf`, with " 2", " 3"... appended when the name is taken. */
+  private async defaultName(): Promise<string> {
+    const folder = this.source.kind === 'vault' ? (this.source.file.parent?.path ?? '') : this.source.folder;
+    const wanted = defaultOutputName(this.plugin, this.pdfBase);
+    const path = await uniquePath(this.app, folder, wanted.replace(/\.pdf$/i, ''), '.pdf');
+    return path.slice(path.lastIndexOf('/') + 1);
+  }
+
+  private buildForm(): void {
+    const el = this.contentEl;
+    new Setting(el).setName('Brand kit').addDropdown((dd) => {
+      for (const k of this.kits) {
+        dd.addOption(k.id, k.id === this.plugin.settings.defaultKit ? `${k.name} (default)` : k.name);
+      }
+      if (this.kitId) dd.setValue(this.kitId);
+      dd.onChange((value) => {
+        this.kitId = value;
+        this.missingBrand = null;
+        this.scheduleRefresh();
+        this.setStampEnabled(false);
+      });
+    });
+    this.sourceEl = el.createDiv({ cls: 'pdf-brand-kit-muted pdf-brand-kit-source' });
+
+    new Setting(el).setName('Output name').addText((t) => {
+      t.setValue(this.outputName).onChange((v) => {
+        this.outputName = v;
+      });
+    });
+
+    if (this.plugin.settings.allowOverwrite && this.source.kind === 'vault' && isVaultFile(this.app, this.source.file)) {
+      const setting = new Setting(el)
+        .setName('Overwrite original')
+        .setDesc('Replaces the original PDF with the stamped one. This cannot be undone.')
+        .addToggle((t) =>
+          t.setValue(false).onChange((v) => {
+            this.overwrite = v;
+            setting.settingEl.toggleClass('pdf-brand-kit-danger', v);
+          }),
+        );
+    }
+
+    this.warningsEl = el.createDiv({ cls: 'pdf-brand-kit-warnings' });
+    this.previewEl = el.createDiv({ cls: 'pdf-brand-kit-preview' });
+    if (!this.plugin.settings.tipDismissed) {
+      el.createEl('p', { text: TIP, cls: 'pdf-brand-kit-muted' });
+    }
+  }
+
+  private addButtons(canStamp: boolean): void {
+    const row = new Setting(this.contentEl);
+    row.addButton((b) => b.setButtonText(canStamp ? 'Cancel' : 'Close').onClick(() => this.close()));
+    if (canStamp) {
+      row.addButton((b) => {
+        this.stampButton = b;
+        b.setButtonText('Stamp').setCta().setDisabled(true).onClick(() => void this.doStamp());
+      });
+    }
+  }
+
+  private setStampEnabled(enabled: boolean): void {
+    this.stampButton?.setDisabled(!enabled);
+    this.stampButton?.setButtonText(this.hasOverlap ? 'Stamp anyway' : 'Stamp');
+  }
+
+  private describeSource(): string {
+    const kit = this.kits.find((k) => k.id === this.kitId);
+    if (!kit || !this.prepared) return '';
+    const n = this.prepared.applied.length;
+    const brand = brandProperty(this.info.properties);
+    const fromNote = brand !== null && matchKit(this.kits, brand)?.id === kit.id;
+    const overrides = n === 1 ? '1 override' : `${n} overrides`;
+    if (fromNote) {
+      return `Using '${kit.name}' from note properties${n > 0 ? ` (${overrides})` : ''}`;
+    }
+    const lead = this.missingBrand
+      ? `Kit '${this.missingBrand}' from note properties was not found. Using '${kit.name}'`
+      : `Using '${kit.name}'`;
+    return n > 0 ? `${lead} (${overrides} from note properties)` : lead;
+  }
+
+  private async refresh(): Promise<void> {
+    if (!this.ready || this.closed || !this.bytes || !this.kitId) return;
+    const gen = ++this.gen;
+    const stale = () => gen !== this.gen || this.closed;
+    this.stamped = null;
+    this.prepared = null;
+    this.hasOverlap = false;
+    this.setStampEnabled(false);
+    this.warningsEl.empty();
+    this.previewEl.empty();
+    this.previewEl.createDiv({ text: 'Rendering preview…', cls: 'pdf-brand-kit-muted' });
+
+    let prepared: PreparedStamp;
+    try {
+      prepared = await prepareStamp(this.plugin, this.kitId, this.info, this.pdfBase, this.pre?.title ?? null);
+    } catch (e) {
+      if (stale()) return;
+      this.previewEl.empty();
+      this.addWarning(`Could not load this kit: ${errorMessage(e)}`, true);
+      return;
+    }
+    if (stale()) return;
+    this.prepared = prepared;
+    this.sourceEl.setText(this.describeSource());
+    for (const note of prepared.notes) this.addWarning(note, false);
+
+    if (prepared.errors.length > 0) {
+      this.previewEl.empty();
+      for (const err of prepared.errors) this.addWarning(`${err.key}: ${err.message}`, true);
+      const row = this.warningsEl.createDiv();
+      const id = this.kitId;
+      row.createEl('button', { text: 'Edit kit…' }).addEventListener('click', () => {
+        this.close();
+        this.plugin.openKitEditor(id);
+      });
+      return;
+    }
+    if (prepared.readOnly) {
+      this.addWarning('This kit was made with a newer version of the plugin. Results may differ.', false);
+    }
+
+    // Overlap check on the INPUT, so it also works when the preview is skipped. The kit is loaded
+    // fresh from kit.md on every refresh (prepareStamp); only the input's text boxes are cached.
+    if (this.textBoxes === undefined) this.textBoxes = await readTextBoxes(this.bytes);
+    if (stale()) return;
+    const overlaps = overlapWarnings(prepared, this.textBoxes);
+    this.hasOverlap = overlaps.length > 0;
+    for (const w of overlaps) this.addWarning(w.page !== undefined ? `Page ${w.page}: ${w.message}` : w.message, false);
+
+    if (this.bytes.length > PREVIEW_MAX_BYTES) {
+      this.previewEl.empty();
+      this.previewEl.createDiv({
+        text: 'Preview skipped: this PDF is larger than 10 MB.',
+        cls: 'pdf-brand-kit-muted',
+      });
+      this.setStampEnabled(true);
+      return;
+    }
+
+    let result: StampResult;
+    try {
+      result = await runStamp(this.bytes, prepared);
+    } catch (e) {
+      if (stale()) return;
+      this.previewEl.empty();
+      this.addWarning(`Could not stamp this PDF: ${errorMessage(e)}`, true);
+      return;
+    }
+    if (stale()) return;
+    this.stamped = result;
+    for (const w of result.warnings) {
+      this.addWarning(w.page !== undefined ? `Page ${w.page}: ${w.message}` : w.message, false);
+    }
+    this.setStampEnabled(true);
+
+    try {
+      await renderFirstPage(result.bytes, this.previewEl, stale);
+      if (!stale() && this.previewEl.querySelector('canvas') === null) {
+        this.previewEl.empty();
+        this.previewEl.createDiv({ text: 'Preview unavailable', cls: 'pdf-brand-kit-muted' });
+      }
+    } catch {
+      if (stale()) return;
+      this.previewEl.empty();
+      this.previewEl.createDiv({ text: 'Preview unavailable', cls: 'pdf-brand-kit-muted' });
+    }
+  }
+
+  private addWarning(text: string, isError: boolean): void {
+    this.warningsEl.createDiv({
+      text,
+      cls: isError ? 'pdf-brand-kit-error' : 'pdf-brand-kit-warning',
+    });
+  }
+
+  private async doStamp(): Promise<void> {
+    if (this.busy || !this.bytes || !this.prepared) return;
+    this.busy = true;
+    this.setStampEnabled(false);
+    const bytes = this.bytes;
+    const prepared = this.prepared;
+    const progress = bytes.length > PROGRESS_NOTICE_BYTES ? new Notice('Stamping…', 0) : null;
+
+    let out: TFile | null = null;
+    let warnings: string[] = [];
+    let stage: 'stamp' | 'write' = 'stamp';
+    try {
+      const result = this.stamped ?? (await runStamp(bytes, prepared));
+      stage = 'write';
+      if (this.overwrite && this.source.kind === 'vault') {
+        out = await overwriteOutput(this.plugin, this.source.file, result.bytes);
+      } else {
+        const folder = this.source.kind === 'vault' ? (this.source.file.parent?.path ?? '') : this.source.folder;
+        const typed = sanitizeName(this.outputName.replace(/\.pdf$/i, ''));
+        const base = typed === '' ? `${this.pdfBase}${this.plugin.settings.outputSuffix}`.trim() : typed;
+        const path = await uniquePath(this.app, folder, base, '.pdf');
+        out = await writeNewOutput(this.plugin, path, result.bytes);
+      }
+      warnings = [...prepared.notes, ...result.warnings.map((w) => w.message)];
+    } catch (e) {
+      // OutputError messages already say what happened to the original. Other failures happen
+      // before anything is written over it, so "not changed" is true for them.
+      const text =
+        e instanceof OutputError
+          ? e.message
+          : `${stage === 'stamp' ? 'Could not stamp this PDF' : 'Could not write the stamped PDF'}: ${errorMessage(e)}. The original was not changed.`;
+      new Notice(text, 10000);
+      this.busy = false;
+      this.setStampEnabled(true);
+    } finally {
+      progress?.hide();
+    }
+    if (!out) return;
+
+    // The file is written: nothing below may report a failed stamp.
+    if (!this.plugin.settings.tipDismissed) {
+      try {
+        this.plugin.settings.tipDismissed = true;
+        await this.plugin.saveSettings();
+      } catch {
+        // The tip may show once more; not worth failing for.
+      }
+    }
+    this.close();
+    announceResult(this.plugin, out, warnings);
+  }
+}
