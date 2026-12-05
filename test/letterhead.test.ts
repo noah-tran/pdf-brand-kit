@@ -370,6 +370,39 @@ describe('first page', () => {
   });
 });
 
+describe('with a cover page', () => {
+  const L = marks('LATER');
+  const F = marks('FIRST');
+  const input = () => makePdf([{ size: A4 }, { size: LETTER }, { size: A4 }]);
+  const coverKit = (patch: Partial<Kit> = {}) =>
+    kitWith({ cover: true, 'cover-title': 'COVER-TITLE', 'letterhead-first': 'assets/first.pdf', ...patch });
+  const marksOf = async (bytes: Uint8Array) => (await extractText(bytes)).map((p) => lhItems(p).map((t) => t.str).sort());
+
+  it('the cover has no letterhead; page 1 of the PDF (output page 2) gets the first-page template', async () => {
+    const { bytes, warnings } = await stamp(await input(), coverKit(), { letterhead: await makeTemplate({ label: 'LATER' }), letterheadFirst: await makeTemplate({ label: 'FIRST' }) });
+    const pages = await extractText(bytes);
+    expect(pages).toHaveLength(4);
+    expect(pages[0]!.text).toContain('COVER-TITLE');
+    expect(await marksOf(bytes)).toEqual([[], [F.bottom, F.top], [L.bottom, L.top], [L.bottom, L.top]]);
+    // Two templates, two forms: the cover adds none.
+    expect(await formXObjects(bytes)).toHaveLength(2);
+    // The size warning counts the PDF's own pages (page 2 is the Letter page), not output pages.
+    const size = warnings.filter((w) => w.code === 'letterhead-size');
+    expect(size).toHaveLength(1);
+    expect(size[0]!.pages).toEqual([2]);
+  });
+
+  it('first-page-letterhead means the PDF own page 1, not the cover', async () => {
+    const { bytes } = await stamp(await input(), coverKit({ 'first-page-letterhead': false }), { letterhead: await makeTemplate({ label: 'LATER' }), letterheadFirst: await makeTemplate({ label: 'FIRST' }) });
+    expect(await marksOf(bytes)).toEqual([[], [], [L.bottom, L.top], [L.bottom, L.top]]);
+  });
+
+  it('with one template for all pages, the cover still has none and every PDF page has it', async () => {
+    const { bytes } = await stamp(await input(), kitWith({ cover: true }), { letterhead: await makeTemplate({ label: 'LATER' }) });
+    expect(await marksOf(bytes)).toEqual([[], [L.bottom, L.top], [L.bottom, L.top], [L.bottom, L.top]]);
+  });
+});
+
 describe('letterhead-size warning', () => {
   const sizeWarnings = (w: StampWarning[]) => w.filter((x) => x.code === 'letterhead-size');
 

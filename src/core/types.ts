@@ -140,8 +140,9 @@ export type StampWarningCode =
   | 'shrink' // shrink left a page unchanged (scale below 0.5) or scaled it below 0.8
   | 'watermark-image' // the watermark image could not be read; no watermark was drawn
   | 'annots' // a page's /Annots was not an array; the unreadable value was removed
-  | 'letterhead' // a letterhead template was skipped: it needs a password, is empty or could not be read
-  | 'letterhead-size'; // the template's proportions differ from a page's by more than 1 %
+  | 'letterhead' // a letterhead template was skipped: it is password-protected, has no pages or an empty first page, or could not be read
+  | 'letterhead-size' // the template's proportions differ from a page's by more than 1 %
+  | 'page-labels'; // the cover could not be added to the page labels (a nested tree, or an unreadable list)
 
 export interface StampWarning {
   code: StampWarningCode;
