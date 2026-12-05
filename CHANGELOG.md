@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-05
+
+Patch release: fixes the findings of the Obsidian plugin directory's automated review of 0.1.1; no new features, no kit-schema change.
+
+### Fixed
+
+- Destructive confirm buttons check the Obsidian version with `requireApiVersion('1.13.0')` before calling `setDestructive()`, instead of checking that the method exists. The review flagged the old check as an API newer than `minAppVersion` (1.8.7). The buttons look the same as in 0.1.1.
+- The stamp dialog preview canvas and the hidden file input of the logo and kit import pickers are created with Obsidian's `createEl` helpers instead of `document.createElement`.
+
 ## [0.1.1] - 2026-12-05
 
 Patch release: housekeeping for the Obsidian plugin review and documentation; no new features, no kit-schema change.

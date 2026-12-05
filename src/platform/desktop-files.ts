@@ -13,10 +13,11 @@ export interface DiskFile {
 export function pickFileFromDisk(accept: string): Promise<DiskFile | null> {
   if (!Platform.isDesktopApp) return Promise.resolve(null);
   return new Promise((resolve) => {
-    const input = activeDocument.createElement('input');
-    input.type = 'file';
-    input.accept = accept;
-    input.addClass('pdf-brand-kit-hidden');
+    const input = activeDocument.body.createEl('input', {
+      type: 'file',
+      cls: 'pdf-brand-kit-hidden',
+      attr: { accept },
+    });
     let done = false;
     const finish = (value: DiskFile | null) => {
       if (done) return;
@@ -36,7 +37,6 @@ export function pickFileFromDisk(accept: string): Promise<DiskFile | null> {
         .catch(() => finish(null));
     });
     input.addEventListener('cancel', () => finish(null));
-    activeDocument.body.appendChild(input);
     input.click();
   });
 }

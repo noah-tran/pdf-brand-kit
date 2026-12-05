@@ -108,10 +108,10 @@ async function renderFirstPageWork(
     const base = page.getViewport({ scale: 1 });
     const ratio = Math.max(1, Math.min(host.win.devicePixelRatio || 1, 2));
     const viewport = page.getViewport({ scale: (PREVIEW_CSS_WIDTH / base.width) * ratio });
-    const canvas = host.doc.createElement('canvas');
+    // Rendered detached, then swapped into `host` in one step so the placeholder does not flicker.
+    const canvas = createEl('canvas', { cls: 'pdf-brand-kit-preview-canvas' });
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
-    canvas.addClass('pdf-brand-kit-preview-canvas');
     // The bitmap has `ratio` times the pixels of its on-screen size; keep it within the dialog's height.
     // Only the width is set: CSS derives the height from the bitmap's aspect ratio.
     const maxHeight = Math.max(200, Math.floor(host.win.innerHeight * PREVIEW_MAX_HEIGHT_RATIO));

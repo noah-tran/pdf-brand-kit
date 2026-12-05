@@ -1,4 +1,4 @@
-import { FuzzySuggestModal, Modal, Setting } from 'obsidian';
+import { FuzzySuggestModal, Modal, Setting, requireApiVersion } from 'obsidian';
 import type { App, ButtonComponent } from 'obsidian';
 import { trackModal, untrackModal } from './modal-registry';
 
@@ -8,8 +8,7 @@ import { trackModal, untrackModal } from './modal-registry';
  * Older versions style such a button with the `mod-warning` class.
  */
 function markDestructive(button: ButtonComponent): void {
-  const optional: Partial<Pick<ButtonComponent, 'setDestructive'>> = button;
-  if (typeof optional.setDestructive === 'function') optional.setDestructive().setCta();
+  if (requireApiVersion('1.13.0')) button.setDestructive().setCta();
   else button.buttonEl.addClass('mod-warning');
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "pdf-brand-kit",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Stamp reusable brand kits (logo, colors, header, footer, page numbers, watermark) stored in your vault onto any PDF.",
   "license": "GPL-3.0-or-later",
