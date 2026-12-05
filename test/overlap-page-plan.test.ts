@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KIT, findBandOverlaps, stampPdf, type Kit, type StampAssets, type StampContext } from '../src/core';
 import { A4, A4_LANDSCAPE, LETTER, makeGeometryPdf, type GeometryPageSpec } from './helpers/fixtures';
+import { pageBands } from './helpers/overlap';
 import { extractTextBoxes } from './helpers/pdfjs';
 import { makePng } from './helpers/png';
 
@@ -17,7 +18,7 @@ async function flagged(input: Uint8Array, kit: Kit, assets: StampAssets = {}): P
   // The check reads the text of a PDF the kit was NOT yet applied to; here the stamped text itself
   // is the "existing text", and the original body text sits far from both bands.
   const pages = await extractTextBoxes(stamped.bytes, 50);
-  return findBandOverlaps(kit, pages).map((w) => `${w.page}:${w.message.match(/header|footer/)?.[0]}`);
+  return pageBands(findBandOverlaps(kit, pages));
 }
 
 const specs: GeometryPageSpec[] = [
