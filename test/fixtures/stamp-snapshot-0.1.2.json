@@ -1,0 +1,3336 @@
+{
+ "chromium-outline": [
+  {
+   "width": 594.96,
+   "height": 841.92,
+   "text": [
+    {
+     "str": "Quarterly Report - Sample note",
+     "x": 57,
+     "y": 105.75,
+     "width": 295.541
+    },
+    {
+     "str": "This sample imitates a note exported to PDF by a Chromium-based exporter. It has headings that",
+     "x": 57,
+     "y": 139.5,
+     "width": 473.021
+    },
+    {
+     "str": "become bookmarks and internal links that must keep working after stamping.",
+     "x": 57,
+     "y": 156,
+     "width": 373.4
+    },
+    {
+     "str": "Jump links:",
+     "x": 57,
+     "y": 183,
+     "width": 54.991
+    },
+    {
+     "str": "Results",
+     "x": 115.055,
+     "y": 183,
+     "width": 36.662
+    },
+    {
+     "str": ",",
+     "x": 151.723,
+     "y": 183,
+     "width": 3.055
+    },
+    {
+     "str": "Risks",
+     "x": 157.84,
+     "y": 183,
+     "width": 26.875
+    },
+    {
+     "str": ",",
+     "x": 184.723,
+     "y": 183,
+     "width": 3.055
+    },
+    {
+     "str": "Appendix",
+     "x": 190.23,
+     "y": 183,
+     "width": 45.848
+    },
+    {
+     "str": ". External:",
+     "x": 236.086,
+     "y": 183,
+     "width": 49.499
+    },
+    {
+     "str": "example.com",
+     "x": 288.645,
+     "y": 183,
+     "width": 65.385
+    },
+    {
+     "str": ".",
+     "x": 354.035,
+     "y": 183,
+     "width": 3.055
+    },
+    {
+     "str": "1. Summary",
+     "x": 57,
+     "y": 225,
+     "width": 85.042
+    },
+    {
+     "str": "Revenue grew 12 percent against the previous quarter. Costs stayed flat. The team shipped three",
+     "x": 57,
+     "y": 255.75,
+     "width": 474.084
+    },
+    {
+     "str": "releases.",
+     "x": 57,
+     "y": 272.25,
+     "width": 44.613
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 222.767,
+     "y": 525.371,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 290.982,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 496.929,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.747,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.58,
+     "y": 827.747,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 4",
+     "x": 503.336,
+     "y": 827.747,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 594.96,
+   "height": 841.92,
+   "text": [
+    {
+     "str": "2. Results",
+     "x": 57,
+     "y": 108,
+     "width": 70.862
+    },
+    {
+     "str": "Detailed results by region follow. Back to",
+     "x": 57,
+     "y": 138.75,
+     "width": 197.4
+    },
+    {
+     "str": "top",
+     "x": 257.461,
+     "y": 138.75,
+     "width": 15.285
+    },
+    {
+     "str": ".",
+     "x": 272.754,
+     "y": 138.75,
+     "width": 3.055
+    },
+    {
+     "str": "2.1 North region",
+     "x": 57,
+     "y": 180.75,
+     "width": 115.012
+    },
+    {
+     "str": "North performed above plan.",
+     "x": 57,
+     "y": 210.75,
+     "width": 139.961
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 222.767,
+     "y": 525.371,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 290.982,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 496.929,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.747,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.58,
+     "y": 827.747,
+     "width": 53.8
+    },
+    {
+     "str": "Page 2 of 4",
+     "x": 503.336,
+     "y": 827.747,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 594.96,
+   "height": 841.92,
+   "text": [
+    {
+     "str": "3. Risks",
+     "x": 57,
+     "y": 108,
+     "width": 56.704
+    },
+    {
+     "str": "Supply constraints and hiring delays remain the main risks. See",
+     "x": 57,
+     "y": 138.75,
+     "width": 309.234
+    },
+    {
+     "str": "the appendix",
+     "x": 369.293,
+     "y": 138.75,
+     "width": 62.969
+    },
+    {
+     "str": ".",
+     "x": 432.27,
+     "y": 138.75,
+     "width": 3.055
+    },
+    {
+     "str": "DRAFT 3",
+     "x": 222.767,
+     "y": 525.371,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 290.982,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 496.929,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.747,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.58,
+     "y": 827.747,
+     "width": 53.8
+    },
+    {
+     "str": "Page 3 of 4",
+     "x": 503.336,
+     "y": 827.747,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 594.96,
+   "height": 841.92,
+   "text": [
+    {
+     "str": "4. Appendix",
+     "x": 57,
+     "y": 108,
+     "width": 84.456
+    },
+    {
+     "str": "Raw numbers and definitions. Back to",
+     "x": 57,
+     "y": 138.75,
+     "width": 184.569
+    },
+    {
+     "str": "summary",
+     "x": 244.629,
+     "y": 138.75,
+     "width": 45.204
+    },
+    {
+     "str": ".",
+     "x": 289.02,
+     "y": 138.75,
+     "width": 3.055
+    },
+    {
+     "str": "DRAFT 4",
+     "x": 222.767,
+     "y": 525.371,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 290.982,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 496.929,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.747,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.58,
+     "y": 827.747,
+     "width": 53.8
+    },
+    {
+     "str": "Page 4 of 4",
+     "x": 503.336,
+     "y": 827.747,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "builtin-export-no-first-page": [
+  {
+   "width": 612,
+   "height": 792,
+   "text": [
+    {
+     "str": "Quarterly report",
+     "x": 51.75,
+     "y": 81,
+     "width": 143.405
+    },
+    {
+     "str": "Some text.",
+     "x": 51.75,
+     "y": 110.25,
+     "width": 57.357
+    },
+    {
+     "str": "Section two",
+     "x": 51.75,
+     "y": 143.25,
+     "width": 96.507
+    },
+    {
+     "str": "More text.",
+     "x": 51.75,
+     "y": 171.75,
+     "width": 53.35
+    },
+    {
+     "str": "Jump to section two",
+     "x": 51.75,
+     "y": 201,
+     "width": 106.049
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 230.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 259.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 288.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 318,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 347.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 376.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 405.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 435,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 464.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 493.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 522.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 552,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 581.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 610.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 639.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 669,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 698.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 727.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 756.75,
+     "width": 87.375
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 231.287,
+     "y": 500.411,
+     "width": 253.32
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 612,
+   "height": 792,
+   "text": [
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 40.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 69.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 99,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 128.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 157.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 186.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 216,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 245.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 274.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 303.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 333,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 362.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 391.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 420.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 450,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 479.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 508.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 537.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 567,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 596.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 625.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 654.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 684,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 713.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 742.5,
+     "width": 87.375
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 231.287,
+     "y": 500.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 299.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 513.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 777.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 279.1,
+     "y": 777.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 2 of 3",
+     "x": 520.376,
+     "y": 777.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 612,
+   "height": 792,
+   "text": [
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 40.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 69.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 99,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 128.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 157.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 186.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 216,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 245.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 274.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 303.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 333,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 362.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 391.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 420.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 450,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 479.25,
+     "width": 87.375
+    },
+    {
+     "str": "Section three",
+     "x": 51.75,
+     "y": 512.25,
+     "width": 108.815
+    },
+    {
+     "str": "End.",
+     "x": 51.75,
+     "y": 540.75,
+     "width": 24.686
+    },
+    {
+     "str": "DRAFT 3",
+     "x": 231.287,
+     "y": 500.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 299.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 513.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 777.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 279.1,
+     "y": 777.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 3 of 3",
+     "x": 520.376,
+     "y": 777.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "plain-rotate-0": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 222.927,
+     "y": 525.356,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 291.142,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 497.249,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.74,
+     "y": 827.717,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 503.656,
+     "y": 827.717,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "plain-rotate-90": [
+  {
+   "width": 841.89,
+   "height": 595.28,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 420.945,
+     "y": 100,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 346.232,
+     "y": 402.051,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 414.447,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 743.859,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 581.107,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 394.045,
+     "y": 581.107,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 750.266,
+     "y": 581.107,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "plain-rotate-180": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 495.28,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 222.927,
+     "y": 525.356,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 291.142,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 497.249,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.74,
+     "y": 827.717,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 503.656,
+     "y": 827.717,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "plain-rotate-270": [
+  {
+   "width": 841.89,
+   "height": 595.28,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 420.945,
+     "y": 495.28,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 346.232,
+     "y": 402.051,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 414.447,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 743.859,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 581.107,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 394.045,
+     "y": 581.107,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 750.266,
+     "y": 581.107,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "cropbox-offset-rotate-0": [
+  {
+   "width": 480,
+   "height": 640,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 50,
+     "y": 314,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 165.287,
+     "y": 424.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 233.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 381.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 625.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 213.1,
+     "y": 625.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 388.376,
+     "y": 625.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "cropbox-offset-rotate-90": [
+  {
+   "width": 640,
+   "height": 480,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 326,
+     "y": 50,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 245.287,
+     "y": 344.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 313.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 541.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 465.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 293.1,
+     "y": 465.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 548.376,
+     "y": 465.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "cropbox-offset-rotate-180": [
+  {
+   "width": 480,
+   "height": 640,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 430,
+     "y": 326,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 165.287,
+     "y": 424.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 233.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 381.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 625.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 213.1,
+     "y": 625.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 388.376,
+     "y": 625.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "cropbox-offset-rotate-270": [
+  {
+   "width": 640,
+   "height": 480,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 314,
+     "y": 430,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 245.287,
+     "y": 344.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 313.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 541.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 465.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 293.1,
+     "y": 465.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 548.376,
+     "y": 465.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "mediabox-offset-rotate-0": [
+  {
+   "width": 500,
+   "height": 700,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 70,
+     "y": 319.055,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 175.287,
+     "y": 454.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 243.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 401.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 685.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 223.1,
+     "y": 685.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 408.376,
+     "y": 685.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "mediabox-offset-rotate-90": [
+  {
+   "width": 700,
+   "height": 500,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 380.945,
+     "y": 70,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 275.287,
+     "y": 354.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 343.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 601.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 485.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 323.1,
+     "y": 485.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 608.376,
+     "y": 485.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "mediabox-offset-rotate-180": [
+  {
+   "width": 500,
+   "height": 700,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 430,
+     "y": 380.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 175.287,
+     "y": 454.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 243.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 401.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 685.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 223.1,
+     "y": 685.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 408.376,
+     "y": 685.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "mediabox-offset-rotate-270": [
+  {
+   "width": 700,
+   "height": 500,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 319.055,
+     "y": 430,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 275.287,
+     "y": 354.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 343.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 601.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 485.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 323.1,
+     "y": 485.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 608.376,
+     "y": 485.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "leaked-ctm-rotate-0": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 222.927,
+     "y": 525.356,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 291.142,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 497.249,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.74,
+     "y": 827.717,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 503.656,
+     "y": 827.717,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "leaked-ctm-rotate-90": [
+  {
+   "width": 841.89,
+   "height": 595.28,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 420.945,
+     "y": 100,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 346.232,
+     "y": 402.051,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 414.447,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 743.859,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 581.107,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 394.045,
+     "y": 581.107,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 750.266,
+     "y": 581.107,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "leaked-ctm-rotate-180": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 495.28,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 222.927,
+     "y": 525.356,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 291.142,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 497.249,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.74,
+     "y": 827.717,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 503.656,
+     "y": 827.717,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "leaked-ctm-rotate-270": [
+  {
+   "width": 841.89,
+   "height": 595.28,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 420.945,
+     "y": 495.28,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 346.232,
+     "y": 402.051,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 414.447,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 743.859,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 581.107,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 394.045,
+     "y": 581.107,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 750.266,
+     "y": 581.107,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "mixed-sizes": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 222.927,
+     "y": 525.356,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 291.142,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 497.249,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.74,
+     "y": 827.717,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 4",
+     "x": 503.656,
+     "y": 827.717,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 792,
+   "height": 612,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 396,
+     "y": 100,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 321.287,
+     "y": 410.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 389.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 693.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 597.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 369.1,
+     "y": 597.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 2 of 4",
+     "x": 700.376,
+     "y": 597.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 500,
+   "height": 300,
+   "text": [
+    {
+     "str": "Body text of page 3",
+     "x": 222.36,
+     "y": 220,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 3",
+     "x": 175.287,
+     "y": 254.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 243.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 401.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 285.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 223.1,
+     "y": 285.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 3 of 4",
+     "x": 408.376,
+     "y": 285.827,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 4",
+     "x": 495.28,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 4",
+     "x": 222.927,
+     "y": 525.356,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 291.142,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 497.249,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.74,
+     "y": 827.717,
+     "width": 53.8
+    },
+    {
+     "str": "Page 4 of 4",
+     "x": 503.656,
+     "y": 827.717,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "custom-bands": [
+  {
+   "width": 700,
+   "height": 500,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 410.945,
+     "y": 90,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 275.287,
+     "y": 354.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 70.866,
+     "y": 63.155,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 343.502,
+     "y": 63.155,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 624.647,
+     "y": 63.155,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 70.866,
+     "y": 457.48,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 323.1,
+     "y": 457.48,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 1",
+     "x": 631.054,
+     "y": 457.48,
+     "width": 40.92
+    }
+   ],
+   "images": []
+  }
+ ],
+ "font-times": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 223.521,
+     "y": 524.762,
+     "width": 251.64
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 18.852,
+     "width": 81.279
+    },
+    {
+     "str": "HC",
+     "x": 290.001,
+     "y": 18.852,
+     "width": 15.279
+    },
+    {
+     "str": "HR Client A",
+     "x": 489.245,
+     "y": 18.852,
+     "width": 55.616
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 40.83
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 266.945,
+     "y": 827.717,
+     "width": 61.39
+    },
+    {
+     "str": "Page 1 of 2",
+     "x": 499.136,
+     "y": 827.717,
+     "width": 45.27
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 223.521,
+     "y": 524.762,
+     "width": 251.64
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 18.852,
+     "width": 81.279
+    },
+    {
+     "str": "HC",
+     "x": 290.001,
+     "y": 18.852,
+     "width": 15.279
+    },
+    {
+     "str": "HR Client A",
+     "x": 489.245,
+     "y": 18.852,
+     "width": 55.616
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 40.83
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 266.945,
+     "y": 827.717,
+     "width": 61.39
+    },
+    {
+     "str": "Page 2 of 2",
+     "x": 499.136,
+     "y": 827.717,
+     "width": 45.27
+    }
+   ],
+   "images": []
+  }
+ ],
+ "font-courier": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 223.394,
+     "y": 524.89,
+     "width": 252
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 18.258,
+     "width": 112.2
+    },
+    {
+     "str": "HC",
+     "x": 291.04,
+     "y": 18.258,
+     "width": 13.2
+    },
+    {
+     "str": "HR",
+     "x": 471.656,
+     "y": 18.258,
+     "width": 13.2
+    },
+    {
+     "str": "Client",
+     "x": 491.456,
+     "y": 18.258,
+     "width": 39.6
+    },
+    {
+     "str": "A",
+     "x": 537.656,
+     "y": 18.258,
+     "width": 6.6
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 60
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 258.64,
+     "y": 827.717,
+     "width": 78
+    },
+    {
+     "str": "Page 1 of 2",
+     "x": 478.256,
+     "y": 827.717,
+     "width": 66
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 223.394,
+     "y": 524.89,
+     "width": 252
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 18.258,
+     "width": 112.2
+    },
+    {
+     "str": "HC",
+     "x": 291.04,
+     "y": 18.258,
+     "width": 13.2
+    },
+    {
+     "str": "HR",
+     "x": 471.656,
+     "y": 18.258,
+     "width": 13.2
+    },
+    {
+     "str": "Client",
+     "x": 491.456,
+     "y": 18.258,
+     "width": 39.6
+    },
+    {
+     "str": "A",
+     "x": 537.656,
+     "y": 18.258,
+     "width": 6.6
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 60
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 258.64,
+     "y": 827.717,
+     "width": 78
+    },
+    {
+     "str": "Page 2 of 2",
+     "x": 478.256,
+     "y": 827.717,
+     "width": 66
+    }
+   ],
+   "images": []
+  }
+ ],
+ "logo-header-left-rotate-0": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 222.927,
+     "y": 525.356,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 102.047,
+     "y": 25.908,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 291.142,
+     "y": 25.908,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 497.249,
+     "y": 25.908,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.74,
+     "y": 827.717,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 2",
+     "x": 503.656,
+     "y": 827.717,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 51.024,
+     "y": 11.339,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  },
+  {
+   "width": 480,
+   "height": 640,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 50,
+     "y": 314,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 165.287,
+     "y": 424.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 102.047,
+     "y": 25.908,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 233.502,
+     "y": 25.908,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 381.969,
+     "y": 25.908,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 625.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 213.1,
+     "y": 625.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 2 of 2",
+     "x": 388.376,
+     "y": 625.827,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 51.024,
+     "y": 11.339,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  }
+ ],
+ "logo-header-left-rotate-90": [
+  {
+   "width": 841.89,
+   "height": 595.28,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 420.945,
+     "y": 100,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 346.232,
+     "y": 402.051,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 102.047,
+     "y": 25.908,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 414.447,
+     "y": 25.908,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 743.859,
+     "y": 25.908,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 581.107,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 394.045,
+     "y": 581.107,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 2",
+     "x": 750.266,
+     "y": 581.107,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 51.024,
+     "y": 11.339,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  },
+  {
+   "width": 640,
+   "height": 480,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 326,
+     "y": 50,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 245.287,
+     "y": 344.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 102.047,
+     "y": 25.908,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 313.502,
+     "y": 25.908,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 541.969,
+     "y": 25.908,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 465.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 293.1,
+     "y": 465.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 2 of 2",
+     "x": 548.376,
+     "y": 465.827,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 51.024,
+     "y": 11.339,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  }
+ ],
+ "logo-header-right-rotate-0": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 222.927,
+     "y": 525.356,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 25.908,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 291.142,
+     "y": 25.908,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 446.226,
+     "y": 25.908,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 827.717,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.74,
+     "y": 827.717,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 2",
+     "x": 503.656,
+     "y": 827.717,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 498.902,
+     "y": 11.339,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  },
+  {
+   "width": 480,
+   "height": 640,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 50,
+     "y": 314,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 165.287,
+     "y": 424.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 25.908,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 233.502,
+     "y": 25.908,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 330.946,
+     "y": 25.908,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 625.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 213.1,
+     "y": 625.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 2 of 2",
+     "x": 388.376,
+     "y": 625.827,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 383.622,
+     "y": 11.339,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  }
+ ],
+ "logo-header-right-rotate-90": [
+  {
+   "width": 841.89,
+   "height": 595.28,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 420.945,
+     "y": 100,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 346.232,
+     "y": 402.051,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 25.908,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 414.447,
+     "y": 25.908,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 692.836,
+     "y": 25.908,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 581.107,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 394.045,
+     "y": 581.107,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 2",
+     "x": 750.266,
+     "y": 581.107,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 745.512,
+     "y": 11.339,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  },
+  {
+   "width": 640,
+   "height": 480,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 326,
+     "y": 50,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 245.287,
+     "y": 344.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 25.908,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 313.502,
+     "y": 25.908,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 490.946,
+     "y": 25.908,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 465.827,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 293.1,
+     "y": 465.827,
+     "width": 53.8
+    },
+    {
+     "str": "Page 2 of 2",
+     "x": 548.376,
+     "y": 465.827,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 543.622,
+     "y": 11.339,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  }
+ ],
+ "logo-footer-left-rotate-0": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 222.927,
+     "y": 525.356,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 291.142,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 497.249,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 102.047,
+     "y": 819.25,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.74,
+     "y": 819.25,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 2",
+     "x": 503.656,
+     "y": 819.25,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 51.024,
+     "y": 805.04,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  },
+  {
+   "width": 480,
+   "height": 640,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 50,
+     "y": 314,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 165.287,
+     "y": 424.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 233.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 381.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 102.047,
+     "y": 617.36,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 213.1,
+     "y": 617.36,
+     "width": 53.8
+    },
+    {
+     "str": "Page 2 of 2",
+     "x": 388.376,
+     "y": 617.36,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 51.024,
+     "y": 603.15,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  }
+ ],
+ "logo-footer-left-rotate-90": [
+  {
+   "width": 841.89,
+   "height": 595.28,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 420.945,
+     "y": 100,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 346.232,
+     "y": 402.051,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 414.447,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 743.859,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 102.047,
+     "y": 572.64,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 394.045,
+     "y": 572.64,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 2",
+     "x": 750.266,
+     "y": 572.64,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 51.024,
+     "y": 558.43,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  },
+  {
+   "width": 640,
+   "height": 480,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 326,
+     "y": 50,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 245.287,
+     "y": 344.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 313.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 541.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 102.047,
+     "y": 457.36,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 293.1,
+     "y": 457.36,
+     "width": 53.8
+    },
+    {
+     "str": "Page 2 of 2",
+     "x": 548.376,
+     "y": 457.36,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 51.024,
+     "y": 443.15,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  }
+ ],
+ "logo-footer-right-rotate-0": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 222.927,
+     "y": 525.356,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 291.142,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 497.249,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 819.25,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 270.74,
+     "y": 819.25,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 2",
+     "x": 452.633,
+     "y": 819.25,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 498.902,
+     "y": 805.04,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  },
+  {
+   "width": 480,
+   "height": 640,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 50,
+     "y": 314,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 165.287,
+     "y": 424.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 233.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 381.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 617.36,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 213.1,
+     "y": 617.36,
+     "width": 53.8
+    },
+    {
+     "str": "Page 2 of 2",
+     "x": 337.353,
+     "y": 617.36,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 383.622,
+     "y": 603.15,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  }
+ ],
+ "logo-footer-right-rotate-90": [
+  {
+   "width": 841.89,
+   "height": 595.28,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 420.945,
+     "y": 100,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 1",
+     "x": 346.232,
+     "y": 402.051,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 414.447,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 743.859,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 572.64,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 394.045,
+     "y": 572.64,
+     "width": 53.8
+    },
+    {
+     "str": "Page 1 of 2",
+     "x": 699.243,
+     "y": 572.64,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 745.512,
+     "y": 558.43,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  },
+  {
+   "width": 640,
+   "height": 480,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 326,
+     "y": 50,
+     "width": 120.638
+    },
+    {
+     "str": "DRAFT 2",
+     "x": 245.287,
+     "y": 344.411,
+     "width": 253.32
+    },
+    {
+     "str": "HL Snapshot Title",
+     "x": 51.024,
+     "y": 17.801,
+     "width": 71.532
+    },
+    {
+     "str": "HC",
+     "x": 313.502,
+     "y": 17.801,
+     "width": 12.996
+    },
+    {
+     "str": "HR Client A",
+     "x": 541.969,
+     "y": 17.801,
+     "width": 47.007
+    },
+    {
+     "str": "FL fixture",
+     "x": 51.024,
+     "y": 457.36,
+     "width": 33.344
+    },
+    {
+     "str": "FC 2026-12-04",
+     "x": 293.1,
+     "y": 457.36,
+     "width": 53.8
+    },
+    {
+     "str": "Page 2 of 2",
+     "x": 497.353,
+     "y": 457.36,
+     "width": 40.92
+    }
+   ],
+   "images": [
+    {
+     "x": 543.622,
+     "y": 443.15,
+     "width": 45.354,
+     "height": 22.677
+    }
+   ]
+  }
+ ]
+}
