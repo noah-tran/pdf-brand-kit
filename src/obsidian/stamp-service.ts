@@ -133,6 +133,23 @@ export async function prepareStamp(
     }
   }
 
+  // The watermark image replaces the text (D19), so without the file there is no watermark at all.
+  if (kit.watermark && kit['watermark-image'] !== '') {
+    const path = kit['watermark-image'];
+    const ext = path.split('.').pop()?.toLowerCase() ?? '';
+    const type = ext === 'png' ? 'png' : ext === 'jpg' || ext === 'jpeg' ? 'jpg' : null;
+    if (!type) {
+      notes.push(`The watermark image is not a PNG or JPG file, so no watermark was drawn: ${path}`);
+    } else {
+      try {
+        assets.watermarkImage = await plugin.store.readAsset(kitId, path);
+        assets.watermarkImageType = type;
+      } catch {
+        notes.push(`Watermark image file not found, so no watermark was drawn: ${path}`);
+      }
+    }
+  }
+
   const format = kit['date-format'].trim() === '' ? 'YYYY-MM-DD' : kit['date-format'];
   const ctx: StampContext = {
     title: resolveTitle(info.title, pdfTitle, pdfBaseName),

@@ -314,8 +314,8 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.4
 - **Scope / files:** `src/core/watermark.ts` (new, moved out of `stamp.ts`), `src/core/stamp.ts`, `src/obsidian/stamp-service.ts` (load the image), `src/obsidian/kit-editor-modal.ts` (Watermark section), tests
 - **Acceptance criteria:**
-  - [ ] `first-page-watermark: false` hides the text or image watermark on page 1 only; the default keeps v0.1 behaviour.
-  - [ ] The image watermark is centered on rotated, cropped and mixed-size pages; its width is the set percentage of the visible width; angle and opacity apply; a PNG keeps its transparency.
+  - [x] `first-page-watermark: false` hides the text or image watermark on page 1 only; the default keeps v0.1 behaviour.
+  - [x] The image watermark is centered on rotated, cropped and mixed-size pages; its width is the set percentage of the visible width; angle and opacity apply; a PNG keeps its transparency.
   - [ ] A missing image gives no watermark and a note; the editor's picker copies the file into `assets/`.
 - **Verification:** `npm test -- stamp watermark` and manual W1 to W3
 
