@@ -882,6 +882,22 @@ describe('outputProtectionFor and mayDropProtection (D12, D13)', () => {
     }
   });
 
+  it('refuses a pair that revision 6 reads as the same bytes only through a lone surrogate (D28)', async () => {
+    // Revision 6 reads UTF-8, but a password with a lone surrogate falls back to the low byte of each code unit:
+    // "é" is C3 A9 as UTF-8, and "Ã" followed by a lone surrogate DCA9 is C3 A9 as low bytes. The padded Latin-1 reading tells them apart.
+    const accented = 'Owner-é';
+    const surrogate = 'Owner-Ã\uDCA9';
+    for (const [owner, other] of [[accented, surrogate], [surrogate, accented]] as const) {
+      const input = await makeProtectedPdf({ algorithm: 'AES-256', userPassword: 'user-secret', ownerPassword: owner });
+      const info = (await inspectEncryption(input)) as EncryptionInfo;
+      expect(await unlockPdf(input, other), JSON.stringify(owner)).toMatchObject({ ok: true, passwordKind: 'owner' });
+      expect(outputProtectionFor(info, owner, 'owner', other), JSON.stringify(owner)).toEqual({ ok: false, reason: 'open-password-is-owner' });
+    }
+    // Control: a different last character is a different password to every handler.
+    const info = (await inspectEncryption(await makeProtectedPdf({ algorithm: 'AES-256', ownerPassword: accented }))) as EncryptionInfo;
+    expect(outputProtectionFor(info, accented, 'owner', 'Owner-è')).toMatchObject({ ok: true });
+  });
+
   it('is stricter than the handler of revisions 5 and 6: a difference after the 32nd character is refused too', async () => {
     // EncryptionInfo does not carry the revision, so the plan applies the 32-byte reading everywhere.
     // This only asks the user for another password; it never lets the owner password through.

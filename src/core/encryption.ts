@@ -881,15 +881,22 @@ export function featurePermissions(source: EncryptionInfo | null): FeaturePermis
 
 /**
  * Two passwords that a source's handler cannot tell apart (D28). A handler reads only the start of a
- * password: revisions 2 to 4 the first 32 bytes (Latin-1, padded), revisions 5 and 6 the first 127
- * UTF-8 bytes. So the owner password with anything added after its 32nd character opens the source
- * as its owner too. `EncryptionInfo` does not carry the revision, so the test is the stricter one:
- * the padded first 32 Latin-1 bytes. Two passwords that agree in 127 UTF-8 bytes always agree there,
- * so this covers every revision (and refuses a few passwords the handler of revisions 5 and 6 would
- * still tell apart, which only asks the user for another one).
+ * password: revisions 2 to 4 the first 32 bytes (low byte of each code unit, padded), revision 5 the
+ * first 127 such bytes, revision 6 the first 127 UTF-8 bytes (or, when the password holds a lone
+ * surrogate, the same low bytes as the earlier revisions). So the owner password with anything added
+ * after its 32nd character opens the source as its owner too. `EncryptionInfo` does not carry the
+ * revision, so both readings are tried. Two passwords that agree in the first 127 low bytes always
+ * agree in the padded first 32, so the first test covers revisions 2 to 5 (and refuses a few
+ * passwords the handler of revision 5 would still tell apart, which only asks the user for another
+ * one). The second covers revision 6: a lone surrogate makes one password read as low bytes and
+ * the other as UTF-8, so two different strings can be the same bytes ("Owner-é" is C3 A9 only
+ * as UTF-8, "Owner-Ã\uDCA9" is C3 A9 as low bytes).
  */
 function readsAsSamePassword(a: string, b: string): boolean {
-  return sameBytes(padPassword(latin1Bytes(a)), padPassword(latin1Bytes(b)));
+  return (
+    sameBytes(padPassword(latin1Bytes(a)), padPassword(latin1Bytes(b))) ||
+    sameBytes(utf8Bytes(a).subarray(0, 127), utf8Bytes(b).subarray(0, 127))
+  );
 }
 
 export type ProtectionPlan =
