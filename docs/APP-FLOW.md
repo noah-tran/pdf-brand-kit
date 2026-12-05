@@ -2,7 +2,7 @@ Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-05
-Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states", approved by the owner on 2026-12-05; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged.
+Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states", approved by the owner on 2026-12-05; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged. 2026-12-05 Flow 7 updated for owner decisions D28 (new open password) and D29 (shrink and cover permissions).
 
 # Application Flow — Brand Kit
 
@@ -203,10 +203,11 @@ Preview      [ page image ]
    - wrong password → inline "Wrong password."; the field keeps its text, selected, for another try; there is no limit on tries;
    - an encryption the plugin cannot open (for example certificate-based) → "This PDF uses an encryption method the plugin cannot open." with only **Close**.
 4. If the PDF's owner forbids changes (with or without an open password), the dialog says "The owner of this PDF does not allow changes, so it cannot be stamped." Nothing is written.
-5. Otherwise the normal dialog appears (Flow 2, step 3) with a **Protection** row: "Keep password protection", on by default, with "The branded copy opens with the password you entered and keeps this PDF's restrictions." If the PDF restricts anything (printing, copying, …), the toggle cannot be turned off and says why. A protected PDF that opens without a password (owner restrictions only) skips steps 2 and 3.
-6. "Overwrite original" is off and disabled: "Protected PDFs are always stamped to a new file."
-7. **Stamp** writes `report (branded).pdf`. Notice: "Stamped → report (branded).pdf (password-protected)", with **Open**.
-8. Closing the dialog forgets the password and the unlocked copy. Stamping the same file again asks again.
+5. If the password entered is the PDF's owner password and the PDF also has an open password (D28), the dialog asks for a new one: "You entered the owner password. Choose an open password for the branded copy, so the owner password is not shared." It has a masked field and **Continue**; the owner password itself is refused: "Use a different password from the owner password."
+6. Then the normal dialog appears (Flow 2, step 3) with a **Protection** row: "Keep password protection", on by default, with "The branded copy opens with the password you entered and keeps this PDF's restrictions." (with a new open password from step 5: "The branded copy opens with the new password you chose and keeps this PDF's restrictions.") If the PDF restricts anything (printing, copying, …), the toggle cannot be turned off and says why. A protected PDF that opens without a password (owner restrictions only) skips steps 2, 3 and 5. When the PDF's owner does not allow changing annotations, **Shrink content to make room** is off and disabled: "This PDF's owner does not allow moving annotations, so content shrink is off." When the owner does not allow inserting pages, a kit cover is skipped: "This PDF's owner does not allow inserting pages, so the cover is left out." (D29)
+7. "Overwrite original" is off and disabled: "Protected PDFs are always stamped to a new file."
+8. **Stamp** writes `report (branded).pdf`. Notice: "Stamped → report (branded).pdf (password-protected)", with **Open**.
+9. Closing the dialog forgets the password and the unlocked copy. Stamping the same file again asks again.
 
 The new-PDF notice (Flow 3) still skips protected PDFs.
 

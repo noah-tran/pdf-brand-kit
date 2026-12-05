@@ -429,6 +429,8 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Scope / files:** `src/obsidian/stamp-modal.ts`, `src/obsidian/stamp-service.ts`
 - **Acceptance criteria:**
   - [ ] Flow 7 and the password rows of the state matrix in APP-FLOW §2.6: password step, inline wrong-password error with retry, unsupported and restricted messages, protection toggle rules, overwrite disabled, notice "(password-protected)".
+  - [ ] D28: when `unlockPdf` reports the owner password and the source has an open password, the new-open-password step; protection is built only through `outputProtectionFor`, which refuses the owner password as the new one. Stamped bytes are protected with `incremental: false`.
+  - [ ] D29: shrink and cover follow `featurePermissions`, each skipped with its note; a revision 6 PDF opened with its user password does not ask for a new password in Obsidian (Web Crypto available).
   - [ ] Preview and overlap check read the unlocked bytes; pdf.js never receives the password.
   - [ ] Closing the dialog drops the password and the unlocked bytes; the new-PDF notice still skips protected PDFs.
 - **Verification:** manual S10 to S13 and N2

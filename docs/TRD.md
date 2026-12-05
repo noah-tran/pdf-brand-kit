@@ -2,7 +2,7 @@ Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-05
-Change log: 2026-12-05 added §5 "Release 0.2.0 design", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 design, unchanged. 2026-12-05 §5.5.4 updated for owner decisions D27 to D29 (signature strings encrypted, owner password detected, permissions per feature) after the 8.14 security review.
+Change log: 2026-12-05 added §5 "Release 0.2.0 design", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 design, unchanged. 2026-12-05 §5.5.4 and §5.7 updated for owner decisions D27 to D29 (signature strings encrypted, owner password detected, permissions per feature) after the 8.14 security review.
 
 # Technical Requirements Document (TRD) — Brand Kit
 
@@ -507,8 +507,8 @@ Policy (D12, D13):
 
 - Refuse when the modify permission (bit 4) is denied: "The owner of this PDF does not allow changes, so it cannot be stamped."
 - Each feature respects its own permission (D29): shrink also needs annotate (bit 6), the cover also needs assemble (bit 11). A denied feature is skipped with a note; the stamp itself still goes ahead.
-- When the typed password is the owner password and the source has an open password (D28), the dialog asks for a new open password for the copy, so the owner password is never handed on. The unlock reports which password matched.
-- "Keep password protection", on by default: AES-256; user password = the password the user typed (`""` for owner-only files); the source's permissions; a random owner password. The branded copy opens with the typed password. The owner of the original keeps the original file.
+- When the typed password is the owner password and the source has an open password (D28), the dialog asks for a new open password for the copy, so the owner password is never handed on. The unlock reports which password matched (`passwordKind`); a password that cannot be confirmed as the user password counts as the owner password. The new open password may not equal the typed one (`open-password-is-owner`). A password that is both the user and the owner password counts as the user password: whoever holds it already has full rights.
+- "Keep password protection", on by default: AES-256; user password = the password the user typed when it is the user password (`""` for owner-only files), or the new open password (D28); the source's permissions; a random owner password. The owner of the original keeps the original file.
 - Turning protection off is allowed only when the source denies no permission; otherwise the toggle stays on, with a note that says why.
 - Protected inputs are always stamped to a new file (no overwrite), so the protected original stays as it was.
 - The new-PDF notice keeps skipping protected PDFs.
@@ -633,7 +633,7 @@ The baseline was measured on a developer machine (Node 22) with library calls th
 - The tests live in `test/perf.test.ts` and run in `npm test` (D21). Fixtures are generated in `beforeAll` (45 lines of text and one link per page), not committed. One warm-up run is excluded from timing; the timings are printed.
 - Budgets more than ten times the baseline keep CI from flaking, while a real regression (for example a walk that grows with pages × objects) still fails.
 - The PRD metric (< 2 s for 20 pages on a mid-range laptop, from the Stamp click to the notice) is checked by hand ([TESTING-GUIDE §3.5](TESTING-GUIDE.md#35-manual-checklist-additions-obsidian)).
-- Canary tests (`test/library-canary.test.ts`) assert the two library bugs of §5.1 are still present in the pinned version. If an update fixes one, the test fails and the matching workaround is removed before release.
+- Canary tests (`test/library-canary.test.ts`) assert the library behaviours the workarounds depend on are still present (the two bugs of §5.1, and the password load that also decrypts signature `/Contents`) in the pinned version. If an update fixes one, the test fails and the matching workaround is removed before release.
 
 ### 5.8 Security and privacy (0.2.0)
 
