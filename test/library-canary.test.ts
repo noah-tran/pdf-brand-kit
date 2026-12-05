@@ -6,7 +6,8 @@
 // also decrypts a signature /Contents). These tests assert each is still there. If a library update
 // changes one, its canary fails on purpose: remove or adjust the matching workaround (TRD §5.5.4) and
 // flip the canary into a regression test before upgrading the pin.
-import { PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, PDFString } from '@cantoo/pdf-lib';
+import { deflateSync } from 'node:zlib';
+import { PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, PDFString, decodePDFRawStream } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { A4, PROTECTED_FIXTURE, makeProtectedPdf } from './helpers/fixtures';
@@ -14,6 +15,7 @@ import { OPEN_PASSWORD, makeLiteralPdf, textBytes } from './helpers/literal-fixt
 
 const LOAD = { updateMetadata: false } as const;
 const decoder = new TextDecoder('latin1');
+const latin1 = (bytes: Uint8Array) => decoder.decode(bytes);
 
 interface PdfjsView {
   title: string | undefined;
@@ -262,5 +264,63 @@ describe('library canary 4: a decrypted literal string keeps its raw bytes where
     expect(title.asString()).toBe(TEXT);
     // The parser reads backslash-t as a TAB: the 't' is gone and a control character took its place.
     expect(Array.from(title.asBytes())).toEqual([0x43, 0x3a, 0x09]);
+  });
+});
+
+describe('library canary 5: every decoder of a filter chain gets its output buffer through ensureBuffer (the template content cap)', () => {
+  // `decodeWithin` in src/core/letterhead.ts limits what a template page may inflate to by replacing
+  // `ensureBuffer` on each decoder of a chain. This pins what it relies on: a decoder per filter, each
+  // with an `ensureBuffer` that the decoding really calls (an instance property wins over the class's),
+  // linked by `.stream` down to a plain stream that has none. If one of these fails, the cap no longer
+  // limits that filter: change `decodeWithin` before upgrading the pin (it already refuses a chain
+  // that it cannot limit, so a template would be skipped, not unbounded).
+  interface Stage {
+    ensureBuffer?: unknown;
+    stream?: Stage;
+    decode(): Uint8Array;
+  }
+  const bytesOf = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
+  const HELLO = 'Hello';
+  // One valid encoding of "Hello" for each filter (the LZW one is the example of the PDF standard).
+  const cases: Array<[string, Uint8Array, string]> = [
+    ['FlateDecode', Uint8Array.from(deflateSync(Buffer.from(HELLO))), HELLO],
+    ['LZWDecode', Uint8Array.from([0x80, 0x0b, 0x60, 0x50, 0x22, 0x0c, 0x0c, 0x85, 0x01]), '-----A---B'],
+    ['ASCII85Decode', bytesOf('87cURDZ~>'), HELLO],
+    ['ASCIIHexDecode', bytesOf('48656c6c6f>'), HELLO],
+    ['RunLengthDecode', Uint8Array.from([4, 0x48, 0x65, 0x6c, 0x6c, 0x6f, 128]), HELLO],
+  ];
+
+  const rawStream = async (filter: string | string[], contents: Uint8Array) => {
+    const doc = await PDFDocument.create(LOAD);
+    const stream = doc.context.stream(contents, { Filter: filter });
+    return stream;
+  };
+
+  for (const [filter, contents, text] of cases) {
+    it(`${filter}: one decoder with an ensureBuffer that the decoding calls, reading from a stream that has none`, async () => {
+      const decoder = decodePDFRawStream(await rawStream(filter, contents)) as unknown as Stage;
+      expect(typeof decoder.ensureBuffer).toBe('function');
+      expect(decoder.stream).toBeDefined();
+      expect(typeof decoder.stream!.ensureBuffer).toBe('undefined');
+      let calls = 0;
+      const grant = (decoder.ensureBuffer as (n: number) => Uint8Array).bind(decoder);
+      decoder.ensureBuffer = (n: number) => {
+        calls++;
+        return grant(n);
+      };
+      expect(latin1(decoder.decode())).toBe(text);
+      expect(calls).toBeGreaterThan(0);
+    });
+  }
+
+  it('a chain is a linked list of decoders, the last filter outermost, down to a stream without ensureBuffer', async () => {
+    const deflated = Uint8Array.from(deflateSync(Buffer.from('87cURDZ~>')));
+    const outer = decodePDFRawStream(await rawStream(['FlateDecode', 'ASCII85Decode'], deflated)) as unknown as Stage;
+    const names: string[] = [];
+    for (let step: Stage | undefined = outer; step !== undefined && typeof step.ensureBuffer === 'function'; step = step.stream) {
+      names.push((step as { constructor: { name: string } }).constructor.name);
+    }
+    expect(names).toEqual(['Ascii85Stream', 'FlateStream']);
+    expect(latin1(outer.decode())).toBe(HELLO);
   });
 });

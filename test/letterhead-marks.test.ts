@@ -191,6 +191,60 @@ describe('inline images', () => {
     expect(clean(`${HEAD} ab\nEI \x00\x00 Q\n/P BMC EMC\nEI Q`)).toContain('/P BMC EMC');
   });
 
+  it('ends the image at an EI that is followed by a glued command (EI Qq, as the pdf.js lexer splits it)', () => {
+    // `Qq` is not valid PDF, but pdf.js reads it as Q then q. The real EI must not be refused for it:
+    // if it is, everything up to the EI of the next image is taken for image data, marks included.
+    const out = clean(`${HEAD} ab\nEI Qq\n/P BMC EMC\nBI /W 1 /H 1 /CS /G /BPC 8 ID x\nEI Q\n`);
+    expect(out).toContain(`${HEAD} ab\nEI Qq`);
+    expect(out).not.toMatch(/BMC|EMC/); // the mark between the two images is content, and goes
+    // A word that is not a known command, even with a known one inside it, is still not an end.
+    const data = clean(`${HEAD} ab\nEI Xq /P BMC EMC\nEI Q\n`);
+    expect(data).toContain('EI Xq /P BMC EMC\nEI Q');
+  });
+
+  describe('with an ASCII85 filter', () => {
+    const A85 = 'q BI /W 2 /H 2 /CS /G /BPC 8 /F /A85 ID';
+    // The data holds an EI that a default search would take for the end, with a mark behind it.
+    const data = '87cURD EI Q /P BMC EMC ';
+
+    it('ends the image at its ~> marker, not at an EI inside the data', () => {
+      const out = clean(`${A85} ${data}~>\nEI Q\n/P BMC EMC`);
+      expect(out).toContain(`${data}~>\nEI Q`); // the data is untouched, mark included
+      expect(out.match(/BMC/g)).toHaveLength(1); // the mark after the image is content, and goes
+    });
+
+    it('reads /Filter, the long name, a filter list, and whitespace between ~ and >', () => {
+      for (const head of [
+        'q BI /W 2 /H 2 /CS /G /BPC 8 /Filter /ASCII85Decode ID',
+        'q BI /W 2 /H 2 /CS /G /BPC 8 /F [/A85 /Fl] ID',
+        'q BI /W 2 /H 2 /CS /G /BPC 8 /F /A#38#35 ID',
+      ]) {
+        expect(clean(`${head} ${data}~>\nEI Q`), head).toContain(`${data}~>`);
+      }
+      expect(clean(`${A85} ${data}~ \n>\nEI Q`)).toContain(`${data}~ \n>`);
+      // pdf.js also ends at a ~ followed by whitespace and EI (here the default search would refuse that EI: x is no command).
+      expect(clean(`${A85} abc ~ EI x /P BMC EMC
+EI Q`)).not.toContain('BMC');
+    });
+
+    it('is the filter that does it: the same data without it ends at the first EI', () => {
+      const out = clean(`q BI /W 2 /H 2 /CS /G /BPC 8 ID ${data}~>\nEI Q`);
+      expect(out).not.toContain('/P BMC EMC');
+      expect(clean(`q BI /W 2 /H 2 /CS /G /BPC 8 /F /Fl ID ${data}~>\nEI Q`)).not.toContain('/P BMC EMC');
+    });
+
+    it('falls back to the default search when there is no ~>', () => {
+      const out = clean(`${A85} abc EI Q /P BMC EMC`);
+      expect(out).toContain('abc EI Q');
+      expect(out).not.toMatch(/BMC|EMC/);
+    });
+
+    it('does not carry the filter of one image over to the next', () => {
+      const out = clean(`${A85} ${data}~>\nEI Q\nq BI /W 2 /H 2 /CS /G /BPC 8 ID ${data}~>\nEI Q`);
+      expect(out.match(/BMC/g)).toHaveLength(1); // the first image's data keeps its mark, the second one's does not
+    });
+  });
+
   it('starts skipping only at BI … ID, never at a bare ID', () => {
     const out = clean('q ID EMC Q\n');
     expect(out).not.toContain('EMC');
