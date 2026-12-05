@@ -23,9 +23,12 @@
 // whitespace. Not ported: pdf.js's check of the argument count of that command, and its rules for
 // DCT and ASCIIHex images (they use the default finder here).
 //
-// Limits: forms nested inside the template are not cleaned. The input is read once with a few
-// numbers of state, whatever it holds: no list grows with the number of operands, sequences or
-// kept ranges, and the output is written into one buffer (the caller caps the size of the input).
+// Limits: forms nested inside the template are not cleaned. The input is read once, in time
+// proportional to its size, with a few numbers of state: nothing grows with the number of operands
+// or kept ranges, and the output is written into one buffer. The one list is the depths of the
+// open optional-content sequences (`/OC … BDC`): it grows with them, because each one is closed at
+// the end, and at 11 bytes or more per sequence it is smaller than the input. The caller caps the
+// size of the input.
 
 const WHITE = new Set([0, 9, 10, 12, 13, 32]);
 // ( ) < > [ ] { } / %
@@ -117,8 +120,14 @@ function afterNextEI(src: Uint8Array, from: number): number {
  * (whitespace may stand between the two), or a `~` followed by whitespace and `EI`. Returns the
  * index just after the `EI` that follows, or -1 when there is no marker (the default finder then
  * reads the data, as in pdf.js).
+ *
+ * A scan that finds no marker has looked at every byte up to the end, and a scan from a later
+ * position would look at fewer of them, so it finds none either: `noMarkerFrom` keeps the smallest
+ * position that was scanned in vain, and later images answer at once. Without it, many images with
+ * a filter and no marker cost the whole rest of the content each.
  */
-function skipAscii85Image(src: Uint8Array, from: number): number {
+function skipAscii85Image(src: Uint8Array, from: number, noMarkerFrom: { at: number }): number {
+  if (from >= noMarkerFrom.at) return -1;
   for (let k = from; k < src.length; k++) {
     if (src[k] !== TILDE) continue;
     let j = k + 1;
@@ -127,6 +136,7 @@ function skipAscii85Image(src: Uint8Array, from: number): number {
     if (j > k + 1 && src[j] === 0x45 && src[j + 1] === 0x49) return j + 2;
     k = j - 1;
   }
+  noMarkerFrom.at = from;
   return -1;
 }
 
@@ -134,9 +144,9 @@ function skipAscii85Image(src: Uint8Array, from: number): number {
  * The index just after the `EI` that ends inline image data starting at `from` (just after `ID`),
  * found as pdf.js's `findDefaultInlineStreamEnd` finds it (see the top of this file).
  */
-function skipInlineImage(src: Uint8Array, from: number, ascii85: boolean): number {
+function skipInlineImage(src: Uint8Array, from: number, ascii85: boolean, noMarkerFrom: { at: number }): number {
   if (ascii85) {
-    const end = skipAscii85Image(src, from);
+    const end = skipAscii85Image(src, from, noMarkerFrom);
     if (end >= 0) return end;
   }
   let state = 0;
@@ -203,6 +213,7 @@ export function cleanTemplateContent(src: Uint8Array): CleanedContent {
   let inImage = false; // between BI and ID
   let wantFilter = false; // inside the dictionary of an inline image, the next name is the filter
   let ascii85 = false; // the filter of that image is ASCII85
+  const noMarkerFrom = { at: Infinity }; // see skipAscii85Image
   let operators = 0;
 
   let i = 0;
@@ -293,7 +304,7 @@ export function cleanTemplateContent(src: Uint8Array): CleanedContent {
       if (depth > 0) depth--;
     }
     if (KNOWN_OPERATORS.has(word) && !NOT_CONTENT.has(word)) operators++;
-    if (word === 'ID' && inImage) i = skipInlineImage(src, i, ascii85);
+    if (word === 'ID' && inImage) i = skipInlineImage(src, i, ascii85, noMarkerFrom);
     inImage = word === 'BI';
     if (inImage) {
       wantFilter = false;

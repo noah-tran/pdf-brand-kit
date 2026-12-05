@@ -93,12 +93,23 @@ const failure = (error: LetterheadError, pageCount = 0, width = 0, height = 0): 
 });
 
 /**
- * The most decoded content a template page may hold: 32 MB. A letterhead is a page of vector art, a
- * logo and a few lines of text, a few hundred KB at most; a compressed stream can inflate a
- * thousandfold, so a small file can ask for gigabytes. Over the cap the template is skipped as
- * unreadable, like any other template that cannot be used.
+ * The most a template page may cost: 32 MB. A letterhead is a page of vector art, a logo and a few
+ * lines of text, a few hundred KB at most; a compressed stream can inflate a thousandfold, so a
+ * small file can ask for gigabytes. The cost of a page is what its content streams decode to, in
+ * every stage of every filter chain, plus `CONTENT_STREAM_COST` for each stream. Over the cap the
+ * template is skipped as unreadable, like any other template that cannot be used.
  */
 export const MAX_TEMPLATE_CONTENT = 32 * 1024 * 1024;
+
+/**
+ * What one content stream costs on top of its bytes: 1 KB. A page can list one small stream a
+ * million times, and each listing is an object, a decoder and a buffer. At 1 KB, the cap allows
+ * 32768 streams.
+ */
+const CONTENT_STREAM_COST = 1024;
+
+/** The longest filter chain of one stream that is read. Real files use one or two. */
+const MAX_FILTERS = 4;
 
 /** The part of the library's decoding streams used here. */
 interface Decoder {
@@ -109,50 +120,82 @@ interface Decoder {
 }
 
 /**
- * Decodes one stream and stops as soon as the output would pass `limit`. The library has no limit
- * of its own, and it decodes a whole deflate block at a time, which is as large as the data asks
- * for; but every decoder gets its output buffer through `ensureBuffer`, so that is where the request
- * is refused, before the memory is allocated.
+ * Decodes one stream and stops as soon as the decoders together would hold more than `limit` bytes.
+ * The library has no limit of its own, and it decodes a whole deflate block at a time, which is as
+ * large as the data asks for; but every decoder of a filter chain gets its output buffer through
+ * `ensureBuffer`, so that is where a request is refused, before the memory is allocated. Each
+ * decoder keeps its whole output, so the stages of a chain share one budget: what a stage has been
+ * given counts against every other. (A buffer is a power of two, so the memory can be up to twice
+ * the budget.)
+ *
+ * It fails closed: a chain with more than `MAX_FILTERS` filters is refused, and so is a chain in
+ * which fewer decoders could be limited than there are filters (a library that no longer builds
+ * its decoders as this expects; canary 5 in library-canary.test.ts pins it).
+ *
+ * Exported for the tests.
  */
-function decodeWithin(stream: PDFRawStream, limit: number): Uint8Array {
+export function decodeWithin(stream: PDFRawStream, limit: number): Uint8Array {
+  const filter = stream.dict.lookup(PDFName.of('Filter'));
+  const filters = filter instanceof PDFArray ? filter.size() : filter === undefined ? 0 : 1;
+  if (filters > MAX_FILTERS) throw new Error('The template content has too many filters.');
   const decoder = decodePDFRawStream(stream) as unknown as Decoder;
+  let given = 0; // what the decoders of this chain have been given together
+  let limited = 0;
   for (let step: Decoder | undefined = decoder; step !== undefined && typeof step.ensureBuffer === 'function'; step = step.stream as Decoder | undefined) {
+    limited++;
+    let mine = 0; // what this decoder has been given
     const grant = step.ensureBuffer.bind(step);
     step.ensureBuffer = (requested) => {
-      if (requested > limit) throw new Error('The template content is larger than the limit.');
+      if (requested > mine) {
+        const total = given - mine + requested;
+        if (total > limit) throw new Error('The template content is larger than the limit.');
+        given = total;
+        mine = requested;
+      }
       return grant(requested);
     };
   }
+  if (limited < filters) throw new Error('The decoding of the template content could not be limited.');
   const bytes = decoder.decode();
   if (bytes.length > limit) throw new Error('The template content is larger than the limit.');
   return bytes;
 }
 
 /**
- * The decoded bytes of every content stream of the page, at most `MAX_TEMPLATE_CONTENT` in all;
+ * The decoded content of the page: its content streams, each followed by a newline (a viewer joins
+ * them as if they were separated by whitespace). They cost at most `MAX_TEMPLATE_CONTENT` in all;
  * throws on anything the embedder would reject, and on content over the limit.
  */
-function decodedContents(page: PDFPage): Uint8Array[] {
+function decodedContents(page: PDFPage): Uint8Array {
   const raw: PDFObject | undefined = page.node.lookup(CONTENTS);
-  if (raw === undefined) return [];
-  const streams: PDFObject[] = [];
-  if (raw instanceof PDFArray) {
-    for (let i = 0; i < raw.size(); i++) streams.push(raw.lookup(i) as PDFObject);
-  } else {
-    streams.push(raw);
-  }
-  let total = 0;
-  return streams.map((stream) => {
-    // One byte more per stream: the newline that joins them.
-    const limit = MAX_TEMPLATE_CONTENT - total - 1;
+  if (raw === undefined) return new Uint8Array(0);
+  const count = raw instanceof PDFArray ? raw.size() : 1;
+  if (count * CONTENT_STREAM_COST > MAX_TEMPLATE_CONTENT) throw new Error('The template page has too many content streams.');
+  let remaining = MAX_TEMPLATE_CONTENT;
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (let i = 0; i < count; i++) {
+    const stream = raw instanceof PDFArray ? raw.lookup(i) : raw;
+    remaining -= CONTENT_STREAM_COST;
+    if (remaining < 0) throw new Error('The template content is larger than the limit.');
     let bytes: Uint8Array;
-    if (stream instanceof PDFRawStream) bytes = decodeWithin(stream, limit);
+    if (stream instanceof PDFRawStream) bytes = decodeWithin(stream, remaining);
     else if (stream instanceof PDFContentStream) bytes = stream.getUnencodedContents();
     else throw new Error('A content entry of the template is not a stream.');
-    if (bytes.length > limit) throw new Error('The template content is larger than the limit.');
-    total += bytes.length + 1;
-    return bytes;
-  });
+    if (bytes.length > remaining) throw new Error('The template content is larger than the limit.');
+    remaining -= bytes.length;
+    // A copy of its own: the decoder's buffer (up to twice as large) is released with the decoder.
+    parts.push(bytes.slice());
+    size += bytes.length + 1;
+  }
+  const joined = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    joined.set(part, at);
+    at += part.length;
+    joined[at++] = 10;
+  }
+  return joined;
 }
 
 /**
@@ -197,16 +240,9 @@ async function openTemplate(bytes: Uint8Array): Promise<Opened> {
     const { frame } = readPageGeometry(page);
     const size = [pageCount, frame.width, frame.height] as const;
     isolate(page);
-    const chunks = decodedContents(page);
     // One new content stream, without structure marks and with balanced q/Q and marked content
     // (see template-content.ts): the form must not carry the template's tags into the page.
-    const joined = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length + 1, 0));
-    let at = 0;
-    for (const chunk of chunks) {
-      joined.set(chunk, at);
-      at += chunk.length;
-      joined[at++] = 10; // a newline between streams, as a viewer joins them
-    }
+    const joined = decodedContents(page);
     const cleaned = cleanTemplateContent(joined);
     // A page that draws nothing (blank, or only marks and q Q) is empty, whatever bytes it holds.
     if (cleaned.operators === 0) return failure('empty', ...size);
