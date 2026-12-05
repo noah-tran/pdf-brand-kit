@@ -134,14 +134,18 @@ function isSupportedHandler(dict: PDFDict): boolean {
   return isCryptFilterSupported(strF, dict.lookup(name('CF')));
 }
 
-/** A stream with its own /Crypt filter: the library does not apply per-stream crypt filters. */
-function hasCryptFilterStream(raw: PDFDocument): boolean {
+/**
+ * A stream with its own /Crypt filter: the library does not apply per-stream crypt filters. Call it
+ * on the raw pass and on the decrypted document: an indirect /Filter can live in an encrypted object
+ * stream, where only the decrypted document can read it.
+ */
+function hasCryptFilterStream(doc: PDFDocument): boolean {
   const crypt = name('Crypt');
-  for (const [, obj] of raw.context.enumerateIndirectObjects()) {
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
     if (!(obj instanceof PDFStream)) continue;
     const filter = obj.dict.lookup(name('Filter'));
     if (filter === crypt) return true;
-    if (filter instanceof PDFArray && filter.asArray().some((f) => raw.context.lookup(f) === crypt)) return true;
+    if (filter instanceof PDFArray && filter.asArray().some((f) => doc.context.lookup(f) === crypt)) return true;
   }
   return false;
 }
@@ -205,7 +209,7 @@ export async function inspectEncryption(input: Uint8Array): Promise<EncryptionIn
   // Only a load that succeeds proves the empty password is accepted: when the probe fails for any
   // other reason, claiming "no password needed" would be a guess, so the answer is "needs one".
   const probe = await loadWithPassword(input, '');
-  if ('doc' in probe) return info(true, false);
+  if ('doc' in probe) return hasCryptFilterStream(probe.doc) ? info(false, true) : info(true, false);
   if (probe.reason === 'unsupported') return info(false, true);
   return info(true, true);
 }
@@ -231,15 +235,38 @@ function lastIndexOfAscii(bytes: Uint8Array, word: string): number {
   return -1;
 }
 
+/** True when `bytes` holds an object header (`12 0 obj`) at or after `from`. */
+function hasObjectHeaderFrom(bytes: Uint8Array, from: number): boolean {
+  const word = ' obj';
+  for (let i = Math.max(from, 1); i <= bytes.length - word.length; i++) {
+    const digit = bytes[i - 1]!;
+    if (digit < 0x30 || digit > 0x39) continue;
+    let j = 0;
+    while (j < word.length && bytes[i + j] === word.charCodeAt(j)) j++;
+    if (j === word.length) return true;
+  }
+  return false;
+}
+
+/**
+ * True when objects follow the last `startxref`, whole or cut off: the file was cut after its last
+ * trailer (a linearized first-page trailer or an earlier revision's trailer is followed by objects
+ * whose own trailer is gone). The library then silently drops the cut objects. Plain junk after
+ * the end of the file does not count.
+ */
+export function isCutAfterLastTrailer(input: Uint8Array): boolean {
+  const trailer = lastIndexOfAscii(input, 'startxref');
+  return trailer < lastIndexOfAscii(input, 'endobj') || hasObjectHeaderFrom(input, trailer + 1);
+}
+
 /**
  * True for a file that a strict load accepted although it lost its encryption: it still carries an
- * encryption dictionary that nothing points to, or no `startxref` follows its last object (it was
- * cut before its trailer). Without the trailer the library cannot tell the file is encrypted and
- * treats scrambled streams as plain, so such a file must never be stamped.
+ * encryption dictionary that nothing points to, or it was cut after its last trailer. Without the
+ * trailer the library cannot tell the file is encrypted and treats scrambled streams as plain, so
+ * such a file must never be stamped.
  */
 export function lostEncryption(doc: PDFDocument, input: Uint8Array): boolean {
-  if (hasOrphanEncryptionDict(doc)) return true;
-  return lastIndexOfAscii(input, 'startxref') < lastIndexOfAscii(input, 'endobj');
+  return hasOrphanEncryptionDict(doc) || isCutAfterLastTrailer(input);
 }
 
 function isXRefStream(obj: PDFObject | undefined): boolean {
@@ -322,12 +349,18 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
   if (!(entry instanceof PDFDict) || !isSupportedHandler(entry) || hasCryptFilterStream(raw)) {
     return { ok: false, reason: 'unsupported' };
   }
+  // The lenient decrypting load silently drops objects that were cut off, and an earlier trailer
+  // (linearized first page, previous revision) can still name /Encrypt: refuse such a file.
+  if (isCutAfterLastTrailer(input)) return { ok: false, reason: 'damaged' };
 
   const loaded = await loadWithPassword(input, password);
   if ('reason' in loaded) return { ok: false, reason: loaded.reason };
   const doc = loaded.doc;
+  if (hasCryptFilterStream(doc)) return { ok: false, reason: 'unsupported' };
 
-  const encryptMetadata = entry.lookup(name('EncryptMetadata')) !== PDFBool.False;
+  // /EncryptMetadata only exists from V 4; below that the library's decryption of the XMP is right.
+  const version = entry.lookup(name('V'));
+  const encryptMetadata = !(version instanceof PDFNumber && version.asNumber() >= 4 && entry.lookup(name('EncryptMetadata')) === PDFBool.False);
   if (!applyXRefWorkaround(doc, raw, encryptMetadata)) return { ok: false, reason: 'damaged' };
   const pageCount = doc.getPageCount();
   removeEncryption(doc, raw);

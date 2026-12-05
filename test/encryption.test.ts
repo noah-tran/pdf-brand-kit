@@ -22,9 +22,11 @@ import {
   XMP_TITLE,
   makeDecoyCatalogPdf,
   makeEncryptMetadataFalsePdf,
+  makeIndirectCryptFilterPdf,
   makeSplitEmbeddedFilePdf,
   makeSplitFilterPdf,
 } from './helpers/encryption-fixtures';
+import { ascii, concatBytes, includesBytes, indexOfBytes, lastIndexOfBytes, objectEndFrom, objectNumberStart, objectStartOf, patchBytes } from './helpers/bytes';
 import { extractText } from './helpers/pdfjs';
 import {
   PROTECTED_FIXTURE,
@@ -39,7 +41,6 @@ import {
 
 const ALGORITHMS: ProtectedAlgorithm[] = ['AES-256', 'AES-128', 'RC4-128', 'RC4-40'];
 const OBJECT_STREAMS = [false, true];
-const decoder = new TextDecoder('latin1');
 
 /** A password that cannot appear in a fixture by accident. */
 const SECRET = 'Sentinel-Pw-7Q2x!';
@@ -195,9 +196,7 @@ describe('inspectEncryption', () => {
   it('reports an unknown crypt filter method as unsupported', async () => {
     const bytes = await makeProtectedPdf({ algorithm: 'AES-128' });
     // Rewrite /AESV2 to a method no reader knows, keeping every offset (same length).
-    const text = decoder.decode(bytes);
-    expect(text).toContain('/AESV2');
-    const patched = Uint8Array.from(text.replace('/AESV2', '/AESV9'), (c) => c.charCodeAt(0));
+    const patched = patchBytes(bytes, '/AESV2', '/AESV9');
     expect(await inspectEncryption(patched)).toMatchObject({ supported: false });
     expectFailure(await unlockPdf(patched, 'user-secret'), 'unsupported');
   });
@@ -228,7 +227,7 @@ describe('unlockPdf: success', () => {
           expect(await readWithPdfjs(bytes)).toEqual(EXPECTED_VIEW);
 
           // The file is plain: no /Encrypt, and the same /ID as the original.
-          expect(decoder.decode(bytes)).not.toContain('/Encrypt');
+          expect(includesBytes(bytes, '/Encrypt')).toBe(false);
           expect(await inspectEncryption(bytes)).toBeNull();
           expect(await fileId(bytes)).toEqual(await fileId(input));
         });
@@ -339,13 +338,7 @@ describe('unlockPdf: failures', () => {
   });
 
   /** Replace the first `from` with `to` (same length, so every xref offset stays valid). */
-  function corrupt(bytes: Uint8Array, from: string, to: string): Uint8Array {
-    expect(to.length).toBe(from.length);
-    const text = decoder.decode(bytes);
-    const at = text.indexOf(from);
-    expect(at, `"${from}" present`).toBeGreaterThan(-1);
-    return Uint8Array.from(text.slice(0, at) + to + text.slice(at + from.length), (c) => c.charCodeAt(0));
-  }
+  const corrupt = patchBytes;
 
   it('an invalid object that is not the cross-reference stream is damaged (classic xref)', async () => {
     for (const algorithm of ALGORITHMS) {
@@ -358,7 +351,7 @@ describe('unlockPdf: failures', () => {
     for (const algorithm of ALGORITHMS) {
       // The file really has an invalid xref stream after decryption (the library bug), plus one more invalid object.
       const input = await makeProtectedPdf({ algorithm, objectStreams: true, invalidObject: true });
-      expect(decoder.decode(input)).toContain('/XRef');
+      expect(includesBytes(input, '/XRef')).toBe(true);
       expectFailure(await unlockPdf(input, 'user-secret'), 'damaged');
       expectFailure(await unlockPdf(input, 'owner-secret'), 'damaged');
     }
@@ -380,7 +373,7 @@ describe('unlockPdf: failures', () => {
 
   it('with only the cross-reference stream broken, the file unlocks (control for the three tests above)', async () => {
     const input = await makeProtectedPdf({ objectStreams: true });
-    expect(decoder.decode(input)).toContain('/XRef');
+    expect(includesBytes(input, '/XRef')).toBe(true);
     expectUnlocked(await unlockPdf(input, 'user-secret'));
   });
 });
@@ -436,6 +429,18 @@ describe('files the library would mishandle without an error (security review)',
         expect(await inspectEncryption(input), `${cryptFilterStream} ${String(objectStreams)}`).toMatchObject({ supported: false });
         expectFailure(await unlockPdf(input, 'user-secret'), 'unsupported');
       }
+    }
+  });
+
+  it('an indirect /Filter /Crypt stored in an encrypted object stream makes the file unsupported', async () => {
+    for (const variant of ['name', 'array', 'in-array'] as const) {
+      const input = await makeIndirectCryptFilterPdf(variant);
+      // The raw pass cannot read the object stream; only the decrypted document shows the filter
+      // (so inspect, which has no password, cannot see it; unlock refuses it).
+      expectFailure(await unlockPdf(input, 'u'), 'unsupported');
+      expectFailure(await unlockPdf(input, 'o'), 'unsupported');
+      // A wrong password is still reported as such: the filter is only readable after the key is right.
+      expectFailure(await unlockPdf(input, 'wrong'), 'wrong-password');
     }
   });
 
@@ -496,9 +501,95 @@ describe('files the library would mishandle without an error (security review)',
     });
   }
 
+  it('/EncryptMetadata false means nothing for /V 2: the XMP is decrypted, not replaced', async () => {
+    for (const objectStreams of OBJECT_STREAMS) {
+      const input = await makeEncryptMetadataFalsePdf(objectStreams, 'RC4-128');
+      // (pdf.js applies the entry to every version, so it cannot be the reference for the source file.)
+      expect(includesBytes(input, 'Xmp Title Fixture'), 'the XMP is encrypted in the file').toBe(false);
+      const bytes = expectUnlocked(await unlockPdf(input, 'u'));
+      expect(await readBasic(bytes), `objectStreams=${String(objectStreams)}`).toEqual({ title: 'Plain Title', text: BODY, xmpTitle: XMP_TITLE });
+    }
+  });
+
   it('a file without /EncryptMetadata false is left as the library decrypts it', async () => {
     const bytes = expectUnlocked(await unlockPdf(await makeProtectedPdf({ objectStreams: true }), 'user-secret'));
     expect(await readWithPdfjs(bytes)).toEqual(EXPECTED_VIEW);
+  });
+});
+
+describe('a protected file cut after an earlier trailer is damaged (linearized layout, incremental update)', () => {
+  /** The pieces of a classic-xref file: everything before the xref table, the trailer dictionary, the tail. */
+  function split(whole: Uint8Array): { head: Uint8Array; trailer: Uint8Array; tail: Uint8Array; xrefAt: number } {
+    const xrefAt = lastIndexOfBytes(whole, '\nxref') + 1;
+    const trailerAt = indexOfBytes(whole, 'trailer', xrefAt);
+    const startAt = indexOfBytes(whole, 'startxref', trailerAt);
+    return { head: whole.slice(0, xrefAt), trailer: whole.slice(trailerAt, startAt), tail: whole.slice(xrefAt), xrefAt };
+  }
+  const END = 'startxref\n0\n%%EOF\n';
+
+  /** A linearized-like layout: the encryption dictionary, then a first trailer naming it, then the other objects. */
+  async function linearized(): Promise<{ prefix: Uint8Array; body: Uint8Array; tail: Uint8Array }> {
+    const whole = await makeProtectedPdf({ objectStreams: false });
+    const { head, trailer, tail } = split(whole);
+    const headerEnd = indexOfBytes(whole, '\n1 0 obj') + 1;
+    const encNum = Number(/\/Encrypt (\d+) 0 R/.exec(new TextDecoder('latin1').decode(trailer))?.[1]);
+    const leadStart = objectNumberStart(whole, encNum);
+    const leadEnd = objectEndFrom(whole, leadStart);
+    const prefix = concatBytes(whole.slice(0, headerEnd), whole.slice(leadStart, leadEnd), ascii('\nxref\n0 1\n0000000000 65535 f \n'), trailer, ascii(END));
+    const body = concatBytes(head.slice(headerEnd, leadStart), head.slice(leadEnd));
+    return { prefix, body, tail };
+  }
+
+  it('control: the complete linearized-like file unlocks', async () => {
+    const { prefix, body, tail } = await linearized();
+    expect(await readWithPdfjs(expectUnlocked(await unlockPdf(concatBytes(prefix, body, tail), 'user-secret')))).toEqual(EXPECTED_VIEW);
+  });
+
+  it('the linearized-like file cut at an object boundary or in the middle of an object is damaged', async () => {
+    const { prefix, body } = await linearized();
+    // Cuts after the 2nd, 4th and 6th object of the body, and in the middle of the 5th and 7th.
+    const ends: number[] = [];
+    for (let at = indexOfBytes(body, 'endobj'); at >= 0; at = indexOfBytes(body, 'endobj', at + 1)) ends.push(at + 'endobj'.length);
+    expect(ends.length).toBeGreaterThan(7);
+    const cuts = [ends[1]!, ends[3]!, ends[5]!, Math.floor((ends[3]! + ends[4]!) / 2), Math.floor((ends[5]! + ends[6]!) / 2)];
+    for (const cut of cuts) {
+      expectFailure(await unlockPdf(concatBytes(prefix, body.slice(0, cut)), 'user-secret'), 'damaged');
+    }
+  });
+
+  const UPDATE_OBJECT = '\n100 0 obj\n<< /Note 1 >>\nendobj\n';
+
+  it('classic xref: a complete update unlocks, a truncated one is damaged', async () => {
+    const whole = await makeProtectedPdf({ objectStreams: false });
+    const { trailer } = split(whole);
+    const update = concatBytes(ascii(UPDATE_OBJECT), ascii('xref\n100 1\n0000000000 00000 n \n'), trailer, ascii(END));
+    expectUnlocked(await unlockPdf(concatBytes(whole, update), 'user-secret'));
+    // One complete object, then the update is cut: before its trailer, and in the middle of a second object.
+    expectFailure(await unlockPdf(concatBytes(whole, ascii(UPDATE_OBJECT)), 'user-secret'), 'damaged');
+    expectFailure(await unlockPdf(concatBytes(whole, ascii(UPDATE_OBJECT), ascii('101 0 obj\n<< /Note 2 /Half')), 'user-secret'), 'damaged');
+    // The update is cut inside its only object: nothing finished after the old trailer, but the cut is still visible.
+    expectFailure(await unlockPdf(concatBytes(whole, ascii('\n100 0 obj\n<< /Note 1 /Ha')), 'user-secret'), 'damaged');
+  });
+
+  it('xref stream: a complete update unlocks, a truncated one is damaged', async () => {
+    const whole = await makeProtectedPdf({ objectStreams: true });
+    const xrefStart = objectStartOf(whole, '/Type /XRef');
+    const xrefObject = whole.slice(xrefStart, objectEndFrom(whole, xrefStart));
+    // The update's cross-reference stream is a copy of the original: same trailer entries, same key.
+    const update = concatBytes(ascii(UPDATE_OBJECT), xrefObject, ascii('\n' + END));
+    expectUnlocked(await unlockPdf(concatBytes(whole, update), 'user-secret'));
+    expectFailure(await unlockPdf(concatBytes(whole, ascii(UPDATE_OBJECT)), 'user-secret'), 'damaged');
+    expectFailure(await unlockPdf(concatBytes(whole, ascii(UPDATE_OBJECT), ascii('101 0 obj\n<< /Note 2 /Half')), 'user-secret'), 'damaged');
+    expectFailure(await unlockPdf(concatBytes(whole, ascii('\n100 0 obj\n<< /Note 1 /Ha')), 'user-secret'), 'damaged');
+  });
+
+  it('junk after the end of a complete protected file is still fine', async () => {
+    for (const objectStreams of OBJECT_STREAMS) {
+      const whole = await makeProtectedPdf({ objectStreams });
+      for (const tail of [new Uint8Array(4096), new Uint8Array(5000).fill(120), ascii('\r\n%%EOF\r\n')]) {
+        expectUnlocked(await unlockPdf(concatBytes(whole, tail), 'user-secret'));
+      }
+    }
   });
 });
 
@@ -506,17 +597,10 @@ describe('a protected file cut before its trailer is never treated as a plain PD
   const kit = { ...DEFAULT_KIT, 'header-left': 'Stamped header' };
   const stampCtx = { title: 'T', date: '2026-12-05', file: 'f', properties: {} };
 
-  /** Start of the line that opens the indirect object containing `marker`. */
-  function objectStart(text: string, marker: string): number {
-    const at = text.indexOf(marker);
-    expect(at, `"${marker}" present`).toBeGreaterThan(-1);
-    return text.lastIndexOf('\n', text.lastIndexOf(' 0 obj', at)) + 1;
-  }
-
   const cuts: Array<[string, (bytes: Uint8Array) => Uint8Array, boolean]> = [
-    ['at the xref table (encryption dictionary kept)', (b) => b.slice(0, decoder.decode(b).lastIndexOf('\nxref') + 1), false],
-    ['before the encryption dictionary', (b) => b.slice(0, objectStart(decoder.decode(b), '/Filter /Standard')), false],
-    ['before the cross-reference stream', (b) => b.slice(0, objectStart(decoder.decode(b), '/Type /XRef')), true],
+    ['at the xref table (encryption dictionary kept)', (b) => b.slice(0, lastIndexOfBytes(b, '\nxref') + 1), false],
+    ['before the encryption dictionary', (b) => b.slice(0, objectStartOf(b, '/Filter /Standard')), false],
+    ['before the cross-reference stream', (b) => b.slice(0, objectStartOf(b, '/Type /XRef')), true],
   ];
 
   for (const [where, cut, objectStreams] of cuts) {
@@ -559,7 +643,7 @@ describe('a protected file cut before its trailer is never treated as a plain PD
     const doc = await PDFDocument.create({ updateMetadata: false });
     doc.addPage([595, 842]);
     const whole = await doc.save({ useObjectStreams: false });
-    const cut = whole.slice(0, decoder.decode(whole).lastIndexOf('\nxref') + 1);
+    const cut = whole.slice(0, lastIndexOfBytes(whole, '\nxref') + 1);
     expect(cut.length).toBeGreaterThan(100);
     expect((await preflight(cut)).error).toBe(UNREADABLE_PDF_MESSAGE);
     await expect(stampPdf(cut, kit, {}, stampCtx)).rejects.toThrow(UNREADABLE_PDF_MESSAGE);
@@ -625,8 +709,7 @@ describe('the password never leaks', () => {
     // Unlocked bytes are scanned as a file (the password must not be in it); everything else as text.
     const texts = results.map((r) => {
       if (r !== null && typeof r === 'object' && 'bytes' in r && r.bytes instanceof Uint8Array) {
-        const file = decoder.decode(r.bytes);
-        for (const form of SECRET_FORMS) expect(file.includes(form), 'password inside the unlocked bytes').toBe(false);
+        for (const form of SECRET_FORMS) expect(includesBytes(r.bytes, form), 'password inside the unlocked bytes').toBe(false);
         return inspect({ ...r, bytes: `<${r.bytes.length} bytes>` }, { depth: 6 });
       }
       return inspect(r, { depth: 6 });
@@ -654,8 +737,7 @@ describe('the password never leaks', () => {
     }
     results.push(await unlockPdf(await makeCustomHandlerPdf(), SECRET));
     results.push(await unlockPdf(new TextEncoder().encode('not a pdf'), SECRET));
-    const broken = decoder.decode(await makeProtectedPdf({ userPassword: SECRET })).replace('/Rect [', '/Rect )');
-    results.push(await unlockPdf(Uint8Array.from(broken, (c) => c.charCodeAt(0)), SECRET));
+    results.push(await unlockPdf(patchBytes(await makeProtectedPdf({ userPassword: SECRET }), '/Rect [', '/Rect )'), SECRET));
     results.push(await preflight(await makeProtectedPdf({ userPassword: SECRET })));
     expectClean(...results);
     expect(results).toContainEqual({ ok: false, reason: 'wrong-password' });

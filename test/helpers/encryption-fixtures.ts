@@ -97,8 +97,12 @@ export async function makeSplitEmbeddedFilePdf(): Promise<Uint8Array> {
   return doc.save({ useObjectStreams: false });
 }
 
-/** AES-256 file with /EncryptMetadata false: the catalog's XMP stream is stored in the clear. */
-export async function makeEncryptMetadataFalsePdf(objectStreams: boolean): Promise<Uint8Array> {
+/**
+ * File with /EncryptMetadata false. With AES-256 the catalog's XMP stream is stored in the clear.
+ * With RC4-128 (/V 2) the entry means nothing: the key is not affected and the XMP is encrypted
+ * like every other stream.
+ */
+export async function makeEncryptMetadataFalsePdf(objectStreams: boolean, algorithm: 'AES-256' | 'RC4-128' = 'AES-256'): Promise<Uint8Array> {
   const doc = await PDFDocument.create({ updateMetadata: false });
   const font = await doc.embedFont(StandardFonts.Helvetica);
   doc.addPage([595, 842]).drawText(BODY, { x: 72, y: 700, size: 18, font });
@@ -106,9 +110,30 @@ export async function makeEncryptMetadataFalsePdf(objectStreams: boolean): Promi
   const ctx = doc.context;
   const xmpRef = ctx.register(ctx.stream(XMP, { Type: 'Metadata', Subtype: 'XML' }));
   doc.catalog.set(PDFName.of('Metadata'), xmpRef);
-  doc.encrypt({ userPassword: 'u', ownerPassword: 'o', permissions: ALL_PERMISSIONS, algorithm: 'AES-256' });
+  doc.encrypt({ userPassword: 'u', ownerPassword: 'o', permissions: ALL_PERMISSIONS, algorithm, allowWeakCryptography: algorithm === 'RC4-128' });
   encryptDict(doc).set(PDFName.of('EncryptMetadata'), PDFBool.False);
   encryptAllStrings(doc, objectStreams);
-  overrideEncryptFn(doc, (objectNumber) => (objectNumber === xmpRef.objectNumber ? (bytes) => bytes : undefined));
+  if (algorithm === 'AES-256') overrideEncryptFn(doc, (objectNumber) => (objectNumber === xmpRef.objectNumber ? (bytes) => bytes : undefined));
   return doc.save({ useObjectStreams: objectStreams });
+}
+
+/**
+ * AES-256 file with object streams that holds a stream with a /Crypt filter reached through an
+ * indirect object, which lives in an encrypted object stream (invisible to a raw pass).
+ * `name`: /Filter points at an indirect /Crypt name; `array`: /Filter points at an indirect
+ * [/Crypt]; `in-array`: /Filter is a direct array holding an indirect /Crypt name.
+ */
+export async function makeIndirectCryptFilterPdf(variant: 'name' | 'array' | 'in-array'): Promise<Uint8Array> {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  doc.addPage([595, 842]);
+  const ctx = doc.context;
+  const cryptName = ctx.register(PDFName.of('Crypt'));
+  const filter =
+    variant === 'name' ? cryptName : variant === 'array' ? ctx.register(ctx.obj(['Crypt'])) : ctx.obj([cryptName]);
+  const streamRef = ctx.register(ctx.stream('ATTACHMENT STORED IN THE CLEAR', { Filter: filter }));
+  doc.catalog.set(PDFName.of('ProbeStream'), streamRef);
+  doc.encrypt({ userPassword: 'u', ownerPassword: 'o', permissions: ALL_PERMISSIONS, algorithm: 'AES-256' });
+  encryptAllStrings(doc, true);
+  overrideEncryptFn(doc, (objectNumber) => (objectNumber === streamRef.objectNumber ? (bytes) => bytes : undefined));
+  return doc.save({ useObjectStreams: true });
 }
