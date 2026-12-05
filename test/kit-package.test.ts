@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KIT, MAX_PACKAGE_BYTES, importErrorMessage, isAllowedPackagePath, packKit, serializeKit, unpackKit } from '../src/core';
+import {
+  DEFAULT_KIT, MAX_PACKAGE_BYTES, importErrorMessage, isAllowedPackagePath, isPackageSchemaSupported,
+  packKit, parseKit, serializeKit, unpackKit,
+} from '../src/core';
 import { base64ToBytes, bytesToBase64 } from '../src/core/kit-package';
 
 const kit = serializeKit({ ...DEFAULT_KIT, name: 'Client A' }, { tags: ['brand-kit'] });
@@ -43,7 +46,7 @@ describe('packKit / unpackKit', () => {
     expect(error).toBeNull();
     expect(pkg?.format).toBe('brand-kit');
     expect(pkg?.formatVersion).toBe(1);
-    expect(pkg?.kitSchema).toBe(1);
+    expect(pkg?.kitSchema).toBe(2);
     expect(pkg?.kit).toEqual(kit);
     expect(pkg?.body).toBe('# Client A\n\nNotes');
     expect(pkg?.files).toHaveLength(2);
@@ -57,8 +60,45 @@ describe('packKit / unpackKit', () => {
     expect(unpackKit(json).pkg?.kitSchema).toBe(3);
   });
 
+  it('packs a v2 kit with kitSchema 2 and formatVersion 1, carrying letterhead and image assets', () => {
+    const v2 = serializeKit({
+      ...DEFAULT_KIT, name: 'Client A', letterhead: 'assets/letterhead.pdf', 'watermark-image': 'assets/mark.png',
+    });
+    const json = packKit(v2, '', [
+      { path: 'assets/letterhead.pdf', base64: bytesToBase64(png) },
+      { path: 'assets/mark.png', base64: bytesToBase64(png) },
+    ]);
+    const { pkg, error } = unpackKit(json);
+    expect(error).toBeNull();
+    expect(pkg?.formatVersion).toBe(1);
+    expect(pkg?.kitSchema).toBe(2);
+    expect(pkg?.files.map((f) => f.path)).toEqual(['assets/letterhead.pdf', 'assets/mark.png']);
+  });
+
   it('accepts an empty package', () => {
     expect(unpackKit(packKit(kit, '', [])).error).toBeNull();
+  });
+});
+
+describe('package schema support', () => {
+  it('imports packages with kitSchema 1 and 2 and refuses a newer one', () => {
+    for (const kitSchema of [0, 1, 2]) {
+      const { pkg, error } = unpackKit(pkgJson([], { kitSchema }));
+      expect(error).toBeNull();
+      expect(pkg && isPackageSchemaSupported(pkg.kitSchema)).toBe(true);
+    }
+    const future = unpackKit(pkgJson([], { kitSchema: 3 }));
+    expect(future.error).toBeNull();
+    expect(future.pkg && isPackageSchemaSupported(future.pkg.kitSchema)).toBe(false);
+  });
+
+  it('a kitSchema 1 package parses to a v2 kit with the v2 defaults', () => {
+    const v1Kit: Record<string, unknown> = { 'brand-kit-schema': 1, name: 'Client A', 'header-right': 'Hello', tags: ['brand-kit'] };
+    const { pkg } = unpackKit(pkgJson([], { kitSchema: 1, kit: v1Kit }));
+    const parsed = parseKit(pkg?.kit ?? {});
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.kit).toEqual({ ...DEFAULT_KIT, name: 'Client A', 'header-right': 'Hello' });
+    expect(serializeKit(parsed.kit, parsed.extra)['brand-kit-schema']).toBe(2);
   });
 });
 

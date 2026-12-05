@@ -290,10 +290,10 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.1
 - **Scope / files:** `src/core/types.ts`, `src/core/kit-schema.ts`, `src/core/kit-package.ts`, `src/obsidian/kit-sharing.ts`, `test/kit-schema.test.ts`, `test/kit-package.test.ts`
 - **Acceptance criteria:**
-  - [ ] The 16 keys of TRD §5.3 exist with their type, default, range or enum, and the clearable and overridable lists; `KIT_SCHEMA_VERSION` is 2; `MIGRATIONS[1]` is registered.
-  - [ ] A v1 `kit.md` parses with no errors and the v2 defaults; saving writes schema 2 and keeps unknown keys and the body.
-  - [ ] Schema 3 opens read-only; packages with `kitSchema` 1 and 2 import; `formatVersion` stays 1.
-  - [ ] `letterhead` and `letterhead-first` must end in `.pdf`, `watermark-image` in `.png`, `.jpg` or `.jpeg`; all must be safe relative paths.
+  - [x] The 16 keys of TRD §5.3 exist with their type, default, range or enum, and the clearable and overridable lists; `KIT_SCHEMA_VERSION` is 2; `MIGRATIONS[1]` is registered.
+  - [x] A v1 `kit.md` parses with no errors and the v2 defaults; saving writes schema 2 and keeps unknown keys and the body.
+  - [x] Schema 3 opens read-only; packages with `kitSchema` 1 and 2 import; `formatVersion` stays 1.
+  - [x] `letterhead` and `letterhead-first` must end in `.pdf`, `watermark-image` in `.png`, `.jpg` or `.jpeg`; all must be safe relative paths.
 - **Verification:** `npm test -- kit-schema kit-package kit-merge`
 
 #### Task 8.4: Page plan and geometry fixes
