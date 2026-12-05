@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
-Last updated: 2026-12-05
-Change log: 2026-12-05 added §3 "Release 0.2.0 additions", approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 strategy, unchanged.
+Last updated: 2026-12-06
+Change log: 2026-12-05 added §3 "Release 0.2.0 additions", approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 strategy, unchanged. 2026-12-06 (owner-approved) §3.1, §3.3, §3.4 and S17 of §3.5 matched to the implemented performance tests (own Vitest project `perf`, per-test fixtures, median of 3 runs, measured numbers) and to the five canary tests.
 
 # Testing Guide — Brand Kit
 
@@ -121,8 +121,8 @@ How 0.2.0 ([PRD §5](PRD.md#5-release-020), design in [TRD §5](TRD.md#5-release
 | --- | --- | --- |
 | Unit (core) | Schema v2 and migration, page plan, shrink math, annotation and destination updates, permission bits, signature walk, mirroring, cover layout and page labels, letterhead matrices, the overlap time-budget helper | `npm test -- kit-schema shrink encryption signatures letterhead cover overlap` |
 | Integration (core + generated PDFs) | `stampPdf` with each new feature on rotated, cropped and mixed-size pages; unlock and protect round trips; incremental save of signed PDFs; preservation checks with a cover page | `npm test -- stamp shrink encryption letterhead cover` |
-| Canary | The two library behaviours the workarounds rely on ([TRD §5.1](TRD.md#51-library-feasibility), items 2 and 3) | `npm test -- library-canary` |
-| Performance | The budgets of [TRD §5.7](TRD.md#57-performance-budget-and-tests-f21) | `npm test -- perf` |
+| Canary | The five library behaviours that the workarounds and the template content cap rely on ([TRD §5.1](TRD.md#51-library-feasibility) items 2, 3 and 11, the signature `/Contents` behaviour, and the stream decoders; the list is in [TRD §5.7](TRD.md#57-performance-budget-and-tests-f21)) | `npm test -- library-canary` |
+| Performance | The budgets of [TRD §5.7](TRD.md#57-performance-budget-and-tests-f21); a separate Vitest project, `perf` (§3.4) | `npm test -- perf`, or `npx vitest run --project perf` for the timings alone |
 
 All of these run in `npm test` and in CI.
 
@@ -166,12 +166,19 @@ The edge-case fixtures of §2.3 (`encrypted.pdf`, `rotated-90.pdf` and so on) ar
 | Letterhead templates: A4 portrait; stored with `/Rotate 90` and a CropBox; two pages; empty page; protected | new helper | letterhead |
 | Letterhead mismatch: A4 template on Letter and landscape pages | new helper | letterhead fit |
 | Tagged export with outline and links | `chromium-outline.pdf` (committed) | destinations, artifacts, preservation |
-| 20- and 200-page text documents (45 lines and one link per page) | perf helper, generated in `beforeAll` | performance |
+| 20- and 200-page text documents (45 lines and one link per page, `/XYZ` or `/Fit` destinations, an outline entry for every tenth page), also signed and protected (AES-256, RC4-128) | perf helpers (`test/helpers/perf-fixtures.ts`), generated inside each test; only the two letterhead templates are built once in `beforeAll` | performance |
 | PNG with alpha for the watermark | `test/helpers/png.ts` | watermark image |
 
 ### 3.4 Performance tests
 
-`test/perf.test.ts` generates its documents in `beforeAll`, runs one warm-up stamp that is not timed, then times each scenario of [TRD §5.7](TRD.md#57-performance-budget-and-tests-f21) once with `performance.now()` and prints the timings. Budgets: 20 pages < 2 s and 200 pages < 15 s with every feature on; unlock, stamp and protect of a 200-page protected PDF < 15 s; pdf.js text extraction of 200 pages < 10 s. The budgets are more than ten times the 2026-12-05 baseline, so CI noise does not fail them while a real regression (for example work that grows with pages × objects) does. The kit used grows with the milestones: tasks 9.1 and 9.3 add the letterhead and the cover.
+The performance tests are as implemented in `test/perf.test.ts` (helpers in `test/helpers/perf-fixtures.ts`) and `vitest.config.ts`:
+
+- **A separate Vitest project.** `vitest.config.ts` defines two projects: `unit` (every test file except `perf.test.ts`) and `perf`. `perf` has a later `groupOrder`, so it starts only after all unit tests have finished, and its files run one after another. Timings would otherwise compete with the other tests for CPU. Both run in `npm test` and in CI. To run only the timings: `npx vitest run --project perf` (about 90 s). `npm test -- perf` also selects it by file name.
+- **Per-test fixtures.** Each test builds its own document in memory (45 lines of text and one link per page; signed and protected variants), not in `beforeAll`. Only the two letterhead templates are built once, in `beforeAll`.
+- **Median of 3 runs.** Each case runs once without timing (a warm-up; on a 20-page version when the case is slow), then 3 timed runs with `performance.now()`. The **median** is checked against the budget, so one slow run does not fail the build, while a regression that moves every run does. Each case prints a `[perf]` line with the median, the maximum, the three runs and the budget. The kit has every 0.2.0 feature on: bands, logo, page numbers, image watermark, shrink, mirroring, two letterhead templates and a cover page.
+- **Budgets** (in the test, and the design budget of [TRD §5.7](TRD.md#57-performance-budget-and-tests-f21) as the ceiling): 20 pages 1 s (design budget 2 s) and 200 pages 8 s (15 s) with every feature on; a signed 200-page PDF, incremental save, 15 s; unlock, stamp and protect of a 200-page protected PDF (AES-256 and RC4-128) 15 s; the overlap check on 200 pages (pdf.js text extraction and the band check) 5 s (the dialog's own limit is 10 s, `OVERLAP_BUDGET_MS`). The test budgets are about ten times the median measured on a developer machine, except the two slowest cases, which sit at the design budget, so CI noise does not fail them while a real regression (for example work that grows with pages × objects) does.
+- **Measured** on a Windows developer machine with Node 22 on 2026-12-05 (median): 20 pages 78 ms; 200 pages 915 ms; signed 200 pages 4.8 s (`/XYZ`) and 4.6 s (`/Fit`); protected 200 pages 4.9 s (AES-256) and 3.4 s (RC4-128); overlap check on 200 pages 1.0 s.
+- The time budget of the overlap check itself (10 s) is tested with an injected clock, not with real time (§3.2, Overlap).
 
 ### 3.5 Manual checklist additions (Obsidian)
 
@@ -186,7 +193,7 @@ Same set-up as §2.4. Use sample files only (D25 covers the owner's real files).
 - [ ] S14 Signed PDF → warning, "Stamp anyway", overwrite disabled; open the copy in a viewer that checks signatures and record what it reports.
 - [ ] S15 Export with Minimal margins → overlap warning; shrink on → the warning is gone; links and bookmarks still land on their headings.
 - [ ] S16 Shrink on a document with a landscape (rotated) page → content scaled and centered on every page; stamp upright.
-- [ ] S17 A 200-page PDF → progress "N of M" shows; the check ends within 10 s or says "Checked N of M pages".
+- [ ] S17 A 200-page PDF → progress "Checking pages for overlap… N of M" shows and Stamp stays disabled; the check ends within 10 s (`OVERLAP_BUDGET_MS`) or says "Checked N of M pages (time limit). Later pages were not checked."; **Skip check** ends it earlier with "Overlap check skipped after N of M pages."
 
 **Watermark and pages**
 
