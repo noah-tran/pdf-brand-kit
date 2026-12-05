@@ -4,8 +4,8 @@
 // the page as the reader sees it (after CropBox and /Rotate), x to the right,
 // y up, points. The Obsidian layer produces them with pdf.js (see
 // `textRunToBox`); this module only does the geometry.
-import { MM } from './layout';
-import { hasPageNumberPlaceholder } from './placeholders';
+import { MM, pageFrame } from './layout';
+import { planPage, type BandName } from './page-plan';
 import type { Kit, StampWarning } from './types';
 
 export interface TextBox {
@@ -58,15 +58,6 @@ export function textRunToBox(
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
 }
 
-function slotUsed(kit: Kit, key: keyof Kit, isFirst: boolean): boolean {
-  const template = kit[key];
-  if (typeof template !== 'string' || template.trim() === '') return false;
-  if (hasPageNumberPlaceholder(template)) {
-    if (!kit['page-numbers'] || (isFirst && !kit['first-page-number'])) return false;
-  }
-  return true;
-}
-
 function intersects(item: TextBox, left: number, right: number, bottom: number, top: number): boolean {
   if (![item.x, item.y, item.width, item.height].every(Number.isFinite)) return false;
   const horizontal = Math.min(item.x + item.width, right) - Math.max(item.x, left);
@@ -78,50 +69,37 @@ function intersects(item: TextBox, left: number, right: number, bottom: number, 
  * Warns for every page where existing text intersects the header or footer
  * band the kit would draw on that page. Bands the kit does not draw (hidden on
  * page 1, or with no text and no logo) never warn.
- * Band geometry matches stamp.ts: the header row hangs `band-top-mm` below the
- * top edge, the footer row stands `band-bottom-mm` above the bottom edge; the
- * row height is the text size (or the logo height when a logo sits there).
- * Horizontally the whole width between the side bands counts.
+ * Band geometry comes from the page plan, the same plan the stamp draws from:
+ * the header row hangs `band-top-mm` below the top edge, the footer row stands
+ * `band-bottom-mm` above the bottom edge; the row height is the text size (or
+ * the logo height when a logo sits there). Horizontally the whole width between
+ * the side bands counts.
  */
 export function findBandOverlaps(kit: Kit, pages: PageTextBoxes[]): StampWarning[] {
   const warnings: StampWarning[] = [];
-  const logoH = (kit['logo-height-mm'] ?? 8) * MM;
-  const logoIn = (band: 'header' | 'footer'): boolean =>
-    kit.logo !== '' && kit['logo-position'].startsWith(`${band}-`);
+  const logoHeight = (kit['logo-height-mm'] ?? 8) * MM;
 
   for (const page of pages) {
-    const isFirst = page.pageNumber === 1;
-    const left = kit['band-left-mm'] * MM;
-    const right = page.width - kit['band-right-mm'] * MM;
+    const plan = planPage({
+      kit,
+      frame: pageFrame({ x: 0, y: 0, width: page.width, height: page.height }, 0),
+      pageNumber: page.pageNumber,
+      pageCount: pages.length,
+      hasLogo: kit.logo !== '',
+      logoHeight,
+      textHeight: (size) => size,
+    });
 
-    const bands: { name: 'header' | 'footer'; bottom: number; top: number }[] = [];
-
-    const headerUsed =
-      (!isFirst || kit['first-page-header']) &&
-      (slotUsed(kit, 'header-left', isFirst) ||
-        slotUsed(kit, 'header-center', isFirst) ||
-        slotUsed(kit, 'header-right', isFirst) ||
-        logoIn('header'));
-    if (headerUsed) {
-      const rowH = Math.max(kit['header-size'], logoIn('header') ? logoH : 0);
-      const top = page.height - kit['band-top-mm'] * MM;
-      bands.push({ name: 'header', bottom: top - rowH - PAD, top });
+    const bands: { name: BandName; bottom: number; top: number }[] = [];
+    if (plan.header) {
+      bands.push({ name: 'header', bottom: plan.header.rowBottom - PAD, top: plan.header.rowTop });
     }
-
-    const footerUsed =
-      (!isFirst || kit['first-page-footer']) &&
-      (slotUsed(kit, 'footer-left', isFirst) ||
-        slotUsed(kit, 'footer-center', isFirst) ||
-        slotUsed(kit, 'footer-right', isFirst) ||
-        logoIn('footer'));
-    if (footerUsed) {
-      const rowH = Math.max(kit['footer-size'], logoIn('footer') ? logoH : 0);
-      const bottom = kit['band-bottom-mm'] * MM;
-      bands.push({ name: 'footer', bottom: bottom - PAD / 2, top: bottom + rowH + PAD });
+    if (plan.footer) {
+      bands.push({ name: 'footer', bottom: plan.footer.rowBottom - PAD / 2, top: plan.footer.rowTop + PAD });
     }
 
     for (const band of bands) {
-      if (page.items.some((item) => intersects(item, left, right, band.bottom, band.top))) {
+      if (page.items.some((item) => intersects(item, plan.left, plan.right, band.bottom, band.top))) {
         warnings.push({
           code: 'overlap',
           message: `Existing text overlaps the ${band.name} band, so the stamp may collide with it.`,

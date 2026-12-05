@@ -126,7 +126,8 @@ export interface StampAssets {
 export type StampWarningCode =
   | 'unsupported-characters' // characters outside WinAnsi were replaced with '?'
   | 'unknown-placeholder'
-  | 'overlap'; // existing content found inside a band (from preflight)
+  | 'overlap' // existing content found inside a band (from preflight)
+  | 'user-unit'; // a page has /UserUnit other than 1; sizes in mm may look scaled in some viewers
 
 export interface StampWarning {
   code: StampWarningCode;
