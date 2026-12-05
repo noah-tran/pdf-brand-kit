@@ -74,6 +74,11 @@ export function packagePathProblem(path: unknown): string | null {
   return null;
 }
 
+/** True when this plugin can import a package of that `kitSchema` (older schemas are migrated on load). */
+export function isPackageSchemaSupported(kitSchema: number): boolean {
+  return kitSchema <= KIT_SCHEMA_VERSION;
+}
+
 /** Serialize a kit (frontmatter object), its body and asset files to JSON text. */
 export function packKit(kit: Record<string, unknown>, body: string, files: KitPackageFile[]): string {
   const schema = kit['brand-kit-schema'];

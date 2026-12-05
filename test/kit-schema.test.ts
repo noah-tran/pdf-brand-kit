@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KIT, KIT_SCHEMA_VERSION, parseKit, serializeKit, validateKit, type Kit } from '../src/core';
-import { KIT_KEYS, migrateFrontmatter, type Migration } from '../src/core/kit-schema';
+import { DEFAULT_KIT, KIT_SCHEMA_VERSION, OVERRIDABLE_KEYS, parseKit, serializeKit, validateKit, type Kit } from '../src/core';
+import { KIT_KEYS, MIGRATIONS, migrateFrontmatter, type Migration } from '../src/core/kit-schema';
 
 describe('DEFAULT_KIT', () => {
   it('has the documented values', () => {
     expect(DEFAULT_KIT).toEqual({
-      'brand-kit-schema': 1,
+      'brand-kit-schema': 2,
       name: 'New kit',
       logo: '',
       'logo-position': 'header-left',
@@ -37,7 +37,28 @@ describe('DEFAULT_KIT', () => {
       'first-page-header': true,
       'first-page-footer': true,
       'first-page-number': true,
+      'shrink-content': false,
+      'shrink-top-mm': 0,
+      'shrink-bottom-mm': 0,
+      'watermark-image': '',
+      'watermark-image-width-pct': 50,
+      'first-page-watermark': true,
+      'mirror-even-pages': false,
+      letterhead: '',
+      'letterhead-first': '',
+      'first-page-letterhead': true,
+      'letterhead-fit': 'fit',
+      'letterhead-layer': 'under',
+      cover: false,
+      'cover-title': '{title}',
+      'cover-subtitle': '',
+      'cover-date': '{date}',
     });
+  });
+
+  it('is at schema 2 and has exactly 16 keys more than schema 1', () => {
+    expect(KIT_SCHEMA_VERSION).toBe(2);
+    expect(KIT_KEYS).toHaveLength(32 + 16);
   });
 
   it('is itself valid', () => {
@@ -171,7 +192,176 @@ describe('parseKit', () => {
   });
 
   it('accepts a numeric string for the schema key', () => {
-    expect(parseKit({ 'brand-kit-schema': '1' }).kit['brand-kit-schema']).toBe(1);
+    const r = parseKit({ 'brand-kit-schema': '1' });
+    expect(r.kit['brand-kit-schema']).toBe(KIT_SCHEMA_VERSION);
+    expect(r.errors).toEqual([]);
+  });
+});
+
+describe('schema 2 keys', () => {
+  it('parses a v1 kit with no errors and the v2 defaults', () => {
+    const v1: Record<string, unknown> = { ...DEFAULT_KIT, 'brand-kit-schema': 1, name: 'Client A', tags: ['brand-kit'] };
+    for (const key of KIT_KEYS.slice(KIT_KEYS.indexOf('first-page-number') + 1)) delete v1[key];
+    expect(Object.keys(v1)).not.toContain('cover');
+    const r = parseKit(v1);
+    expect(r.errors).toEqual([]);
+    expect(r.readOnly).toBe(false);
+    expect(r.kit).toEqual({ ...DEFAULT_KIT, name: 'Client A' });
+    expect(r.kit['brand-kit-schema']).toBe(2);
+    expect(r.extra).toEqual({ tags: ['brand-kit'] });
+  });
+
+  it('saving a v1 kit writes schema 2 with every key and keeps unknown keys', () => {
+    const r = parseKit({ 'brand-kit-schema': 1, name: 'Client A', 'x-custom': { a: 1 }, tags: ['brand-kit'] });
+    const out = serializeKit(r.kit, r.extra);
+    expect(out['brand-kit-schema']).toBe(2);
+    expect(Object.keys(out).slice(0, KIT_KEYS.length)).toEqual(KIT_KEYS);
+    expect(out['x-custom']).toEqual({ a: 1 });
+    expect(out.tags).toEqual(['brand-kit']);
+    expect(parseKit(out).kit).toEqual(r.kit);
+  });
+
+  it('registers MIGRATIONS[1] as a step that changes nothing', () => {
+    expect(typeof MIGRATIONS[1]).toBe('function');
+    const fm = { name: 'X', 'header-left': 'a' };
+    expect(MIGRATIONS[1]?.(fm)).toEqual(fm);
+    expect(migrateFrontmatter(fm, 1, 2)).toEqual(fm);
+    expect(migrateFrontmatter(fm, 0, 2)).toEqual(fm);
+  });
+
+  it('opens schema 3 read-only without migrating and keeps its keys', () => {
+    const r = parseKit({ 'brand-kit-schema': 3, name: 'Future', cover: true, 'cover-title': 'T', 'future-key': 1 });
+    expect(r.readOnly).toBe(true);
+    expect(r.kit['brand-kit-schema']).toBe(3);
+    expect(r.kit.cover).toBe(true);
+    expect(r.kit['cover-title']).toBe('T');
+    expect(r.extra).toEqual({ 'future-key': 1 });
+  });
+
+  it('accepts valid values of every new key and coerces YAML-ish strings', () => {
+    const r = parseKit({
+      'shrink-content': 'true',
+      'shrink-top-mm': '12.5',
+      'shrink-bottom-mm': 100,
+      'watermark-image': 'assets/mark.PNG',
+      'watermark-image-width-pct': '5',
+      'first-page-watermark': false,
+      'mirror-even-pages': 'TRUE',
+      letterhead: ' assets/letterhead.pdf ',
+      'letterhead-first': 'assets/first.pdf',
+      'first-page-letterhead': false,
+      'letterhead-fit': ' Stretch ',
+      'letterhead-layer': 'OVER',
+      cover: true,
+      'cover-title': 'Report: {title}',
+      'cover-subtitle': 'Client A',
+      'cover-date': '{date}',
+    });
+    expect(r.errors).toEqual([]);
+    expect(r.kit['shrink-content']).toBe(true);
+    expect(r.kit['shrink-top-mm']).toBe(12.5);
+    expect(r.kit['shrink-bottom-mm']).toBe(100);
+    expect(r.kit['watermark-image']).toBe('assets/mark.PNG');
+    expect(r.kit['watermark-image-width-pct']).toBe(5);
+    expect(r.kit['mirror-even-pages']).toBe(true);
+    expect(r.kit.letterhead).toBe('assets/letterhead.pdf');
+    expect(r.kit['letterhead-fit']).toBe('stretch');
+    expect(r.kit['letterhead-layer']).toBe('over');
+    expect(r.kit['cover-title']).toBe('Report: {title}');
+  });
+
+  it('accepts .jpg and .jpeg for the watermark image', () => {
+    for (const p of ['assets/a.jpg', 'assets/a.jpeg', 'assets/a.png']) {
+      expect(parseKit({ 'watermark-image': p }).errors).toEqual([]);
+    }
+  });
+
+  it('rejects out-of-range numbers and bad enums, falling back to defaults', () => {
+    const r = parseKit({
+      'shrink-top-mm': -1,
+      'shrink-bottom-mm': 101,
+      'watermark-image-width-pct': 4,
+      'letterhead-fit': 'zoom',
+      'letterhead-layer': 'middle',
+      'shrink-content': 'yes',
+      cover: 'maybe',
+    });
+    expect(r.errors.map((e) => e.key).sort()).toEqual([
+      'cover', 'letterhead-fit', 'letterhead-layer', 'shrink-bottom-mm', 'shrink-content',
+      'shrink-top-mm', 'watermark-image-width-pct',
+    ]);
+    expect(r.kit).toEqual(DEFAULT_KIT);
+    expect(parseKit({ 'watermark-image-width-pct': 101 }).errors.map((e) => e.key)).toEqual(['watermark-image-width-pct']);
+    expect(parseKit({ 'watermark-image-width-pct': 100 }).errors).toEqual([]);
+  });
+
+  it('requires .pdf for letterhead keys and .png/.jpg/.jpeg for the watermark image', () => {
+    for (const [key, bad] of [
+      ['letterhead', 'assets/letterhead.png'],
+      ['letterhead', 'assets/letterhead'],
+      ['letterhead-first', 'assets/first.pdf.txt'],
+      ['watermark-image', 'assets/mark.pdf'],
+      ['watermark-image', 'assets/mark.gif'],
+      ['watermark-image', 'assets/mark.svg'],
+    ] as const) {
+      const r = parseKit({ [key]: bad });
+      expect(r.errors.map((e) => e.key)).toEqual([key]);
+      expect(r.kit[key]).toBe('');
+    }
+  });
+
+  it('requires safe relative paths for the new path keys', () => {
+    const cases: [string, string][] = [
+      ['letterhead', '/abs/l.pdf'], ['letterhead', 'C:/l.pdf'], ['letterhead', 'a\\l.pdf'],
+      ['letterhead-first', 'a/../l.pdf'], ['letterhead-first', './l.pdf'],
+      ['watermark-image', '../m.png'], ['watermark-image', 'a//m.png'],
+    ];
+    for (const [key, bad] of cases) {
+      expect(parseKit({ [key]: bad }).errors.map((e) => e.key)).toEqual([key]);
+    }
+  });
+
+  it('treats an emptied clearable key as empty, including cover texts', () => {
+    const r = parseKit({
+      'watermark-image': null, letterhead: null, 'letterhead-first': null,
+      'cover-title': null, 'cover-subtitle': null, 'cover-date': null,
+    });
+    expect(r.errors).toEqual([]);
+    expect(r.kit['cover-title']).toBe('');
+    expect(r.kit['cover-date']).toBe('');
+    expect(r.kit.letterhead).toBe('');
+    expect(parseKit({ 'cover-title': '' }).kit['cover-title']).toBe('');
+  });
+
+  it('treats an emptied non-clearable key as its default', () => {
+    const r = parseKit({ 'shrink-top-mm': null, 'letterhead-fit': null, 'first-page-watermark': null, cover: null });
+    expect(r.errors).toEqual([]);
+    expect(r.kit).toEqual(DEFAULT_KIT);
+  });
+
+  it('round-trips a kit that uses every new key', () => {
+    const kit: Kit = {
+      ...DEFAULT_KIT,
+      'shrink-content': true, 'shrink-top-mm': 14, 'shrink-bottom-mm': 9,
+      'watermark-image': 'assets/watermark.png', 'watermark-image-width-pct': 70,
+      'first-page-watermark': false, 'mirror-even-pages': true,
+      letterhead: 'assets/letterhead.pdf', 'letterhead-first': 'assets/letterhead-first.pdf',
+      'first-page-letterhead': false, 'letterhead-fit': 'stretch', 'letterhead-layer': 'over',
+      cover: true, 'cover-title': 'T', 'cover-subtitle': 'S', 'cover-date': '',
+    };
+    const r = parseKit(serializeKit(kit));
+    expect(r.errors).toEqual([]);
+    expect(r.kit).toEqual(kit);
+  });
+
+  it('lists the clearable-by-note overridable keys and keeps file paths out of them', () => {
+    expect([...OVERRIDABLE_KEYS]).toEqual(expect.arrayContaining([
+      'shrink-content', 'first-page-watermark', 'first-page-letterhead',
+      'cover', 'cover-title', 'cover-subtitle', 'cover-date',
+    ]));
+    for (const k of ['letterhead', 'letterhead-first', 'watermark-image', 'shrink-top-mm', 'mirror-even-pages', 'letterhead-fit']) {
+      expect((OVERRIDABLE_KEYS as readonly string[]).includes(k)).toBe(false);
+    }
   });
 });
 

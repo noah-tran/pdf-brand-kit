@@ -6,6 +6,8 @@ import {
   type Kit,
   type KitFont,
   type KitLoadResult,
+  type LetterheadFit,
+  type LetterheadLayer,
   type LogoPosition,
 } from './types';
 
@@ -44,12 +46,31 @@ export const DEFAULT_KIT: Kit = {
   'first-page-header': true,
   'first-page-footer': true,
   'first-page-number': true,
+  // Schema 2: every default reproduces the 0.1 behavior.
+  'shrink-content': false,
+  'shrink-top-mm': 0,
+  'shrink-bottom-mm': 0,
+  'watermark-image': '',
+  'watermark-image-width-pct': 50,
+  'first-page-watermark': true,
+  'mirror-even-pages': false,
+  letterhead: '',
+  'letterhead-first': '',
+  'first-page-letterhead': true,
+  'letterhead-fit': 'fit',
+  'letterhead-layer': 'under',
+  cover: false,
+  'cover-title': '{title}',
+  'cover-subtitle': '',
+  'cover-date': '{date}',
 };
 
 export const FONTS: readonly KitFont[] = ['helvetica', 'times', 'courier'];
 export const LOGO_POSITIONS: readonly LogoPosition[] = [
   'header-left', 'header-right', 'footer-left', 'footer-right', 'none',
 ];
+export const LETTERHEAD_FITS: readonly LetterheadFit[] = ['fit', 'stretch'];
+export const LETTERHEAD_LAYERS: readonly LetterheadLayer[] = ['under', 'over'];
 
 /** Numeric limits [min, max] per key. */
 const RANGES: Partial<Record<keyof Kit, [number, number]>> = {
@@ -63,7 +84,20 @@ const RANGES: Partial<Record<keyof Kit, [number, number]>> = {
   'band-bottom-mm': [0, 50],
   'band-left-mm': [0, 50],
   'band-right-mm': [0, 50],
+  'shrink-top-mm': [0, 100],
+  'shrink-bottom-mm': [0, 100],
+  'watermark-image-width-pct': [5, 100],
 };
+
+/** Path keys with the file extensions they accept (compared case-insensitively). */
+const PATH_EXTENSIONS: Partial<Record<keyof Kit, readonly string[]>> = {
+  'watermark-image': ['.png', '.jpg', '.jpeg'],
+  letterhead: ['.pdf'],
+  'letterhead-first': ['.pdf'],
+};
+
+/** Enum keys: trimmed and lower-cased before validation. */
+const ENUM_KEYS: (keyof Kit)[] = ['font', 'logo-position', 'letterhead-fit', 'letterhead-layer'];
 
 const COLOR_KEYS: (keyof Kit)[] = ['color-primary', 'color-secondary', 'watermark-color'];
 
@@ -71,6 +105,8 @@ const COLOR_KEYS: (keyof Kit)[] = ['color-primary', 'color-secondary', 'watermar
 const CLEARABLE_KEYS: (keyof Kit)[] = [
   'logo', 'header-left', 'header-center', 'header-right',
   'footer-left', 'footer-center', 'footer-right', 'watermark-text',
+  'watermark-image', 'letterhead', 'letterhead-first',
+  'cover-title', 'cover-subtitle', 'cover-date',
 ];
 
 /** Kit keys in declaration order (schema key first). */
@@ -108,6 +144,20 @@ export function validateKit(kit: Kit): FieldError[] {
   }
   if (typeof kit.logo !== 'string' || !isSafeRelativePath(kit.logo)) {
     errors.push({ key: 'logo', message: 'Must be a path inside the kit folder (no "..", no absolute paths).' });
+  }
+  for (const [key, exts] of Object.entries(PATH_EXTENSIONS) as [keyof Kit, readonly string[]][]) {
+    const v = kit[key];
+    if (typeof v !== 'string' || !isSafeRelativePath(v)) {
+      errors.push({ key, message: 'Must be a path inside the kit folder (no "..", no absolute paths).' });
+    } else if (v !== '' && !exts.some((ext) => v.toLowerCase().endsWith(ext))) {
+      errors.push({ key, message: `Must end in ${exts.join(', ')}.` });
+    }
+  }
+  if (!LETTERHEAD_FITS.includes(kit['letterhead-fit'])) {
+    errors.push({ key: 'letterhead-fit', message: `Must be one of: ${LETTERHEAD_FITS.join(', ')}.` });
+  }
+  if (!LETTERHEAD_LAYERS.includes(kit['letterhead-layer'])) {
+    errors.push({ key: 'letterhead-layer', message: `Must be one of: ${LETTERHEAD_LAYERS.join(', ')}.` });
   }
   return errors;
 }
@@ -153,6 +203,10 @@ export type Migration = (frontmatter: Record<string, unknown>) => Record<string,
 export const MIGRATIONS: Record<number, Migration> = {
   // v0 (no schema key, e.g. a hand-written kit) -> v1: same layout; the schema key is added on load.
   0: (fm) => ({ ...fm }),
+  // v1 -> v2: changes no key and adds none. The defaults of the schema 2 keys reproduce 0.1 behavior
+  // (for example first-page-watermark: true keeps the watermark on page 1). Registered so the runner,
+  // its tests and the schema number stay explicit; the first save writes every key.
+  1: (fm) => ({ ...fm }),
 };
 
 /** Run migrations in order from `from` up to `to`. A missing step is a no-op. */
@@ -216,8 +270,10 @@ export function parseKit(frontmatter: Record<string, unknown>): KitLoadResult {
     }
     let value = result.value;
     if (typeof value === 'string') {
-      if (key === 'font' || key === 'logo-position') value = value.trim().toLowerCase();
-      else if (COLOR_KEYS.includes(key) || key === 'date-format' || key === 'logo') value = value.trim();
+      if (ENUM_KEYS.includes(key)) value = value.trim().toLowerCase();
+      else if (COLOR_KEYS.includes(key) || key === 'date-format' || key === 'logo' || key in PATH_EXTENSIONS) {
+        value = value.trim();
+      }
     }
     kit[key] = value;
   }

@@ -42,7 +42,8 @@ export { stampPdf, preflight, UNREADABLE_PDF_MESSAGE } from './stamp';
 //   MAX_PACKAGE_BYTES = 20 * 1024 * 1024
 //   importErrorMessage(error): string   ("Not a brand kit file." for format errors; size/path errors stay specific)
 //   isAllowedPackagePath(path): boolean   (only assets/ and blocks/)
-export { packKit, unpackKit, importErrorMessage, isAllowedPackagePath, MAX_PACKAGE_BYTES } from './kit-package';
+//   isPackageSchemaSupported(kitSchema): boolean   (false for a schema newer than this plugin's)
+export { packKit, unpackKit, isPackageSchemaSupported, importErrorMessage, isAllowedPackagePath, MAX_PACKAGE_BYTES } from './kit-package';
 
 // color.ts
 //   isHexColor(value: string): boolean

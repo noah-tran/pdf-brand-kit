@@ -5,6 +5,7 @@ import {
   MAX_PACKAGE_BYTES,
   importErrorMessage,
   isAllowedPackagePath,
+  isPackageSchemaSupported,
   packKit,
   parseKit,
   serializeKit,
@@ -177,7 +178,7 @@ export async function importKitFlow(plugin: BrandKitPlugin): Promise<void> {
       new Notice(importErrorMessage(error));
       return;
     }
-    if (pkg.kitSchema > KIT_SCHEMA_VERSION) {
+    if (!isPackageSchemaSupported(pkg.kitSchema)) {
       new Notice('This kit was made with a newer version of the plugin.');
       return;
     }

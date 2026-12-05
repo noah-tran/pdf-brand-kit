@@ -3,10 +3,16 @@
 // Node built-ins or Electron.
 
 /** Current kit schema version written to `brand-kit-schema`. */
-export const KIT_SCHEMA_VERSION = 1;
+export const KIT_SCHEMA_VERSION = 2;
 
 /** Standard PDF fonts. Text is encoded with WinAnsi (Windows-1252: Western European characters). */
 export type KitFont = 'helvetica' | 'times' | 'courier';
+
+/** How a letterhead page that differs in size from the stamped page is placed. */
+export type LetterheadFit = 'fit' | 'stretch';
+
+/** Whether the letterhead is drawn under or over the page content. */
+export type LetterheadLayer = 'under' | 'over';
 
 export type LogoPosition = 'header-left' | 'header-right' | 'footer-left' | 'footer-right' | 'none';
 
@@ -51,6 +57,33 @@ export interface Kit {
   'first-page-header': boolean;
   'first-page-footer': boolean;
   'first-page-number': boolean;
+
+  // Schema 2, milestone A: robust stamping. Defaults reproduce 0.1 behavior.
+  'shrink-content': boolean;
+  /** 0-100 mm; 0 = automatic (room for the header row). */
+  'shrink-top-mm': number;
+  /** 0-100 mm; 0 = automatic (room for the footer row). */
+  'shrink-bottom-mm': number;
+  /** '' = no image; a path ending in .png, .jpg or .jpeg. Replaces the text watermark when set. */
+  'watermark-image': string;
+  /** 5-100, percent of the visible page width. */
+  'watermark-image-width-pct': number;
+  'first-page-watermark': boolean;
+  'mirror-even-pages': boolean;
+
+  // Schema 2, milestone B: letterhead and cover page.
+  /** '' = none; a path ending in .pdf. Later pages, and page 1 when letterhead-first is empty. */
+  letterhead: string;
+  /** '' = use `letterhead` on page 1 too; a path ending in .pdf. */
+  'letterhead-first': string;
+  'first-page-letterhead': boolean;
+  'letterhead-fit': LetterheadFit;
+  'letterhead-layer': LetterheadLayer;
+  cover: boolean;
+  /** Placeholders as in header slots. */
+  'cover-title': string;
+  'cover-subtitle': string;
+  'cover-date': string;
 }
 
 /** Keys a note may override with a `brand-<key>` property (F13). */
@@ -59,6 +92,8 @@ export const OVERRIDABLE_KEYS: readonly (keyof Kit)[] = [
   'footer-left', 'footer-center', 'footer-right',
   'page-numbers', 'watermark', 'watermark-text',
   'first-page-header', 'first-page-footer', 'first-page-number',
+  'shrink-content', 'first-page-watermark', 'first-page-letterhead',
+  'cover', 'cover-title', 'cover-subtitle', 'cover-date',
 ] as const;
 
 export interface FieldError {
