@@ -13,7 +13,9 @@ import {
   EncryptedPDFError,
   PDFArray,
   PDFContentStream,
+  PDFDict,
   PDFDocument,
+  PDFObjectCopier,
   PDFName,
   PDFRawStream,
   beginMarkedContent,
@@ -23,7 +25,7 @@ import {
   endMarkedContent,
   popGraphicsState,
   pushGraphicsState,
-  type PDFEmbeddedPage,
+  type PDFContext,
   type PDFObject,
   type PDFPage,
   type PDFRef,
@@ -33,7 +35,7 @@ import { lostEncryption } from './encryption';
 import { toUser, type PageFrame } from './layout';
 import { readPageGeometry } from './page-geometry';
 import { formatPageList } from './page-plan';
-import { sanitizeTemplateContent } from './template-content';
+import { cleanTemplateContent } from './template-content';
 import type { LetterheadFit, StampWarning } from './types';
 
 /** Why a template cannot be used. A template that is not there at all is reported by the caller. */
@@ -69,14 +71,17 @@ const TYPE = PDFName.of('Type');
 const PAGE = PDFName.of('Page');
 const CONTENTS = PDFName.of('Contents');
 const RESOURCES = PDFName.of('Resources');
-const WHITESPACE = new Set([0, 9, 10, 12, 13, 32]);
 
 /** A template that opened and has content, ready to be embedded. */
 interface OpenTemplate {
   pageCount: number;
-  page: PDFPage;
   /** Visible frame of the template page: its effective box and /Rotate. */
   frame: PageFrame;
+  /** The page content after `cleanTemplateContent`. */
+  content: Uint8Array;
+  /** The page's resources (a dictionary of the template's own document). */
+  resources: PDFDict;
+  context: PDFContext;
 }
 
 type Opened = { ok: true; template: OpenTemplate } | { ok: false; error: LetterheadError; info: LetterheadInfo };
@@ -147,9 +152,6 @@ async function openTemplate(bytes: Uint8Array): Promise<Opened> {
     const size = [pageCount, frame.width, frame.height] as const;
     isolate(page);
     const chunks = decodedContents(page);
-    if (!chunks.some((chunk) => chunk.some((byte) => !WHITESPACE.has(byte)))) {
-      return failure('empty', ...size);
-    }
     // One new content stream, without structure marks and with balanced q/Q and marked content
     // (see template-content.ts): the form must not carry the template's tags into the page.
     const joined = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length + 1, 0));
@@ -157,13 +159,17 @@ async function openTemplate(bytes: Uint8Array): Promise<Opened> {
     for (const chunk of chunks) {
       joined.set(chunk, at);
       at += chunk.length;
-      joined[at++] = 10; // as the embedder joins streams: a newline between them
+      joined[at++] = 10; // a newline between streams, as a viewer joins them
     }
-    page.node.set(CONTENTS, doc.context.register(doc.context.stream(sanitizeTemplateContent(joined))));
-    // Everything the embedder reads in `normalizedEntries()` is checked here, so a bad resource
-    // dictionary is an error now and not a crash when the stamp is saved.
+    const cleaned = cleanTemplateContent(joined);
+    // A page that draws nothing (blank, or only marks and q Q) is empty, whatever bytes it holds.
+    if (cleaned.operators === 0) return failure('empty', ...size);
+    // The library's own page normalizing is the check that the dictionaries around the content
+    // (resources and their fonts, images, graphics states) have the types it expects.
     page.node.normalize();
-    return { ok: true, template: { pageCount, page, frame } };
+    const resources = page.node.Resources();
+    if (!resources) return failure('unreadable');
+    return { ok: true, template: { pageCount, frame, content: cleaned.bytes, resources, context: doc.context } };
   } catch {
     return failure('unreadable');
   }
@@ -182,7 +188,8 @@ export async function inspectLetterhead(bytes: Uint8Array): Promise<LetterheadIn
 
 /** A template embedded in the stamped document. */
 export interface LetterheadTemplate {
-  embedded: PDFEmbeddedPage;
+  /** The Form XObject, once per stamp. */
+  ref: PDFRef;
   /** Visible frame of the template page. */
   frame: PageFrame;
   /** Base of the name under which the page resources hold the form. */
@@ -202,11 +209,24 @@ export interface EmbeddedLetterhead {
 export async function embedLetterhead(doc: PDFDocument, bytes: Uint8Array, name: string): Promise<EmbeddedLetterhead> {
   const opened = await openTemplate(bytes);
   if (!opened.ok) return { template: null, failed: opened.info };
-  const { page, frame } = opened.template;
+  const { frame, content, resources, context } = opened.template;
   const { x, y, width, height } = frame.box;
   try {
-    const embedded = await doc.embedPage(page, { left: x, bottom: y, right: x + width, top: y + height });
-    return { template: { embedded, frame, name }, failed: null };
+    // The form is built here, not by the library's embedPage: that copies the whole template page,
+    // and leaves its content stream behind in the output next to the form's own copy. This copies
+    // only what the form uses (the resources), compresses the cleaned content, and fails now, not at save.
+    const resourcesCopy = PDFObjectCopier.for(context, doc.context).copy(resources);
+    const ref = doc.context.register(
+      doc.context.flateStream(content, {
+        Type: 'XObject',
+        Subtype: 'Form',
+        FormType: 1,
+        BBox: [x, y, x + width, y + height],
+        Matrix: [1, 0, 0, 1, -x, -y], // the box corner becomes the origin
+        Resources: resourcesCopy,
+      }),
+    );
+    return { template: { ref, frame, name }, failed: null };
   } catch {
     return { template: null, failed: { pageCount: opened.template.pageCount, width: frame.width, height: frame.height, error: 'unreadable' } };
   }
@@ -281,7 +301,7 @@ function drawOperators(name: PDFName, matrix: Matrix) {
  * stream added earlier would be scaled with the page.
  */
 export function drawLetterheadUnder(page: PDFPage, template: LetterheadTemplate, matrix: Matrix): void {
-  const name = xObjectName(page, template.embedded.ref, template.name);
+  const name = xObjectName(page, template.ref, template.name);
   const context = page.doc.context;
   const stream = context.register(
     PDFContentStream.of(context.obj({}), [
@@ -297,7 +317,7 @@ export function drawLetterheadUnder(page: PDFPage, template: LetterheadTemplate,
 
 /** `over`: drawn first in the stamp, so it lies on the content and under the watermark, header and footer. */
 export function drawLetterheadOver(page: PDFPage, template: LetterheadTemplate, matrix: Matrix): void {
-  const name = xObjectName(page, template.embedded.ref, template.name);
+  const name = xObjectName(page, template.ref, template.name);
   drawAsArtifact(page, () => page.pushOperators(...drawOperators(name, matrix)));
 }
 
