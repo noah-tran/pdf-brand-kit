@@ -1,7 +1,7 @@
 // The ONLY module that touches pdf.js. It uses Obsidian's public loadPdfJs().
 import { loadPdfJs } from 'obsidian';
-import { textRunToBox } from '../core';
-import type { PageTextBoxes, TextBox } from '../core';
+import { OVERLAP_BUDGET_MS, readPagesWithBudget, textRunToBox } from '../core';
+import type { PageTextBoxes, ReadStop, TextBox } from '../core';
 
 /** Files above this size are not previewed (the whole document is stamped in memory). */
 export const PREVIEW_MAX_BYTES = 10 * 1024 * 1024;
@@ -130,43 +130,72 @@ async function renderFirstPageWork(
   }
 }
 
+export interface TextBoxScan {
+  pages: PageTextBoxes[];
+  /** Pages read. */
+  checked: number;
+  /** Pages in the document. */
+  total: number;
+  /** Why reading ended: every page read, the time budget ran out, or `shouldStop` turned true. */
+  stoppedBy: ReadStop;
+}
+
+export interface ExtractOptions {
+  /** Pages are read in order until all are read or this much time has passed (checked between pages). */
+  budgetMs?: number;
+  /** Called with (pages read, total) at the start and after each page. */
+  onProgress?: (checked: number, total: number) => void;
+  /** True when nobody wants the result any more (the dialog closed): pdf.js is stopped and the call rejects. */
+  isStale?: () => boolean;
+  /** True ends reading early with the pages read so far (the user chose Skip check). */
+  shouldStop?: () => boolean;
+  /** Clock in milliseconds; tests inject their own. */
+  now?: () => number;
+}
+
 /**
- * Text boxes of the first `maxPages` pages, in visual page coordinates (origin bottom-left,
- * after CropBox and /Rotate), for the overlap check. Throws on any failure; callers skip the check.
+ * Text boxes of the pages, read in order within a time budget, in visual page coordinates
+ * (origin bottom-left, after CropBox and /Rotate), for the overlap check. Throws on any failure
+ * (including the 30 s pdf.js timeout); callers skip the check.
  */
-export function extractTextBoxes(bytes: Uint8Array, maxPages = 3): Promise<PageTextBoxes[]> {
-  return withPdfTimeout((open) => extractTextBoxesWork(bytes, maxPages, open));
+export function extractTextBoxes(bytes: Uint8Array, options: ExtractOptions = {}): Promise<TextBoxScan> {
+  return withPdfTimeout((open) => extractTextBoxesWork(bytes, options, open), options.isStale);
 }
 
 async function extractTextBoxesWork(
   bytes: Uint8Array,
-  maxPages: number,
+  options: ExtractOptions,
   open: OpenJob,
-): Promise<PageTextBoxes[]> {
+): Promise<TextBoxScan> {
   const pdfjs = await loadPdfJsLib();
-  const util = pdfjs.Util;
-  if (typeof util?.transform !== 'function') throw new Error('pdf.js is not available');
+  const transform = pdfjs.Util?.transform?.bind(pdfjs.Util);
+  if (typeof transform !== 'function') throw new Error('pdf.js is not available');
   const task = pdfjs.getDocument({ data: bytes.slice() });
   open.task = task;
   const doc = await task.promise;
   try {
-    const pages: PageTextBoxes[] = [];
-    const count = Math.min(Number(doc.numPages) || 0, maxPages);
-    for (let pageNumber = 1; pageNumber <= count; pageNumber++) {
-      const page = await doc.getPage(pageNumber);
-      const viewport = page.getViewport({ scale: 1 });
-      const content = await page.getTextContent();
-      const items: TextBox[] = [];
-      for (const raw of content.items as { str?: unknown; width?: unknown; transform?: unknown }[]) {
-        if (typeof raw.str !== 'string' || raw.str.trim() === '') continue;
-        if (!Array.isArray(raw.transform) || typeof raw.width !== 'number' || raw.width <= 0) continue;
-        const m = util.transform(viewport.transform, raw.transform as number[]);
-        items.push(textRunToBox(m, raw.width, viewport.height));
-      }
-      pages.push({ pageNumber, width: viewport.width, height: viewport.height, items });
-      page.cleanup();
-    }
-    return pages;
+    const read = await readPagesWithBudget<PageTextBoxes>({
+      total: Number(doc.numPages) || 0,
+      budgetMs: options.budgetMs ?? OVERLAP_BUDGET_MS,
+      now: options.now ?? (() => performance.now()),
+      onProgress: options.onProgress,
+      shouldStop: options.shouldStop,
+      readPage: async (pageNumber) => {
+        const page = await doc.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 1 });
+        const content = await page.getTextContent();
+        const items: TextBox[] = [];
+        for (const raw of content.items as { str?: unknown; width?: unknown; transform?: unknown }[]) {
+          if (typeof raw.str !== 'string' || raw.str.trim() === '') continue;
+          if (!Array.isArray(raw.transform) || typeof raw.width !== 'number' || raw.width <= 0) continue;
+          const m = transform(viewport.transform, raw.transform as number[]);
+          items.push(textRunToBox(m, raw.width, viewport.height));
+        }
+        page.cleanup();
+        return { pageNumber, width: viewport.width, height: viewport.height, items };
+      },
+    });
+    return { pages: read.items, checked: read.checked, total: read.total, stoppedBy: read.stoppedBy };
   } finally {
     void task.destroy();
   }

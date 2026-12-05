@@ -1,13 +1,14 @@
 import { debounce, Modal, Notice, Setting, TFile } from 'obsidian';
 import type { ButtonComponent } from 'obsidian';
 import { SIGNED_OVERWRITE_NOTE, preflight } from '../core';
-import type { PageTextBoxes, PreflightResult, StampResult } from '../core';
+import type { PreflightResult, StampResult } from '../core';
 import type { KitSummary } from '../ports/kit-store';
 import type BrandKitPlugin from './main';
 import { trackModal, untrackModal } from './modal-registry';
 import { brandProperty, getNoteInfo, matchKit, pickInitialKit } from './note-context';
 import type { NoteInfo } from './note-context';
 import { PREVIEW_MAX_BYTES, renderFirstPage } from './pdf-preview';
+import type { TextBoxScan } from './pdf-preview';
 import {
   OutputError,
   PROGRESS_NOTICE_BYTES,
@@ -15,6 +16,7 @@ import {
   confirmLargeOnMobile,
   defaultOutputName,
   isSignedPdf,
+  needsOverlapCheck,
   overlapWarnings,
   overwriteOutput,
   prepareStamp,
@@ -23,6 +25,7 @@ import {
   readTextBoxes,
   runStamp,
   signedWarningText,
+  scanNote,
   writeNewOutput,
 } from './stamp-service';
 import type { PreparedStamp } from './stamp-service';
@@ -53,11 +56,16 @@ export class StampModal extends Modal {
   private outputName = '';
   private overwrite = false;
   private hasOverlap = false;
-  /** Text boxes of the input's first pages: undefined = not read yet, null = could not be read. */
-  private textBoxes: PageTextBoxes[] | null | undefined = undefined;
+  /** Text boxes of the input's pages: undefined = not read yet, null = could not be read. */
+  private scan: TextBoxScan | null | undefined = undefined;
+  /** The running or finished overlap scan; one per dialog, shared by every refresh. */
+  private scanPromise: Promise<void> | null = null;
+  /** The user chose Skip check. */
+  private skipScan = false;
 
   private sourceEl!: HTMLElement;
   private messageEl!: HTMLElement;
+  private statusEl!: HTMLElement;
   private warningsEl!: HTMLElement;
   private previewEl!: HTMLElement;
   private stampButton: ButtonComponent | null = null;
@@ -200,6 +208,7 @@ export class StampModal extends Modal {
       }
     }
 
+    this.statusEl = el.createDiv({ cls: 'pdf-brand-kit-check-status pdf-brand-kit-muted' });
     this.warningsEl = el.createDiv({ cls: 'pdf-brand-kit-warnings' });
     this.previewEl = el.createDiv({ cls: 'pdf-brand-kit-preview' });
     if (!this.plugin.settings.tipDismissed) {
@@ -291,11 +300,8 @@ export class StampModal extends Modal {
 
     // Overlap check on the INPUT, so it also works when the preview is skipped. The kit is loaded
     // fresh from kit.md on every refresh (prepareStamp); only the input's text boxes are cached.
-    if (this.textBoxes === undefined) this.textBoxes = await readTextBoxes(this.bytes);
-    if (stale()) return;
-    const overlaps = overlapWarnings(prepared, this.textBoxes);
-    this.hasOverlap = overlaps.length > 0;
-    for (const w of overlaps) this.addWarning(w.page !== undefined ? `Page ${w.page}: ${w.message}` : w.message, false);
+    // The scan runs next to the stamp and the preview; Stamp stays disabled until it ends.
+    const scanReady = this.ensureScan(prepared);
 
     if (this.bytes.length > PREVIEW_MAX_BYTES) {
       this.previewEl.empty();
@@ -303,6 +309,9 @@ export class StampModal extends Modal {
         text: 'Preview skipped: this PDF is larger than 10 MB.',
         cls: 'pdf-brand-kit-muted',
       });
+      await scanReady;
+      if (stale()) return;
+      this.showOverlap(prepared);
       this.setStampEnabled(true);
       return;
     }
@@ -321,8 +330,16 @@ export class StampModal extends Modal {
     for (const w of result.warnings) {
       this.addWarning(w.page !== undefined ? `Page ${w.page}: ${w.message}` : w.message, false);
     }
-    this.setStampEnabled(true);
 
+    const previewDone = this.renderPreview(result, stale);
+    await scanReady;
+    if (stale()) return;
+    this.showOverlap(prepared);
+    this.setStampEnabled(true);
+    await previewDone;
+  }
+
+  private async renderPreview(result: StampResult, stale: () => boolean): Promise<void> {
     try {
       await renderFirstPage(result.bytes, this.previewEl, stale);
       if (!stale() && this.previewEl.querySelector('canvas') === null) {
@@ -334,6 +351,47 @@ export class StampModal extends Modal {
       this.previewEl.empty();
       this.previewEl.createDiv({ text: 'Preview unavailable', cls: 'pdf-brand-kit-muted' });
     }
+  }
+
+  /**
+   * Starts the overlap scan once per dialog, when the kit draws a band. Resolves when the scan is
+   * finished (or was not needed). Never rejects: a scan that fails leaves `scan` null and skips the check.
+   */
+  private ensureScan(prepared: PreparedStamp): Promise<void> {
+    if (this.scan !== undefined || !this.bytes) return Promise.resolve();
+    if (!needsOverlapCheck(prepared, this.pre?.pageCount ?? 0)) return Promise.resolve();
+    this.scanPromise ??= this.runScan(this.bytes);
+    return this.scanPromise;
+  }
+
+  private async runScan(bytes: Uint8Array): Promise<void> {
+    this.skipScan = false;
+    const status = this.statusEl;
+    status.empty();
+    const text = status.createSpan({ text: 'Checking pages for overlap…' });
+    status.appendText(' ');
+    const skip = status.createEl('button', { text: 'Skip check', cls: 'pdf-brand-kit-link-button' });
+    skip.addEventListener('click', () => {
+      this.skipScan = true;
+      skip.disabled = true;
+    });
+    const scan = await readTextBoxes(bytes, {
+      onProgress: (checked, total) => text.setText(`Checking pages for overlap… ${checked} of ${total}`),
+      isStale: () => this.closed,
+      shouldStop: () => this.skipScan,
+    });
+    this.scan = scan;
+    if (!this.closed) status.empty();
+  }
+
+  /** Lists the overlaps (one line per band, with its pages) and whether the check covered every page. */
+  private showOverlap(prepared: PreparedStamp): void {
+    const scan = this.scan ?? null;
+    const overlaps = overlapWarnings(prepared, scan);
+    this.hasOverlap = overlaps.length > 0;
+    for (const w of overlaps) this.addWarning(w.page !== undefined ? `Page ${w.page}: ${w.message}` : w.message, false);
+    const note = scanNote(scan);
+    if (note) this.addWarning(note, false);
   }
 
   private addWarning(text: string, isError: boolean): void {

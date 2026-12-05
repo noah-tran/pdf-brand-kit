@@ -22,6 +22,25 @@
   color: var(--text-warning);
 }
 
+.pdf-brand-kit-check-status:empty {
+  display: none;
+}
+
+.pdf-brand-kit-check-status {
+  margin: var(--size-4-2) 0 0;
+}
+
+.pdf-brand-kit-link-button {
+  height: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--link-color);
+  font-size: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .pdf-brand-kit-warnings {
   display: flex;
   flex-direction: column;
