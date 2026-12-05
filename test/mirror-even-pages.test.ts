@@ -207,7 +207,7 @@ describe('findBandOverlaps: mirroring', () => {
     const warnings = findBandOverlaps(k, [stripText(1), stripText(2), stripText(3), stripText(4)]);
     // Odd pages: the text area starts at 40 mm (113 pt), the strip is outside the band.
     // Even pages: the text area starts at 5 mm (14 pt), so the strip is inside.
-    expect(warnings.map((w) => w.page)).toEqual([2, 4]);
+    expect(warnings.flatMap((w) => w.pages ?? [])).toEqual([2, 4]);
   });
 
   it('flags the right-hand strip on odd pages only', () => {
@@ -218,7 +218,7 @@ describe('findBandOverlaps: mirroring', () => {
       items: [{ x: W - 40 * MM + 10, y: H - 10 * MM - 9, width: 20, height: 9 }],
     });
     const warnings = findBandOverlaps(k, [rightStrip(1), rightStrip(2), rightStrip(3)]);
-    expect(warnings.map((w) => w.page)).toEqual([1, 3]);
+    expect(warnings.flatMap((w) => w.pages ?? [])).toEqual([1, 3]);
   });
 
   it('is unchanged with the toggle off', () => {

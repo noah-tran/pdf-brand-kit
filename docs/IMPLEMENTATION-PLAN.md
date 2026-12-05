@@ -370,8 +370,8 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Scope / files:** `src/obsidian/pdf-preview.ts`, `src/obsidian/stamp-service.ts`, `src/obsidian/stamp-modal.ts`, `src/core/overlap.ts`
 - **Acceptance criteria:**
   - [ ] Pages are read in order until all are read or 10 s have passed; progress "N of M"; Stamp disabled meanwhile, with **Skip check**; an incomplete check says "Checked N of M pages (time limit)".
-  - [ ] Warnings are grouped per band with compressed page lists ("1–3, 9").
-  - [ ] The budget logic is a pure helper, unit-tested with an injected clock.
+  - [x] Warnings are grouped per band with compressed page lists ("1–3, 9").
+  - [x] The budget logic is a pure helper, unit-tested with an injected clock.
   - [ ] `quickStamp` runs the same check.
 - **Verification:** `npm test -- overlap` and manual S17
 

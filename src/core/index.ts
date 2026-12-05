@@ -55,8 +55,25 @@ export { packKit, unpackKit, isPackageSchemaSupported, importErrorMessage, isAll
 export { isHexColor } from './color';
 
 // overlap.ts
-//   findBandOverlaps(kit: Kit, pages: PageTextBoxes[]): StampWarning[]
+//   findBandOverlaps(kit: Kit, pages: PageTextBoxes[], options?: { totalPages?: number }): StampWarning[]   (one warning per band, page list in `pages`)
+//   kitDrawsBands(kit, pageCount): boolean
+//   readPagesWithBudget({ total, budgetMs, now, readPage, onProgress?, shouldStop? }): the page loop with a time budget (injected clock)
+//   incompleteCheckMessage(read): string | null; OVERLAP_BUDGET_MS (10 s, D20)
 //   Pure geometry: text boxes in visual page coordinates (origin bottom-left) vs. the header and footer bands.
 //   textRunToBox(transform, width, pageHeight): TextBox   (pdf.js text run -> visual box)
-export { findBandOverlaps, textRunToBox } from './overlap';
-export type { PageTextBoxes, TextBox } from './overlap';
+export {
+  OVERLAP_BUDGET_MS,
+  findBandOverlaps,
+  incompleteCheckMessage,
+  kitDrawsBands,
+  readPagesWithBudget,
+  textRunToBox,
+} from './overlap';
+export type {
+  BudgetedRead,
+  BudgetedReadOptions,
+  FindOverlapsOptions,
+  PageTextBoxes,
+  ReadStop,
+  TextBox,
+} from './overlap';

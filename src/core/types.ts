@@ -134,6 +134,8 @@ export interface StampWarning {
   code: StampWarningCode;
   message: string;
   page?: number; // 1-based
+  /** Pages a grouped warning covers (the overlap check: one warning per band), ascending, 1-based. */
+  pages?: number[];
 }
 
 export interface StampResult {

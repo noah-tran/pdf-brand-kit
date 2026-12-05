@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_KIT, findBandOverlaps, textRunToBox, type Kit, type PageTextBoxes } from '../src/core';
 import { MM } from '../src/core/layout';
 import { A4, makeEdgeTextPdf, makePdf } from './helpers/fixtures';
+import { pageBands } from './helpers/overlap';
 import { extractTextBoxes } from './helpers/pdfjs';
 
 const kitWith = (patch: Partial<Kit>): Kit => ({ ...DEFAULT_KIT, ...patch });
@@ -25,14 +26,14 @@ describe('findBandOverlaps (synthetic boxes)', () => {
   it('warns when text intersects the header band, with the page number', () => {
     const w = findBandOverlaps(kit, [page(2, [box(headerTop - 12)])]);
     expect(w).toHaveLength(1);
-    expect(w[0]).toMatchObject({ code: 'overlap', page: 2 });
+    expect(w[0]).toMatchObject({ code: 'overlap', pages: [2] });
     expect(w[0]!.message).toMatch(/header/);
   });
 
   it('warns when text intersects the footer band', () => {
     const w = findBandOverlaps(kit, [page(3, [box(footerBottom + 2)])]);
     expect(w).toHaveLength(1);
-    expect(w[0]).toMatchObject({ code: 'overlap', page: 3 });
+    expect(w[0]).toMatchObject({ code: 'overlap', pages: [3] });
     expect(w[0]!.message).toMatch(/footer/);
   });
 
@@ -114,7 +115,7 @@ describe('overlap check on real PDFs (pdf.js text boxes)', () => {
     const pages = await extractTextBoxes(await makeEdgeTextPdf(), 3);
     expect(pages).toHaveLength(2);
     const warnings = findBandOverlaps(kitWith({ 'band-top-mm': 1, 'band-bottom-mm': 2 }), pages);
-    expect(warnings.map((w) => `${w.page}:${w.message.match(/header|footer/)?.[0]}`)).toEqual([
+    expect(pageBands(warnings)).toEqual([
       '1:header', '1:footer', '2:header', '2:footer',
     ]);
     expect(warnings.every((w) => w.code === 'overlap')).toBe(true);
@@ -160,8 +161,7 @@ describe('overlap check on a real built-in Obsidian export (Letter, Default marg
       'footer-size': 8,
       ...patch,
     });
-  const which = (warnings: ReturnType<typeof findBandOverlaps>) =>
-    warnings.map((w) => `${w.page}:${w.message.match(/header|footer/)?.[0]}`);
+  const which = pageBands;
   const topMm = (p: PageTextBoxes) => (p.height - Math.max(...p.items.map((i) => i.y + i.height))) / MM;
   const bottomMm = (p: PageTextBoxes) => Math.min(...p.items.map((i) => i.y)) / MM;
 

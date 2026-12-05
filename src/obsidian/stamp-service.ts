@@ -6,6 +6,8 @@ import {
   applyNoteOverrides,
   findBandOverlaps,
   isSigned,
+  incompleteCheckMessage,
+  kitDrawsBands,
   preflight,
   resolveTitle,
   signatureWarning,
@@ -15,7 +17,6 @@ import {
 import type {
   FieldError,
   Kit,
-  PageTextBoxes,
   PreflightResult,
   StampAssets,
   StampContext,
@@ -25,6 +26,7 @@ import type {
 import type BrandKitPlugin from './main';
 import { getNoteInfo } from './note-context';
 import { extractTextBoxes } from './pdf-preview';
+import type { ExtractOptions, TextBoxScan } from './pdf-preview';
 import { confirm } from './pickers';
 import type { NoteInfo } from './note-context';
 import { errorMessage, formatNow, isVaultFile, sanitizeName, toArrayBuffer, trashOrThrow, uniquePath } from './vault-utils';
@@ -143,27 +145,44 @@ export async function prepareStamp(
   return { kit, applied: merged.applied, assets, ctx, errors, readOnly: loaded.readOnly, notes };
 }
 
-/** Text boxes of the input's first pages for the overlap check; null when they cannot be read. */
-export async function readTextBoxes(bytes: Uint8Array): Promise<PageTextBoxes[] | null> {
+/**
+ * Text boxes of the input's pages for the overlap check, read within the time budget (D20);
+ * null when they cannot be read, which skips the check.
+ */
+export async function readTextBoxes(bytes: Uint8Array, options: ExtractOptions = {}): Promise<TextBoxScan | null> {
   try {
-    return await extractTextBoxes(bytes, 3);
+    return await extractTextBoxes(bytes, options);
   } catch {
     return null;
   }
 }
 
+/** Whether the overlap check has anything to look at: the kit must draw a header or a footer. */
+export function needsOverlapCheck(prepared: PreparedStamp, pageCount: number): boolean {
+  return kitDrawsBands(overlapKit(prepared), pageCount);
+}
+
+/** A logo that did not load is not drawn, so it does not count as band content either. */
+function overlapKit(prepared: PreparedStamp): Kit {
+  return prepared.assets.logo ? prepared.kit : { ...prepared.kit, logo: '' };
+}
+
 /**
- * Overlap warnings for a prepared kit on the input's first pages. Any failure skips the check.
- * A logo that did not load is not drawn, so it does not count as an overlap either.
+ * Overlap warnings for a prepared kit on the pages that were read: one per band, with the
+ * pages listed. Any failure skips the check.
  */
-export function overlapWarnings(prepared: PreparedStamp, boxes: PageTextBoxes[] | null): StampWarning[] {
-  if (!boxes) return [];
-  const kit: Kit = prepared.assets.logo ? prepared.kit : { ...prepared.kit, logo: '' };
+export function overlapWarnings(prepared: PreparedStamp, scan: TextBoxScan | null): StampWarning[] {
+  if (!scan) return [];
   try {
-    return findBandOverlaps(kit, boxes);
+    return findBandOverlaps(overlapKit(prepared), scan.pages, { totalPages: scan.total });
   } catch {
     return [];
   }
+}
+
+/** "Checked N of M pages (time limit)" and the like; null when every page was checked or the check was skipped. */
+export function scanNote(scan: TextBoxScan | null): string | null {
+  return scan ? incompleteCheckMessage(scan) : null;
 }
 
 export function runStamp(input: Uint8Array, prepared: PreparedStamp): Promise<StampResult> {
@@ -316,8 +335,15 @@ export async function quickStamp(plugin: BrandKitPlugin, pdf: TFile, kitId: stri
       new Notice(`This kit has errors (${prepared.errors[0]?.message ?? 'invalid'}). Open the kit editor to fix them.`);
       return;
     }
-    // Same overlap check as the dialog. With warnings, let the user decide in the dialog.
-    if (overlapWarnings(prepared, await readTextBoxes(bytes)).length > 0) {
+    // Same overlap check as the dialog (all pages, 10 s budget). With warnings, let the user decide in the dialog.
+    let scan: TextBoxScan | null = null;
+    if (needsOverlapCheck(prepared, pre.pageCount)) {
+      scan = await readTextBoxes(bytes, {
+        onProgress: (checked, total) => progress.setMessage(`Checking pages for overlap… ${checked} of ${total}`),
+      });
+      progress.setMessage('Stamping…');
+    }
+    if (overlapWarnings(prepared, scan).length > 0) {
       progress.hide();
       plugin.stampPdfFile(pdf);
       return;
@@ -327,7 +353,12 @@ export async function quickStamp(plugin: BrandKitPlugin, pdf: TFile, kitId: stri
     const base = typed === '' ? `${pdf.basename}${plugin.settings.outputSuffix}`.trim() : typed;
     const out = await uniquePath(plugin.app, pdf.parent?.path ?? '', base, '.pdf');
     const file = await writeNewOutput(plugin, out, result.bytes);
-    announceResult(plugin, file, [...prepared.notes, ...result.warnings.map((w) => w.message)]);
+    const incomplete = scanNote(scan);
+    announceResult(plugin, file, [
+      ...prepared.notes,
+      ...(incomplete ? [incomplete] : []),
+      ...result.warnings.map((w) => w.message),
+    ]);
   } catch (e) {
     new Notice(`Could not stamp this PDF: ${errorMessage(e)}`);
   } finally {
