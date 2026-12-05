@@ -11,6 +11,7 @@ import {
   unsupportedEncryptionInfo,
 } from './encryption';
 import type { EncryptionInfo, FeaturePermissions, PasswordKind, UnlockResult } from './encryption';
+import { coverPageCount } from './cover';
 import { UNREADABLE_PDF_MESSAGE } from './stamp';
 import type { Kit, PreflightResult } from './types';
 
@@ -202,15 +203,16 @@ export interface CoverState {
 
 /**
  * The dialog's cover decision. `kit` is the resolved kit (kit file plus note overrides); `source` is the
- * unlocked protected PDF's info, or null for a file that is not encrypted.
+ * unlocked protected PDF's info, or null for a file that is not encrypted. `inputPages` is the PDF's own
+ * page count: a PDF without pages gets no cover (`coverPageCount`, the rule `stampPdf` uses too).
  */
-export function coverState(source: EncryptionInfo | null, kit: Kit): CoverState {
+export function coverState(source: EncryptionInfo | null, kit: Kit, inputPages: number): CoverState {
   const restricted = restrictKit(kit, featurePermissions(source));
-  const added = restricted.cover;
+  const coverPages = coverPageCount(restricted, inputPages);
   return {
     kit: restricted,
-    coverPages: added ? 1 : 0,
-    line: added ? COVER_ADDED_TEXT : null,
+    coverPages,
+    line: coverPages === 1 ? COVER_ADDED_TEXT : null,
     note: featureState(source, kit).coverNote,
   };
 }

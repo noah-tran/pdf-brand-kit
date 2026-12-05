@@ -89,8 +89,6 @@ export class StampModal extends Modal {
   private step: SecretStep | null = null;
   /** The owner allows shrinking (D29); without it the toggle is off, disabled and noted. */
   private shrinkAllowed = true;
-  /** Pages the stamp puts in front of the PDF (1 with a cover, from the kit after restrictKit); the preview pager adds it. */
-  private coverPages = 0;
   private info: NoteInfo = { note: null, properties: {}, title: null };
   private pdfBase: string;
   private prepared: PreparedStamp | null = null;
@@ -428,6 +426,7 @@ export class StampModal extends Modal {
         this.missingBrand = null;
         this.shrinkChoice = null; // a new kit brings its own default
         this.gen++; // a refresh still running for the old kit must not touch the form
+        this.coverEl.addClass('pdf-brand-kit-hidden'); // the old kit's cover line must not stay during the debounce
         this.scheduleRefresh();
         this.setStampEnabled(false);
       });
@@ -554,6 +553,7 @@ export class StampModal extends Modal {
     this.hasOverlap = false;
     this.setStampEnabled(false);
     this.warningsEl.empty();
+    this.coverEl.addClass('pdf-brand-kit-hidden'); // shown again once the resolved kit is known
     const signedText = this.pre ? signedWarningText(this.pre) : null;
     if (signedText) this.addWarning(signedText, false);
     // The stamped result changes with this refresh: the open preview document goes away now.
@@ -565,7 +565,6 @@ export class StampModal extends Modal {
     } catch (e) {
       if (stale()) return;
       this.preview.reset();
-      this.coverPages = 0;
       this.coverEl.addClass('pdf-brand-kit-hidden'); // no resolved kit, so no cover claim
       this.addWarning(`Could not load this kit: ${errorMessage(e)}`, true);
       return;
@@ -585,9 +584,9 @@ export class StampModal extends Modal {
     // pages (the same `restrictKit` the stamp service applies), says so in a note, and claims "Adds a
     // cover page" only for a cover that is really stamped. It is read from the kit after the note overrides.
     const source = this.protectedSource;
-    const cover = coverState(source?.info ?? null, prepared.kit);
+    const cover = coverState(source?.info ?? null, prepared.kit, this.pre?.pageCount ?? 0);
     if (source) prepared = { ...prepared, kit: cover.kit };
-    this.coverPages = cover.coverPages;
+    const coverPages = cover.coverPages;
     this.coverEl.setText(cover.line ?? '');
     this.coverEl.toggleClass('pdf-brand-kit-hidden', cover.line === null);
     this.prepared = prepared;
@@ -643,7 +642,7 @@ export class StampModal extends Modal {
     // Opens the stamped bytes once; any page is drawn on request. Never rejects and never blocks Stamp.
     // The cover pushes every page of the PDF back by one; warning page numbers stay the PDF's own and
     // the pager adds the offset. It comes from the kit after `restrictKit`, so it matches the stamped bytes.
-    const previewDone = this.preview.show(result.bytes, this.coverPages, stale);
+    const previewDone = this.preview.show(result.bytes, coverPages, stale);
     await scanReady;
     if (stale()) return;
     this.showOverlap(prepared);

@@ -16,7 +16,7 @@ import {
   type PDFPage,
 } from '@cantoo/pdf-lib';
 import { drawAsArtifact } from './artifact';
-import { createCoverPage } from './cover';
+import { coverPageCount, createCoverPage } from './cover';
 import { hexToRgb01 } from './color';
 import { inspectEncryption, lostEncryption, unsupportedEncryptionInfo } from './encryption';
 import { FONT_NAMES } from './fonts';
@@ -447,7 +447,7 @@ export async function stampPdf(
   // The cover goes in last (TRD §5.5.9): the pages above were planned, numbered and drawn as the PDF's
   // own, so it takes no part in their numbering, bands, shrink or letterhead. It shares the embedded
   // logo, fonts and watermark image, and has the watermark but no header, footer or page number.
-  if (kit.cover && pages.length > 0) {
+  if (coverPageCount(kit, pages.length) === 1) {
     const first = geometries[0]!.frame;
     await createCoverPage(doc, kit, assets, ctx, {
       size: { width: first.width, height: first.height },
