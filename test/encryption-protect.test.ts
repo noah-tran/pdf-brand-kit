@@ -18,7 +18,9 @@ import {
   unsupportedEncryptionInfo,
   type EncryptionInfo,
   type OutputProtection,
+  type PasswordKind,
   type PdfPermissions,
+  type UnlockResult,
 } from '../src/core';
 import { includesBytes, patchBytes } from './helpers/bytes';
 import { BODY, XMP_TITLE, makeEncryptMetadataFalsePdf } from './helpers/encryption-fixtures';
@@ -43,6 +45,12 @@ const SECRET = 'Sentinel-Pw-9K4z!';
 
 function protection(userPassword: string, permissions: Partial<PdfPermissions> = {}): OutputProtection {
   return { userPassword, permissions: { ...ALLOWED, ...permissions } };
+}
+
+/** The kind of password an unlock of an encrypted source reported. */
+function kindOf(unlocked: Extract<UnlockResult, { ok: true }>): PasswordKind {
+  if (unlocked.passwordKind === 'none') throw new Error('expected an encrypted source');
+  return unlocked.passwordKind;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -767,28 +775,53 @@ describe('outputProtectionFor and mayDropProtection (D12, D13)', () => {
 
   it('keeps the typed password and every permission of the source', () => {
     const permissions: PdfPermissions = { print: 'low', modify: true, copy: false, annotate: true, fillForms: false, accessibility: true, assemble: false };
-    const plan = outputProtectionFor({ ...open, permissions, restricted: true }, 'typed');
+    const plan = outputProtectionFor({ ...open, permissions, restricted: true }, 'typed', 'user');
     expect(plan).toEqual({ ok: true, protection: { userPassword: 'typed', permissions } });
     if (plan.ok) expect(plan.protection.permissions).not.toBe(permissions); // a copy: the source info is never edited
   });
 
   it('refuses when the owner forbids changes', () => {
-    expect(outputProtectionFor({ ...open, permissions: { ...ALLOWED, modify: false }, restricted: true }, 'typed')).toEqual({ ok: false, reason: 'modify-denied' });
+    expect(outputProtectionFor({ ...open, permissions: { ...ALLOWED, modify: false }, restricted: true }, 'typed', 'user')).toEqual({ ok: false, reason: 'modify-denied' });
+    expect(outputProtectionFor({ ...open, permissions: { ...ALLOWED, modify: false }, restricted: true }, 'typed', 'owner', 'new')).toEqual({ ok: false, reason: 'modify-denied' });
     expect(MODIFY_DENIED_MESSAGE).toBe('The owner of this PDF does not allow changes, so it cannot be stamped.');
   });
 
   it('refuses an empty password for a source that needs one (the copy would open without it)', () => {
-    expect(outputProtectionFor(open, '')).toEqual({ ok: false, reason: 'needs-password' });
-    expect(outputProtectionFor({ ...open, needsPassword: false }, '')).toMatchObject({ ok: true });
+    expect(outputProtectionFor(open, '', 'user')).toEqual({ ok: false, reason: 'needs-password' });
+    expect(outputProtectionFor({ ...open, needsPassword: false }, '', 'user')).toMatchObject({ ok: true });
   });
 
   it('refuses a handler this plugin cannot read', () => {
-    expect(outputProtectionFor(unsupportedEncryptionInfo(), 'typed')).toEqual({ ok: false, reason: 'unsupported' });
+    expect(outputProtectionFor(unsupportedEncryptionInfo(), 'typed', 'user')).toEqual({ ok: false, reason: 'unsupported' });
+    expect(outputProtectionFor(unsupportedEncryptionInfo(), 'typed', 'owner', 'new')).toEqual({ ok: false, reason: 'unsupported' });
   });
 
-  it('an owner-only source opens without a password, whatever was typed', () => {
+  it('an owner-only source opens without a password, whatever was typed and whichever kind it was', () => {
     const ownerOnly = { ...open, needsPassword: false };
-    expect(outputProtectionFor(ownerOnly, 'whatever')).toMatchObject({ ok: true, protection: { userPassword: '' } });
+    expect(outputProtectionFor(ownerOnly, 'whatever', 'user')).toMatchObject({ ok: true, protection: { userPassword: '' } });
+    expect(outputProtectionFor(ownerOnly, 'whatever', 'owner')).toMatchObject({ ok: true, protection: { userPassword: '' } });
+    expect(outputProtectionFor(ownerOnly, 'whatever', 'owner', 'new-open')).toMatchObject({ ok: true, protection: { userPassword: '' } });
+  });
+
+  it('an owner password typed for a source with a user password needs a new open password', () => {
+    expect(outputProtectionFor(open, 'owner-typed', 'owner')).toEqual({ ok: false, reason: 'needs-open-password' });
+    expect(outputProtectionFor(open, 'owner-typed', 'owner', '')).toEqual({ ok: false, reason: 'needs-open-password' });
+    expect(outputProtectionFor(open, 'owner-typed', 'owner', undefined)).toEqual({ ok: false, reason: 'needs-open-password' });
+  });
+
+  it('uses the new open password when one is given, never the owner password, and keeps every permission', () => {
+    const permissions: PdfPermissions = { print: 'low', modify: true, copy: false, annotate: true, fillForms: false, accessibility: true, assemble: false };
+    const plan = outputProtectionFor({ ...open, permissions, restricted: true }, 'owner-typed', 'owner', 'fresh-open');
+    expect(plan).toEqual({ ok: true, protection: { userPassword: 'fresh-open', permissions } });
+  });
+
+  it('a user password typed keeps that password; a new open password is not needed and not used', () => {
+    expect(outputProtectionFor(open, 'user-typed', 'user')).toMatchObject({ ok: true, protection: { userPassword: 'user-typed' } });
+    expect(outputProtectionFor(open, 'user-typed', 'user', 'ignored')).toMatchObject({ ok: true, protection: { userPassword: 'user-typed' } });
+  });
+
+  it('an empty typed password still asks for one before anything else, even with a new open password', () => {
+    expect(outputProtectionFor(open, '', 'owner', 'fresh-open')).toEqual({ ok: false, reason: 'needs-password' });
   });
 
   it('protection may be dropped only when the source supports it and denies nothing', () => {
@@ -819,13 +852,13 @@ describe('round trip unlock → stamp → protect', () => {
           const input = await makeProtectedPdf({ algorithm, objectStreams, userPassword: password, permissions });
           const info = await inspectEncryption(input);
           expect(info).not.toBeNull();
-          const plan = outputProtectionFor(info as EncryptionInfo, password);
-          expect(plan.ok).toBe(true);
-          if (!plan.ok) return;
-
           const unlocked = await unlockPdf(input, password);
           expect(unlocked.ok).toBe(true);
           if (!unlocked.ok) return;
+          expect(unlocked.passwordKind).toBe('user'); // the owner-only variant typed the empty password: that is its user password
+          const plan = outputProtectionFor(info as EncryptionInfo, password, kindOf(unlocked));
+          expect(plan.ok).toBe(true);
+          if (!plan.ok) return;
           const stamped = await stampPdf(unlocked.bytes, kit, {}, stampCtx);
           const out = await protectPdf(stamped.bytes, plan.protection);
 
@@ -868,7 +901,7 @@ describe('round trip unlock → stamp → protect', () => {
         expect(unlocked.ok).toBe(true);
         if (!unlocked.ok) return;
         const stamped = await stampPdf(unlocked.bytes, kit, {}, stampCtx);
-        const plan = outputProtectionFor(info, 'u');
+        const plan = outputProtectionFor(info, 'u', kindOf(unlocked));
         if (!plan.ok) throw new Error('unexpected refusal');
         const out = await protectPdf(stamped.bytes, plan.protection);
         const view = await readWithPdfjs(out, 'u');
@@ -888,10 +921,14 @@ describe('round trip unlock → stamp → protect', () => {
     const unlocked = await unlockPdf(input, 'owner-secret');
     expect(unlocked.ok).toBe(true);
     if (!unlocked.ok) return;
-    const plan = outputProtectionFor(info, 'owner-secret');
+    expect(unlocked.passwordKind).toBe('owner');
+    const plan = outputProtectionFor(info, 'owner-secret', kindOf(unlocked), 'fresh-open');
     if (!plan.ok) throw new Error('unexpected refusal');
+    expect(plan.protection.userPassword).toBe('fresh-open');
     const out = await protectPdf(unlocked.bytes, plan.protection);
     expect((await inspectEncryption(out))?.permissions.copy).toBe(false);
+    expect((await readWithPdfjs(out, 'fresh-open')).title).toBe(PROTECTED_FIXTURE.title);
+    expect(await pdfjsRefusal(out, 'owner-secret')).toBe('PasswordException');
   });
 
   it('a PDF that is not protected can be given a new password too (it is just a plain PDF)', async () => {
@@ -914,10 +951,10 @@ describe('round trip: a source tampered to look like a signature', () => {
   /** unlock → stamp → protect, the way the service will run it. */
   async function flow(input: Uint8Array, password: string): Promise<Uint8Array> {
     const info = (await inspectEncryption(input)) as EncryptionInfo;
-    const plan = outputProtectionFor(info, password);
-    if (!plan.ok) throw new Error('unexpected refusal');
     const unlocked = await unlockPdf(input, password);
     if (!unlocked.ok) throw new Error('unexpected unlock failure');
+    const plan = outputProtectionFor(info, password, kindOf(unlocked));
+    if (!plan.ok) throw new Error('unexpected refusal');
     const stamped = await stampPdf(unlocked.bytes, kit, {}, stampCtx);
     return protectPdf(stamped.bytes, plan.protection);
   }

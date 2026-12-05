@@ -52,8 +52,21 @@ export interface EncryptionInfo {
 
 export type UnlockFailure = 'needs-password' | 'wrong-password' | 'unsupported' | 'damaged';
 
+/** Which password opened the file: its user (open) password or its owner password. */
+export type PasswordKind = 'user' | 'owner';
+
 export type UnlockResult =
-  | { ok: true; bytes: Uint8Array } // unlocked, unencrypted PDF; kept in memory only
+  | {
+      ok: true;
+      /** Unlocked, unencrypted PDF; kept in memory only. */
+      bytes: Uint8Array;
+      /**
+       * Which password was typed: `user` when it matches /U (an empty password for an owner-only file
+       * included), `owner` when only /O. `none` for a file that is not encrypted. When the check cannot
+       * tell, it says `owner`, the answer that asks for more (never fewer) questions downstream.
+       */
+      passwordKind: PasswordKind | 'none';
+    }
   | { ok: false; reason: UnlockFailure };
 
 /**
@@ -353,6 +366,275 @@ function removeEncryption(doc: PDFDocument, raw: PDFDocument): void {
   delete doc.context.trailerInfo.Encrypt;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Which password was typed (the library loads with either and does not say which one matched).
+//
+// The user password check of the library (`CipherTransformFactory`), repeated here so that it can be
+// told apart from the owner password: revisions 2 to 4 with MD5 and RC4 (Algorithms 2, 4 and 5 of
+// ISO 32000-1, pure JS below), revisions 5 and 6 with SHA-2 and AES through Web Crypto (Algorithms
+// 2.B and 11 of ISO 32000-2). The password is only turned into bytes and hashed; it is never stored,
+// logged or put in an error, and every failure is reduced to a fixed answer.
+// ---------------------------------------------------------------------------------------------
+
+/** ISO 32000-1 Algorithm 2 step (a): the padding string. */
+const PASSWORD_PADDING = new Uint8Array([
+  0x28, 0xbf, 0x4e, 0x5e, 0x4e, 0x75, 0x8a, 0x41, 0x64, 0x00, 0x4e, 0x56, 0xff, 0xfa, 0x01, 0x08, 0x2e, 0x2e, 0x00, 0xb6, 0xd0, 0x68, 0x3e, 0x80, 0x2f, 0x0c,
+  0xa9, 0xfe, 0x64, 0x53, 0x69, 0x7a,
+]);
+
+const MD5_SHIFTS = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+const MD5_CONSTANTS = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0);
+
+/** RFC 1321. */
+function md5(data: Uint8Array): Uint8Array {
+  const padded = new Uint8Array(Math.ceil((data.length + 9) / 64) * 64);
+  padded.set(data);
+  padded[data.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  const bits = data.length * 8;
+  view.setUint32(padded.length - 8, bits >>> 0, true);
+  view.setUint32(padded.length - 4, Math.floor(bits / 2 ** 32), true);
+  let a0 = 0x67452301;
+  let b0 = 0xefcdab89 | 0;
+  let c0 = 0x98badcfe | 0;
+  let d0 = 0x10325476;
+  for (let offset = 0; offset < padded.length; offset += 64) {
+    let a = a0;
+    let b = b0;
+    let c = c0;
+    let d = d0;
+    for (let i = 0; i < 64; i++) {
+      let f: number;
+      let g: number;
+      if (i < 16) {
+        f = (b & c) | (~b & d);
+        g = i;
+      } else if (i < 32) {
+        f = (d & b) | (~d & c);
+        g = (5 * i + 1) % 16;
+      } else if (i < 48) {
+        f = b ^ c ^ d;
+        g = (3 * i + 5) % 16;
+      } else {
+        f = c ^ (b | ~d);
+        g = (7 * i) % 16;
+      }
+      const sum = (a + f + MD5_CONSTANTS[i]! + view.getUint32(offset + g * 4, true)) | 0;
+      const shift = MD5_SHIFTS[(i >> 4) * 4 + (i % 4)]!;
+      a = d;
+      d = c;
+      c = b;
+      b = (b + ((sum << shift) | (sum >>> (32 - shift)))) | 0;
+    }
+    a0 = (a0 + a) | 0;
+    b0 = (b0 + b) | 0;
+    c0 = (c0 + c) | 0;
+    d0 = (d0 + d) | 0;
+  }
+  const out = new Uint8Array(16);
+  const outView = new DataView(out.buffer);
+  [a0, b0, c0, d0].forEach((word, i) => outView.setUint32(i * 4, word >>> 0, true));
+  return out;
+}
+
+/** RC4 (the same function encrypts and decrypts). */
+function rc4(key: Uint8Array, data: Uint8Array): Uint8Array {
+  const s = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) s[i] = i;
+  for (let i = 0, j = 0; i < 256; i++) {
+    j = (j + s[i]! + key[i % key.length]!) & 0xff;
+    [s[i], s[j]] = [s[j]!, s[i]!];
+  }
+  const out = new Uint8Array(data.length);
+  for (let n = 0, a = 0, b = 0; n < data.length; n++) {
+    a = (a + 1) & 0xff;
+    b = (b + s[a]!) & 0xff;
+    [s[a], s[b]] = [s[b]!, s[a]!];
+    out[n] = data[n]! ^ s[(s[a]! + s[b]!) & 0xff]!;
+  }
+  return out;
+}
+
+/** One byte per UTF-16 code unit, low byte only: what the library does for revisions 2 to 5. */
+function latin1Bytes(text: string): Uint8Array {
+  const out = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
+  return out;
+}
+
+/** UTF-8 (ISO 32000-2 §7.6.4.3.3), or raw code units for a string with a lone surrogate, as the library does for revision 6. */
+function utf8Bytes(text: string): Uint8Array {
+  try {
+    void encodeURIComponent(text);
+  } catch {
+    return latin1Bytes(text);
+  }
+  return new TextEncoder().encode(text);
+}
+
+function concatBytes(...parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, i) => byte === b[i]);
+}
+
+function padPassword(password: Uint8Array): Uint8Array {
+  const out = new Uint8Array(32);
+  const n = Math.min(32, password.length);
+  out.set(password.subarray(0, n));
+  out.set(PASSWORD_PADDING.subarray(0, 32 - n), n);
+  return out;
+}
+
+interface StandardParams {
+  revision: number;
+  /** The file key length in bytes. */
+  keyBytes: number;
+  /** /O and /U, the first 32 bytes. */
+  owner: Uint8Array;
+  user: Uint8Array;
+  flags: number;
+  fileId: Uint8Array;
+  encryptMetadata: boolean;
+}
+
+/** Algorithms 2 and 4/5: does `password` (as bytes, any length) open the file as its user password? Revisions 2 to 4. */
+function matchesUserR234(password: Uint8Array, p: StandardParams): boolean {
+  const flags = new Uint8Array([p.flags & 0xff, (p.flags >> 8) & 0xff, (p.flags >> 16) & 0xff, (p.flags >>> 24) & 0xff]);
+  const noMetadata = p.revision >= 4 && !p.encryptMetadata ? new Uint8Array([0xff, 0xff, 0xff, 0xff]) : new Uint8Array(0);
+  let hash = md5(concatBytes(padPassword(password), p.owner, flags, p.fileId, noMetadata));
+  if (p.revision >= 3) for (let i = 0; i < 50; i++) hash = md5(hash.subarray(0, p.keyBytes));
+  const key = hash.subarray(0, p.keyBytes);
+  let expected: Uint8Array;
+  if (p.revision >= 3) {
+    expected = rc4(key, md5(concatBytes(PASSWORD_PADDING, p.fileId)));
+    const derived = new Uint8Array(key.length);
+    for (let i = 1; i <= 19; i++) {
+      for (let k = 0; k < key.length; k++) derived[k] = key[k]! ^ i;
+      expected = rc4(derived, expected);
+    }
+  } else {
+    expected = rc4(key, PASSWORD_PADDING);
+  }
+  return p.user.length >= expected.length && sameBytes(p.user.subarray(0, expected.length), expected);
+}
+
+async function digest(subtle: SubtleCrypto, algorithm: 'SHA-256' | 'SHA-384' | 'SHA-512', data: Uint8Array): Promise<Uint8Array> {
+  // `new Uint8Array(x)` copies into a plain ArrayBuffer, which is what Web Crypto's types ask for.
+  return new Uint8Array(await subtle.digest(algorithm, new Uint8Array(data)));
+}
+
+/** AES-128-CBC without padding: the cipher text of the first `data.length` bytes (Web Crypto always pads, the last block is dropped). */
+async function aesCbcNoPadding(subtle: SubtleCrypto, key: Uint8Array, iv: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
+  const cryptoKey = await subtle.importKey('raw', new Uint8Array(key), 'AES-CBC', false, ['encrypt']);
+  const out = new Uint8Array(await subtle.encrypt({ name: 'AES-CBC', iv: new Uint8Array(iv) }, cryptoKey, new Uint8Array(data)));
+  return out.subarray(0, data.length);
+}
+
+/** ISO 32000-2 Algorithm 2.B (revision 6), as the library computes it. */
+async function hashRevision6(subtle: SubtleCrypto, password: Uint8Array, input: Uint8Array, userBytes: Uint8Array): Promise<Uint8Array> {
+  let k = (await digest(subtle, 'SHA-256', input)).subarray(0, 32);
+  let lastByte = 0;
+  for (let round = 0; round < 64 || lastByte > round - 32; round++) {
+    const unit = concatBytes(password, k, userBytes);
+    const repeated = new Uint8Array(unit.length * 64);
+    for (let i = 0; i < 64; i++) repeated.set(unit, i * unit.length);
+    const e = await aesCbcNoPadding(subtle, k.subarray(0, 16), k.subarray(16, 32), repeated);
+    // The first 16 bytes as a big-endian number modulo 3 equal their sum modulo 3 (256 = 1 mod 3).
+    const remainder = e.subarray(0, 16).reduce((sum, byte) => sum + byte, 0) % 3;
+    k = await digest(subtle, remainder === 0 ? 'SHA-256' : remainder === 1 ? 'SHA-384' : 'SHA-512', e);
+    lastByte = e[e.length - 1]!;
+  }
+  return k.subarray(0, 32);
+}
+
+/** Revisions 5 and 6 (V 5), ISO 32000-2 Algorithm 11: does `password` (as bytes) match /U? */
+async function matchesUserRevision56(subtle: SubtleCrypto, revision: number, password: Uint8Array, userEntry: Uint8Array): Promise<boolean> {
+  const pw = password.subarray(0, 127);
+  const input = concatBytes(pw, userEntry.subarray(32, 40));
+  const hash = revision === 6 ? await hashRevision6(subtle, pw, input, new Uint8Array(0)) : await digest(subtle, 'SHA-256', input);
+  return sameBytes(hash, userEntry.subarray(0, 32));
+}
+
+function entryBytes(dict: PDFDict, key: string): Uint8Array | undefined {
+  const value = dict.lookup(name(key));
+  return isStringObject(value) ? value.asBytes() : undefined;
+}
+
+function entryNumber(dict: PDFDict, key: string): number | undefined {
+  const value = dict.lookup(name(key));
+  return value instanceof PDFNumber ? value.asNumber() : undefined;
+}
+
+/** The file key length in bits, the way the library derives it; undefined when it cannot be derived. */
+function keyLengthBits(dict: PDFDict, version: number): number | undefined {
+  let length = entryNumber(dict, 'Length');
+  if (!length) {
+    if (version <= 3) return 40;
+    const filters = dict.lookup(name('CF'));
+    const stream = dict.lookup(name('StmF'));
+    if (!(filters instanceof PDFDict) || !(stream instanceof PDFName)) return undefined;
+    const handler = filters.lookup(stream);
+    length = (handler instanceof PDFDict ? entryNumber(handler, 'Length') : undefined) || 128;
+    if (length < 40) length <<= 3;
+  }
+  return Number.isInteger(length) && length >= 40 && length % 8 === 0 ? length : undefined;
+}
+
+/** Does `password` match the file's /U, the user (open) password? Mirrors the library's first check. */
+async function matchesUserPassword(entry: PDFDict, raw: PDFDocument, password: string): Promise<boolean> {
+  const version = entryNumber(entry, 'V');
+  const revision = entryNumber(entry, 'R');
+  const owner = entryBytes(entry, 'O');
+  const user = entryBytes(entry, 'U');
+  if (version === undefined || revision === undefined || !owner || !user) return false;
+
+  if (version === 5) {
+    const subtle = typeof crypto === 'undefined' ? undefined : crypto.subtle;
+    if (!subtle) return false;
+    return matchesUserRevision56(subtle, revision, revision === 6 ? utf8Bytes(password) : latin1Bytes(password), user);
+  }
+
+  const bits = keyLengthBits(entry, version);
+  const ids = raw.context.lookup(raw.context.trailerInfo.ID);
+  const id = ids instanceof PDFArray ? ids.lookup(0) : undefined;
+  const flags = entryNumber(entry, 'P');
+  if (bits === undefined || !isStringObject(id) || flags === undefined) return false;
+  return matchesUserR234(latin1Bytes(password), {
+    revision,
+    keyBytes: bits >> 3,
+    owner: owner.subarray(0, 32),
+    user: user.subarray(0, 32),
+    flags,
+    fileId: id.asBytes(),
+    encryptMetadata: version >= 4 && entry.lookup(name('EncryptMetadata')) !== PDFBool.False,
+  });
+}
+
+/**
+ * Which password the library just accepted. `user` only when the password is shown to match /U;
+ * anything else it accepted can only be the owner password, so /O is not recomputed (it could not
+ * change the answer). When the check cannot run (no Web Crypto for revisions 5 and 6, an odd
+ * /Encrypt dictionary) or a bug in this mirror of the library makes it miss, the answer is the
+ * cautious `owner`: the caller then asks for a new open password instead of reusing the typed one.
+ * Never throws; no error text is kept.
+ */
+async function classifyPassword(entry: PDFDict, raw: PDFDocument, password: string): Promise<PasswordKind> {
+  try {
+    return (await matchesUserPassword(entry, raw, password)) ? 'user' : 'owner';
+  } catch {
+    return 'owner';
+  }
+}
+
 async function unlock(input: Uint8Array, password: string): Promise<UnlockResult> {
   const raw = await loadRaw(input);
   if (!raw) return { ok: false, reason: 'damaged' };
@@ -363,7 +645,7 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
     // must not still carry an encryption dictionary that nothing points to.
     const plain = await PDFDocument.load(input, STRICT_LOAD);
     if (lostEncryption(plain, input)) return { ok: false, reason: 'damaged' };
-    return { ok: true, bytes: input };
+    return { ok: true, bytes: input, passwordKind: 'none' };
   }
   if (!(entry instanceof PDFDict) || !isSupportedHandler(entry) || hasCryptFilterStream(raw)) {
     return { ok: false, reason: 'unsupported' };
@@ -376,6 +658,7 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
   if ('reason' in loaded) return { ok: false, reason: loaded.reason };
   const doc = loaded.doc;
   if (hasCryptFilterStream(doc)) return { ok: false, reason: 'unsupported' };
+  const passwordKind = await classifyPassword(entry, raw, password);
 
   // /EncryptMetadata only exists from V 4; below that the library's decryption of the XMP is right.
   const version = entry.lookup(name('V'));
@@ -390,7 +673,7 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
   if (check.context.lookup(check.context.trailerInfo.Encrypt) !== undefined || check.getPageCount() !== pageCount) {
     return { ok: false, reason: 'damaged' };
   }
-  return { ok: true, bytes };
+  return { ok: true, bytes, passwordKind };
 }
 
 /**
@@ -400,7 +683,8 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
  * result names only a reason, never the password or a library message.
  *
  * Permissions are not checked here: the caller decides from `inspectEncryption` (TRD §5.5.4,
- * policy D12). The library does not say whether the user or the owner password matched.
+ * policy D12). `passwordKind` says which password was typed (user or owner), found by checking it
+ * against /U and /O; the library does not report that.
  */
 export async function unlockPdf(input: Uint8Array, password: string): Promise<UnlockResult> {
   try {
@@ -458,23 +742,42 @@ export const MODIFY_DENIED_MESSAGE = 'The owner of this PDF does not allow chang
 
 export type ProtectionPlan =
   | { ok: true; protection: OutputProtection }
-  | { ok: false; reason: 'unsupported' | 'modify-denied' | 'needs-password' };
+  | { ok: false; reason: 'unsupported' | 'modify-denied' | 'needs-password' | 'needs-open-password' };
 
 /**
  * The protection policy of TRD §5.5.4 (D12, D13) for a source file: refuse when changes are forbidden,
- * otherwise AES-256 with the source's own permissions and the password the user typed (`''` for an
- * owner-only source, which asks for none). A source that needs a password never gets an empty one:
- * the copy would open without the password the original asks for. The plugin never removes or
- * relaxes a restriction.
+ * otherwise AES-256 with the source's own permissions and an open password. A source that needs a
+ * password never gets an empty one: the copy would open without the password the original asks for.
+ * The plugin never removes or relaxes a restriction.
+ *
+ * The open password of the copy is:
+ * - `''` for an owner-only source (it asks for none; `newOpenPassword` is not used);
+ * - the typed password, when it was the source's user password (`passwordKind` `user`);
+ * - `newOpenPassword`, when the typed password was the owner password: that password would hand
+ *   is the key to the source's full owner rights, and the open password of a copy is shared with
+ *   whoever reads it, so the user must choose a new one.
+ *   Without one the plan is `needs-open-password` (the caller asks, then calls again). An empty
+ *   `newOpenPassword` counts as not given.
  */
-export function outputProtectionFor(source: EncryptionInfo, typedPassword: string): ProtectionPlan {
+export function outputProtectionFor(
+  source: EncryptionInfo,
+  typedPassword: string,
+  passwordKind: PasswordKind,
+  newOpenPassword?: string,
+): ProtectionPlan {
   if (!source.supported) return { ok: false, reason: 'unsupported' };
   if (!source.permissions.modify) return { ok: false, reason: 'modify-denied' };
   if (source.needsPassword && typedPassword === '') return { ok: false, reason: 'needs-password' };
-  return {
-    ok: true,
-    protection: { userPassword: source.needsPassword ? typedPassword : '', permissions: { ...source.permissions } },
-  };
+  let userPassword = '';
+  if (source.needsPassword) {
+    if (passwordKind === 'owner') {
+      if (!newOpenPassword) return { ok: false, reason: 'needs-open-password' };
+      userPassword = newOpenPassword;
+    } else {
+      userPassword = typedPassword;
+    }
+  }
+  return { ok: true, protection: { userPassword, permissions: { ...source.permissions } } };
 }
 
 /** D12: protection may be turned off only when the source denies nothing. */
