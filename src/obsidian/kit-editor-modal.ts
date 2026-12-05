@@ -1,7 +1,7 @@
 import { Modal, Notice, Platform, Setting, TFile } from 'obsidian';
 import type { ColorComponent, TextComponent } from 'obsidian';
-import { fillPlaceholders, isHexColor, validateKit } from '../core';
-import type { FieldError, Kit, KitFont, LogoPosition } from '../core';
+import { fillPlaceholders, inspectLetterhead, isHexColor, letterheadFieldState, validateKit } from '../core';
+import type { FieldError, Kit, KitFont, LetterheadFit, LetterheadInfo, LetterheadLayer, LetterheadSlot, LogoPosition } from '../core';
 import { pickFileFromDisk } from '../platform/desktop-files';
 import type BrandKitPlugin from './main';
 import { trackModal, untrackModal } from './modal-registry';
@@ -38,6 +38,10 @@ type NumberKey =
   | 'shrink-bottom-mm';
 /** Kit keys that name an image file inside the kit folder. */
 type ImageKey = 'logo' | 'watermark-image';
+/** Kit keys that name a letterhead PDF inside the kit folder. */
+type PdfKey = LetterheadSlot;
+/** Where a file is kept in the kit: the path field of a picker. */
+type FileKey = ImageKey | PdfKey;
 type BoolKey =
   | 'header-rule'
   | 'page-numbers'
@@ -46,6 +50,7 @@ type BoolKey =
   | 'first-page-footer'
   | 'first-page-number'
   | 'first-page-watermark'
+  | 'first-page-letterhead'
   | 'mirror-even-pages'
   | 'shrink-content'
   | 'cover';
@@ -56,6 +61,22 @@ const IMAGE_LABELS: readonly (readonly [ImageKey, string])[] = [
   ['logo', 'logo'],
   ['watermark-image', 'watermark image'],
 ];
+
+/** The letterhead pickers with the name used in their messages. */
+const PDF_LABELS: readonly (readonly [PdfKey, string])[] = [
+  ['letterhead', 'letterhead'],
+  ['letterhead-first', 'first-page letterhead'],
+];
+
+const FIT_LABELS: Record<LetterheadFit, string> = {
+  fit: 'Fit',
+  stretch: 'Stretch',
+};
+
+const LAYER_LABELS: Record<LetterheadLayer, string> = {
+  under: 'Under the content',
+  over: 'Over the content',
+};
 
 const FONT_LABELS: Record<KitFont, string> = {
   helvetica: 'Helvetica (sans-serif)',
@@ -94,7 +115,11 @@ export class KitEditorModal extends Modal {
   private readonly fieldWarnings = new Map<string, HTMLElement>();
   private summaryEl!: HTMLElement;
   private saveButton: { setDisabled(disabled: boolean): unknown } | null = null;
-  private readonly imageTexts = new Map<ImageKey, TextComponent>();
+  private readonly fileTexts = new Map<FileKey, TextComponent>();
+  /** The status line under a letterhead picker: size and page count, "Reading…", or "No letterhead". */
+  private readonly fieldInfos = new Map<PdfKey, HTMLElement>();
+  /** What `inspectLetterhead` made of the file at `path`; 'reading' while it runs. Keyed by picker. */
+  private readonly inspections = new Map<PdfKey, { path: string; info: LetterheadInfo | 'reading' }>();
 
   constructor(
     private readonly plugin: BrandKitPlugin,
@@ -137,7 +162,9 @@ export class KitEditorModal extends Modal {
     el.empty();
     this.fieldErrors.clear();
     this.fieldWarnings.clear();
-    this.imageTexts.clear();
+    this.fileTexts.clear();
+    this.fieldInfos.clear();
+    this.inspections.clear();
 
     if (this.readOnly) {
       el.createDiv({
@@ -242,6 +269,7 @@ export class KitEditorModal extends Modal {
     this.numberField(el, 'shrink-top-mm', 'Space at the top (mm)', '0 = automatic');
     this.numberField(el, 'shrink-bottom-mm', 'Space at the bottom (mm)', '0 = automatic');
 
+    this.letterheadSection(el);
     this.coverSection(el);
 
     this.summaryEl = el.createDiv({ cls: 'pdf-brand-kit-error pdf-brand-kit-summary' });
@@ -251,7 +279,49 @@ export class KitEditorModal extends Modal {
         this.saveButton = b;
         b.setButtonText('Save').setCta().onClick(() => void this.save());
       });
+    for (const [key] of PDF_LABELS) this.inspectFile(key);
     this.revalidate();
+  }
+
+  /**
+   * Letterhead (F22, schema 2, ADR-0008): a PDF page drawn on every page of the stamped PDF. Two pickers
+   * (later pages, and page 1) copy their file into `assets/`, so a kit export carries them.
+   */
+  private letterheadSection(el: HTMLElement): void {
+    this.heading(el, 'Letterhead');
+    this.pdfFileField(
+      el,
+      'letterhead',
+      'Letterhead PDF',
+      'A PDF page drawn on every page of the stamped PDF, stored in the kit\'s assets folder. Only the first page of the file is used. It is also used on page 1 unless a first-page letterhead is set.',
+      'assets/letterhead.pdf',
+    );
+    this.pdfFileField(
+      el,
+      'letterhead-first',
+      'First-page letterhead PDF',
+      'Optional. A different design for page 1.',
+      'assets/letterhead-first.pdf',
+    );
+    this.toggleField(el, 'first-page-letterhead', 'Letterhead on the first page', 'Off leaves page 1 without a letterhead.');
+    this.choiceField(
+      el,
+      'letterhead-fit',
+      'When sizes differ',
+      'Fit scales the letterhead to fit the page and centers it, never distorting it. Stretch fills the page.',
+      FIT_LABELS,
+    );
+    this.choiceField(
+      el,
+      'letterhead-layer',
+      'Layer',
+      'Over the content is for scans and PDFs with an opaque background, which would hide a letterhead drawn under them.',
+      LAYER_LABELS,
+    );
+    el.createDiv({
+      cls: 'pdf-brand-kit-help',
+      text: 'To keep body text clear of the letterhead\'s art, turn on Make room and set the space at the top and bottom.',
+    });
   }
 
   /** Cover (F23, schema 2): one added page in front of the PDF. A note can override each field with brand-cover-* properties. */
@@ -367,6 +437,25 @@ export class KitEditorModal extends Modal {
     this.attach(setting, 'font');
   }
 
+  private choiceField<K extends 'letterhead-fit' | 'letterhead-layer'>(
+    parent: HTMLElement,
+    key: K,
+    name: string,
+    desc: string,
+    labels: Record<string, string>,
+  ): void {
+    const setting = new Setting(parent).setName(name).setDesc(desc);
+    setting.addDropdown((dd) => {
+      for (const [value, label] of Object.entries(labels)) dd.addOption(value, label);
+      dd.setValue(this.kit[key]).onChange((v) => {
+        this.kit[key] = v as Kit[K];
+        this.revalidate();
+      });
+      dd.setDisabled(this.readOnly);
+    });
+    this.attach(setting, key);
+  }
+
   private dateFormatField(parent: HTMLElement): void {
     const setting = new Setting(parent).setName('Date format');
     const refreshDesc = () => {
@@ -416,7 +505,7 @@ export class KitEditorModal extends Modal {
   private imageFileField(parent: HTMLElement, key: ImageKey, name: string, desc: string, placeholder: string, noun: string): void {
     const setting = new Setting(parent).setName(name).setDesc(desc);
     setting.addText((t) => {
-      this.imageTexts.set(key, t);
+      this.fileTexts.set(key, t);
       t.setPlaceholder(placeholder)
         .setValue(this.kit[key])
         .onChange((v) => {
@@ -443,15 +532,122 @@ export class KitEditorModal extends Modal {
       b
         .setButtonText('Clear')
         .setDisabled(this.readOnly)
-        .onClick(() => this.setImage(key, '')),
+        .onClick(() => this.setFile(key, '')),
     );
     this.attach(setting, key);
   }
 
-  private setImage(key: ImageKey, path: string): void {
+  /** Sets a picker's path (also in its text field) and checks the file again. */
+  private setFile(key: FileKey, path: string): void {
     this.kit[key] = path;
-    this.imageTexts.get(key)?.setValue(path);
+    this.fileTexts.get(key)?.setValue(path);
+    if (key === 'letterhead' || key === 'letterhead-first') this.inspectFile(key);
     this.revalidate();
+  }
+
+  /**
+   * A path field for a letterhead PDF, with the pickers of the image fields (vault, disk, clear) and
+   * a status line under it: the template's size and page count, or why it cannot be used.
+   */
+  private pdfFileField(parent: HTMLElement, key: PdfKey, name: string, desc: string, placeholder: string): void {
+    const noun = key === 'letterhead' ? 'letterhead' : 'first-page letterhead';
+    const setting = new Setting(parent).setName(name).setDesc(desc);
+    setting.addText((t) => {
+      this.fileTexts.set(key, t);
+      t.setPlaceholder(placeholder)
+        .setValue(this.kit[key])
+        .onChange((v) => {
+          this.kit[key] = v.trim();
+          this.inspectFile(key);
+          this.revalidate();
+        });
+      t.inputEl.disabled = this.readOnly;
+    });
+    setting.addButton((b) =>
+      b
+        .setButtonText('Choose from vault…')
+        .setDisabled(this.readOnly)
+        .onClick(() => void this.choosePdfFromVault(key, noun)),
+    );
+    if (Platform.isDesktopApp) {
+      setting.addButton((b) =>
+        b
+          .setButtonText('Import from disk…')
+          .setDisabled(this.readOnly)
+          .onClick(() => void this.importPdfFromDisk(key, noun)),
+      );
+    }
+    setting.addButton((b) =>
+      b
+        .setButtonText('Clear')
+        .setDisabled(this.readOnly)
+        .onClick(() => this.setFile(key, '')),
+    );
+    this.fieldInfos.set(key, setting.infoEl.createDiv({ cls: 'pdf-brand-kit-field-info' }));
+    this.attach(setting, key);
+  }
+
+  /** Whether the picker's file is in the kit folder (not read: a path that is not a PDF is a validation error). */
+  private fileFound(path: string): boolean {
+    return this.app.vault.getAbstractFileByPath(joinPath(this.plugin.store.folderPath(this.kitId), path)) instanceof TFile;
+  }
+
+  /** Reads the picker's file and runs `inspectLetterhead` on it, then refreshes the status line. A newer path wins over a slower read. */
+  private inspectFile(key: PdfKey): void {
+    const path = this.kit[key];
+    if (path === '' || !/\.pdf$/i.test(path) || !this.fileFound(path)) {
+      this.inspections.delete(key);
+      return;
+    }
+    const current = this.inspections.get(key);
+    if (current?.path === path) return;
+    this.inspections.set(key, { path, info: 'reading' });
+    void (async () => {
+      let info: LetterheadInfo;
+      try {
+        info = await inspectLetterhead(await this.plugin.store.readAsset(this.kitId, path));
+      } catch {
+        info = { pageCount: 0, width: 0, height: 0, error: 'unreadable' };
+      }
+      if (this.inspections.get(key)?.path !== path) return; // the path changed while the file was read
+      this.inspections.set(key, { path, info });
+      this.revalidate();
+    })();
+  }
+
+  private async choosePdfFromVault(key: PdfKey, noun: string): Promise<void> {
+    const pdfs = this.app.vault.getFiles().filter((f) => f.extension.toLowerCase() === 'pdf');
+    const file = await pickOne(this.app, pdfs, (f) => f.path, 'Choose a PDF file', 'No PDF files in the vault.');
+    if (!file) return;
+    const folder = this.plugin.store.folderPath(this.kitId);
+    try {
+      // A kit package carries only assets/ and blocks/: a file already under assets/ is kept in place, any other is copied in.
+      if (file.path.startsWith(`${folder}/assets/`)) {
+        this.setFile(key, file.path.slice(folder.length + 1));
+        return;
+      }
+      const rel = await this.freeAssetPath(file.name);
+      await this.plugin.store.writeAsset(this.kitId, rel, new Uint8Array(await this.app.vault.readBinary(file)));
+      this.setFile(key, rel);
+    } catch (e) {
+      new Notice(`Could not copy the ${noun}: ${errorMessage(e)}`);
+    }
+  }
+
+  private async importPdfFromDisk(key: PdfKey, noun: string): Promise<void> {
+    const picked = await pickFileFromDisk('.pdf,application/pdf');
+    if (!picked) return;
+    if (!/\.pdf$/i.test(picked.name)) {
+      new Notice(`The ${noun} must be a PDF file.`);
+      return;
+    }
+    try {
+      const rel = await this.freeAssetPath(picked.name);
+      await this.plugin.store.writeAsset(this.kitId, rel, picked.bytes);
+      this.setFile(key, rel);
+    } catch (e) {
+      new Notice(`Could not import the ${noun}: ${errorMessage(e)}`);
+    }
   }
 
   private async chooseImageFromVault(key: ImageKey, noun: string): Promise<void> {
@@ -466,12 +662,12 @@ export class KitEditorModal extends Modal {
       // only under assets/; a file elsewhere is copied in. The logo keeps its v0.1 rule (anywhere in the kit folder).
       const keepFrom = key === 'watermark-image' ? `${folder}/assets/` : `${folder}/`;
       if (file.path.startsWith(keepFrom)) {
-        this.setImage(key, file.path.slice(folder.length + 1));
+        this.setFile(key, file.path.slice(folder.length + 1));
         return;
       }
       const rel = await this.freeAssetPath(file.name);
       await this.plugin.store.writeAsset(this.kitId, rel, new Uint8Array(await this.app.vault.readBinary(file)));
-      this.setImage(key, rel);
+      this.setFile(key, rel);
     } catch (e) {
       new Notice(`Could not copy the ${noun}: ${errorMessage(e)}`);
     }
@@ -487,7 +683,7 @@ export class KitEditorModal extends Modal {
     try {
       const rel = await this.freeAssetPath(picked.name);
       await this.plugin.store.writeAsset(this.kitId, rel, picked.bytes);
-      this.setImage(key, rel);
+      this.setFile(key, rel);
     } catch (e) {
       new Notice(`Could not import the ${noun}: ${errorMessage(e)}`);
     }
@@ -516,7 +712,23 @@ export class KitEditorModal extends Modal {
       const message = this.imageError(key, label);
       if (message) errors.push({ key, message });
     }
+    for (const [key] of PDF_LABELS) {
+      if (errors.some((e) => e.key === key)) continue;
+      const state = this.pdfState(key);
+      if (state.kind === 'error') errors.push({ key, message: state.text });
+    }
     return errors;
+  }
+
+  /** What the picker shows for its file now: size and page count, "Reading…", "No letterhead" or an error. */
+  private pdfState(key: PdfKey): ReturnType<typeof letterheadFieldState> {
+    const path = this.kit[key];
+    return letterheadFieldState({
+      slot: key,
+      path,
+      fileFound: path === '' || this.fileFound(path),
+      info: this.inspections.get(key)?.info ?? null,
+    });
   }
 
   /** Error text when the image is not an existing PNG or JPG file in the kit folder, else null. Sync. */
@@ -541,13 +753,18 @@ export class KitEditorModal extends Modal {
       if ((PLACEHOLDER_KEYS as string[]).includes(key)) {
         const unknown = fillPlaceholders(this.kit[key as TextKey], ctx).unknown;
         if (unknown.length > 0) warning = `Unknown placeholder: ${unknown.join(' ')}`;
-      } else if (key === 'watermark-image') {
-        const path = this.kit['watermark-image'];
+      } else if (key === 'watermark-image' || key === 'letterhead' || key === 'letterhead-first') {
+        const path = this.kit[key];
         if (path !== '' && !path.startsWith('assets/') && !path.startsWith('blocks/')) {
           warning = 'This file is outside the assets folder, so a kit export will not include it.';
         }
       }
       el.setText(warning);
+    }
+    // The status line under each letterhead picker. An error is shown by the field's error line instead.
+    for (const [key, el] of this.fieldInfos) {
+      const state = this.pdfState(key);
+      el.setText(state.kind === 'error' || byKey.has(key) ? '' : state.text);
     }
 
     const unplaced = errors.filter((e) => !this.fieldErrors.has(e.key));
