@@ -66,6 +66,8 @@ export class StampModal extends Modal {
   /** The state of the shrink toggle once the user touched it; null follows the kit and note value. */
   private shrinkChoice: boolean | null = null;
   private shrinkToggle: ToggleComponent | null = null;
+  /** True while refresh() sets the toggle: Obsidian's setValue fires onChange, which must not count as a user choice. */
+  private syncingShrink = false;
 
   private sourceEl!: HTMLElement;
   private messageEl!: HTMLElement;
@@ -97,6 +99,7 @@ export class StampModal extends Modal {
   }
 
   override onClose(): void {
+    this.scheduleRefresh.cancel();
     untrackModal(this);
     this.closed = true;
     this.gen++;
@@ -181,6 +184,7 @@ export class StampModal extends Modal {
         this.kitId = value;
         this.missingBrand = null;
         this.shrinkChoice = null; // a new kit brings its own default
+        this.gen++; // a refresh still running for the old kit must not touch the form
         this.scheduleRefresh();
         this.setStampEnabled(false);
       });
@@ -197,6 +201,7 @@ export class StampModal extends Modal {
     new Setting(el).setName('Shrink content to make room').addToggle((t) => {
       this.shrinkToggle = t;
       t.onChange((v) => {
+        if (this.syncingShrink) return;
         this.shrinkChoice = v;
         this.scheduleRefresh();
         this.setStampEnabled(false);
@@ -296,7 +301,12 @@ export class StampModal extends Modal {
     if (stale()) return;
     // The toggle starts at the kit value (with the note override) and keeps the user's choice after that.
     const shrink = this.shrinkChoice ?? prepared.kit['shrink-content'];
-    this.shrinkToggle?.setValue(shrink);
+    this.syncingShrink = true;
+    try {
+      this.shrinkToggle?.setValue(shrink);
+    } finally {
+      this.syncingShrink = false;
+    }
     prepared = withShrink(prepared, shrink);
     this.prepared = prepared;
     this.sourceEl.setText(this.describeSource());

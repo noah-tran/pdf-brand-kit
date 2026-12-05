@@ -188,9 +188,9 @@ export function needsOverlapCheck(prepared: PreparedStamp, pageCount: number): b
   return kitDrawsBands(overlapKit(prepared), pageCount);
 }
 
-/** A logo that did not load is not drawn, so it does not count as band content either. */
+/** A logo that did not load (or has no bytes) is not drawn, as in stampPdf, so it does not count as band content either. */
 function overlapKit(prepared: PreparedStamp): Kit {
-  return prepared.assets.logo ? prepared.kit : { ...prepared.kit, logo: '' };
+  return prepared.assets.logo?.length ? prepared.kit : { ...prepared.kit, logo: '' };
 }
 
 /**
