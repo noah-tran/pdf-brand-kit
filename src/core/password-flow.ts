@@ -39,6 +39,9 @@ const PROTECTION_NEW_TEXT = "The branded copy opens with the new password you ch
 const PROTECTION_NONE_TEXT = "The branded copy opens without a password and keeps this PDF's restrictions.";
 // Not in APP-FLOW: the flow says only that the toggle "says why".
 const PROTECTION_LOCKED_NOTE = 'It cannot be turned off because this PDF restricts printing, copying or other uses.';
+// Not in APP-FLOW: the result notice's ending for an owner-only source, whose copy opens without a password.
+export const RESTRICTIONS_KEPT_SUFFIX = ' (restrictions kept)';
+const PASSWORD_PROTECTED_SUFFIX = ' (password-protected)';
 
 /** What the dialog shows next while a protected PDF is being opened. */
 export type PasswordStage =
@@ -224,9 +227,23 @@ export function overwriteRule(flags: { protectedSource: boolean; signed: boolean
   return { disabled: false, note: null };
 }
 
-/** The result notice's first line; "(password-protected)" only when the written copy is protected. */
-export function resultNoticeText(fileName: string, protectedCopy: boolean): string {
-  return `Stamped → ${fileName}${protectedCopy ? ' (password-protected)' : ''}`;
+/** What the written copy needs to open it: a password, nothing (restrictions only), or no protection at all. */
+export type CopyProtection = 'password' | 'restrictions' | 'none';
+
+/**
+ * Which protection the written copy really has. `keep` is the dialog's toggle (`keepsProtection` applies
+ * the lock). A source without an open password (owner restrictions only) gives a copy with no open
+ * password either, so it is "restrictions" and never "password".
+ */
+export function copyProtection(info: EncryptionInfo, keep: boolean): CopyProtection {
+  if (!keepsProtection(info, keep)) return 'none';
+  return info.needsPassword ? 'password' : 'restrictions';
+}
+
+/** The result notice's first line; "(password-protected)" only when the copy needs a password to open it. */
+export function resultNoticeText(fileName: string, protection: CopyProtection): string {
+  const suffix = protection === 'password' ? PASSWORD_PROTECTED_SUFFIX : protection === 'restrictions' ? RESTRICTIONS_KEPT_SUFFIX : '';
+  return `Stamped → ${fileName}${suffix}`;
 }
 
 /**

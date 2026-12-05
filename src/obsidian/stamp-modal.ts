@@ -9,6 +9,7 @@ import {
   checkPasswordInput,
   coverState,
   featureState,
+  copyProtection,
   keepsProtection,
   overwriteRule,
   preflight,
@@ -19,7 +20,7 @@ import {
   startStage,
   unlockPdf,
 } from '../core';
-import type { PasswordStage, PreflightResult, StampResult, StampWarning } from '../core';
+import type { CopyProtection, PasswordStage, PreflightResult, StampResult, StampWarning } from '../core';
 import type { KitSummary } from '../ports/kit-store';
 import type BrandKitPlugin from './main';
 import { trackModal, untrackModal } from './modal-registry';
@@ -433,7 +434,9 @@ export class StampModal extends Modal {
     });
     this.sourceEl = el.createDiv({ cls: 'pdf-brand-kit-muted pdf-brand-kit-source' });
 
-    new Setting(el).setName('Output name').addText((t) => {
+    const nameRow = new Setting(el).setName('Output name');
+    nameRow.settingEl.addClass('pdf-brand-kit-wide-text-row');
+    nameRow.addText((t) => {
       t.setValue(this.outputName).onChange((v) => {
         this.outputName = v;
       });
@@ -751,7 +754,7 @@ export class StampModal extends Modal {
     let warnings: string[] = [];
     const source = this.protectedSource;
     const keep = this.keepProtection;
-    let protectedCopy = false;
+    let protection: CopyProtection = 'none';
     let stage: 'stamp' | 'write' = 'stamp';
     try {
       const result = this.stamped ?? (await stampUnlocked(bytes, prepared, source));
@@ -759,7 +762,7 @@ export class StampModal extends Modal {
       let outBytes = result.bytes;
       if (source) {
         outBytes = await protectStamped(result.bytes, source, keep);
-        protectedCopy = keepsProtection(source.info, keep);
+        protection = copyProtection(source.info, keep);
       }
       stage = 'write';
       // A protected or signed PDF is never overwritten (D13), whatever the toggle says.
@@ -799,6 +802,6 @@ export class StampModal extends Modal {
       }
     }
     this.close();
-    announceResult(this.plugin, out, warnings, protectedCopy);
+    announceResult(this.plugin, out, warnings, protection);
   }
 }

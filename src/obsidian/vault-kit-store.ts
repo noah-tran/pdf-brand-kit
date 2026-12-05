@@ -128,6 +128,18 @@ export class VaultKitStore implements KitStore {
     await this.writeFile(this.folderPath(id), path, data);
   }
 
+  /**
+   * Moves one file under `assets/` to the trash. True when it was trashed, false when there was no such file
+   * (not an error). Never touches anything outside `assets/`.
+   */
+  async removeAsset(id: string, path: string): Promise<boolean> {
+    if (!isSafeRelativePath(path) || !path.startsWith('assets/')) throw new Error(`Unsafe asset path: ${path}`);
+    const file = this.app.vault.getAbstractFileByPath(joinPath(this.folderPath(id), path));
+    if (!(file instanceof TFile)) return false;
+    await trashOrThrow(this.app, file);
+    return true;
+  }
+
   /** Moves the kit folder to the trash. Throws when it could not be removed. */
   async remove(id: string): Promise<void> {
     const folder = this.app.vault.getAbstractFileByPath(this.folderPath(id));

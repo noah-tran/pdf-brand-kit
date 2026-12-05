@@ -18,6 +18,7 @@ import {
   UNSUPPORTED_ENCRYPTION_MESSAGE,
   WRONG_PASSWORD_MESSAGE,
   checkPasswordInput,
+  copyProtection,
   featureState,
   keepsProtection,
   overwriteRule,
@@ -236,9 +237,28 @@ describe('overwriteRule and resultNoticeText', () => {
     expect(overwriteRule({ protectedSource: false, signed: false }, 'signed note')).toEqual({ disabled: false, note: null });
   });
 
-  it('marks only a protected copy in the notice', () => {
-    expect(resultNoticeText('report (branded).pdf', true)).toBe('Stamped → report (branded).pdf (password-protected)');
-    expect(resultNoticeText('report (branded).pdf', false)).toBe('Stamped → report (branded).pdf');
+  it('names the protection of the copy in the notice', () => {
+    expect(resultNoticeText('report (branded).pdf', 'password')).toBe('Stamped → report (branded).pdf (password-protected)');
+    expect(resultNoticeText('report (branded).pdf', 'restrictions')).toBe('Stamped → report (branded).pdf (restrictions kept)');
+    expect(resultNoticeText('report (branded).pdf', 'none')).toBe('Stamped → report (branded).pdf');
+  });
+});
+
+describe('copyProtection', () => {
+  it('says password only when the copy needs a password to open', () => {
+    expect(copyProtection(info(), true)).toBe('password');
+    expect(copyProtection(info({ needsPassword: true }, { print: 'none' }), true)).toBe('password');
+  });
+
+  it('says restrictions for an owner-only source: the copy opens without a password', () => {
+    expect(copyProtection(info({ needsPassword: false }, { print: 'none' }), true)).toBe('restrictions');
+    // The toggle is locked on a restricted source, so a "no" choice changes nothing.
+    expect(copyProtection(info({ needsPassword: false }, { copy: false }), false)).toBe('restrictions');
+  });
+
+  it('says none when an unrestricted source drops protection', () => {
+    expect(copyProtection(info(), false)).toBe('none');
+    expect(copyProtection(info({ needsPassword: false }), false)).toBe('none');
   });
 });
 
