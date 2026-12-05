@@ -445,6 +445,17 @@ describe('files the library would mishandle without an error (security review)',
     }
   });
 
+  it('an indirect /Crypt filter in an owner-only file: inspect opens it with the empty password, sees the filter and reports it unsupported', async () => {
+    for (const variant of ['name', 'array', 'in-array'] as const) {
+      const input = await makeIndirectCryptFilterPdf(variant, '');
+      // Fixture check: with the empty open password the file opens (the probe load succeeds), so the
+      // answer comes from looking into the decrypted document, not from a failed load.
+      expect(await PDFDocument.load(input, { updateMetadata: false, password: '' })).toBeDefined();
+      expect(await inspectEncryption(input), variant).toMatchObject({ supported: false, needsPassword: true });
+      expectFailure(await unlockPdf(input, ''), 'unsupported');
+    }
+  });
+
   /** An AES-256 or RC4 file whose /R is changed (inspect and unlock read the dictionary, not the keys). */
   async function withRevision(algorithm: ProtectedAlgorithm, revision: number | null): Promise<Uint8Array> {
     const doc = await PDFDocument.create({ updateMetadata: false });

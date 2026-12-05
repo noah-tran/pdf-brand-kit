@@ -120,10 +120,11 @@ export async function makeEncryptMetadataFalsePdf(objectStreams: boolean, algori
 /**
  * AES-256 file with object streams that holds a stream with a /Crypt filter reached through an
  * indirect object, which lives in an encrypted object stream (invisible to a raw pass).
+ * `userPassword` is the open password (`''` for an owner-only file, which a password-less inspect can open and look into).
  * `name`: /Filter points at an indirect /Crypt name; `array`: /Filter points at an indirect
  * [/Crypt]; `in-array`: /Filter is a direct array holding an indirect /Crypt name.
  */
-export async function makeIndirectCryptFilterPdf(variant: 'name' | 'array' | 'in-array'): Promise<Uint8Array> {
+export async function makeIndirectCryptFilterPdf(variant: 'name' | 'array' | 'in-array', userPassword = 'u'): Promise<Uint8Array> {
   const doc = await PDFDocument.create({ updateMetadata: false });
   doc.addPage([595, 842]);
   const ctx = doc.context;
@@ -132,7 +133,7 @@ export async function makeIndirectCryptFilterPdf(variant: 'name' | 'array' | 'in
     variant === 'name' ? cryptName : variant === 'array' ? ctx.register(ctx.obj(['Crypt'])) : ctx.obj([cryptName]);
   const streamRef = ctx.register(ctx.stream('ATTACHMENT STORED IN THE CLEAR', { Filter: filter }));
   doc.catalog.set(PDFName.of('ProbeStream'), streamRef);
-  doc.encrypt({ userPassword: 'u', ownerPassword: 'o', permissions: ALL_PERMISSIONS, algorithm: 'AES-256' });
+  doc.encrypt({ userPassword, ownerPassword: 'o', permissions: ALL_PERMISSIONS, algorithm: 'AES-256' });
   encryptAllStrings(doc, true);
   overrideEncryptFn(doc, (objectNumber) => (objectNumber === streamRef.objectNumber ? (bytes) => bytes : undefined));
   return doc.save({ useObjectStreams: true });
