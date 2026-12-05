@@ -7,6 +7,7 @@ import {
   PDFHexString,
   PDFInvalidObject,
   PDFName,
+  PDFNumber,
   PDFPageLeaf,
   PDFPageTree,
   PDFRef,
@@ -50,6 +51,49 @@ export async function makePdf(specs: PageSpec[]): Promise<Uint8Array> {
   });
   return doc.save();
 }
+
+// --- Page geometry fixtures (task 8.4) ---------------------------------------------------------
+// A separate block so task branches that add fixtures elsewhere in this file merge cleanly.
+
+export const A4_LANDSCAPE: [number, number] = [A4[1], A4[0]];
+
+export interface GeometryPageSpec extends Omit<PageSpec, 'rotate'> {
+  /** The page's own /Rotate, any number. pdf-lib's `setRotation` only accepts multiples of 90. */
+  rotate?: number;
+  /** /UserUnit of the page. */
+  userUnit?: number;
+  /** Written as the page's /Rotate or /UserUnit as is, for values that are not numbers (a name, a string, ...). */
+  rawRotate?: PDFObject;
+  rawUserUnit?: PDFObject;
+}
+
+export interface GeometryPdfOptions {
+  /** /Rotate on the page tree root; pages without their own /Rotate inherit it. */
+  inheritedRotate?: number;
+}
+
+/** Like `makePdf`, plus a raw /Rotate (45, -90, ...), an inherited /Rotate and /UserUnit. */
+export async function makeGeometryPdf(specs: GeometryPageSpec[], options: GeometryPdfOptions = {}): Promise<Uint8Array> {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  specs.forEach((spec, i) => {
+    const page = doc.addPage(spec.size);
+    page.drawText(`Body text of page ${i + 1}`, { x: 100, y: spec.size[1] / 2, size: 14, font });
+    if (spec.mediaBox) page.setMediaBox(...spec.mediaBox);
+    if (spec.cropBox) page.setCropBox(...spec.cropBox);
+    if (spec.rotate !== undefined) page.node.set(PDFName.of('Rotate'), PDFNumber.of(spec.rotate));
+    if (spec.userUnit !== undefined) page.node.set(PDFName.of('UserUnit'), PDFNumber.of(spec.userUnit));
+    if (spec.rawRotate) page.node.set(PDFName.of('Rotate'), spec.rawRotate);
+    if (spec.rawUserUnit) page.node.set(PDFName.of('UserUnit'), spec.rawUserUnit);
+    if (spec.leakCtm) page.pushOperators(pushGraphicsState(), scale(0.5, 0.5));
+  });
+  if (options.inheritedRotate !== undefined) {
+    doc.catalog.Pages().set(PDFName.of('Rotate'), PDFNumber.of(options.inheritedRotate));
+  }
+  return doc.save();
+}
+
+// --- end of page geometry fixtures --------------------------------------------------------------
 
 export const XMP_XML =
   '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>' +

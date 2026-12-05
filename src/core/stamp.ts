@@ -3,24 +3,31 @@
 import {
   EncryptedPDFError,
   PDFDocument,
+  PDFName,
+  PDFNumber,
   StandardFonts,
   degrees,
   rgb,
   type Color,
   type PDFFont,
   type PDFImage,
+  type PDFObject,
+  type PDFPage,
 } from '@cantoo/pdf-lib';
 import { hexToRgb01 } from './color';
 import {
   MM,
+  effectiveBox,
   pageFrame,
   rotateVector,
   slotX,
   toUser,
   toUserAngle,
-  type Slot,
+  type PageBox,
+  type PageFrame,
 } from './layout';
-import { fillPlaceholders, hasPageNumberPlaceholder } from './placeholders';
+import { SLOTS, formatPageList, planPage, templateShown, type BandPlan } from './page-plan';
+import { fillPlaceholders } from './placeholders';
 import type {
   Kit,
   KitFont,
@@ -38,7 +45,6 @@ const FONT_NAMES: Record<KitFont, { regular: StandardFonts; bold: StandardFonts 
   courier: { regular: StandardFonts.Courier, bold: StandardFonts.CourierBold },
 };
 
-const SLOTS: Slot[] = ['left', 'center', 'right'];
 const LOGO_GAP = 2 * MM;
 const RULE_GAP = 4; // points between the header row and its rule
 const RULE_THICKNESS = 0.6;
@@ -50,6 +56,34 @@ function color(hex: string): Color {
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+const ZERO_BOX: PageBox = { x: 0, y: 0, width: 0, height: 0 };
+
+/**
+ * Where the page is and how it shows: the effective box (CropBox ∩ MediaBox), the `/Rotate` as
+ * pdf.js reads it and the `/UserUnit`. A box the library cannot read counts as missing.
+ */
+function readPageGeometry(page: PDFPage): { frame: PageFrame; userUnit: number } {
+  const read = (get: () => PageBox): PageBox | undefined => {
+    try {
+      return get();
+    } catch {
+      return undefined;
+    }
+  };
+  const box = effectiveBox(read(() => page.getMediaBox()) ?? ZERO_BOX, read(() => page.getCropBox()));
+  // Read without type checks that throw: pdf.js counts anything that is not a number as missing.
+  const numberOf = (value: PDFObject | undefined): number | undefined => {
+    const resolved = value === undefined ? undefined : page.doc.context.lookup(value);
+    return resolved instanceof PDFNumber ? resolved.asNumber() : undefined;
+  };
+  const rotate = numberOf(page.node.getInheritableAttribute(PDFName.of('Rotate'))) ?? 0; // inherited
+  const unit = numberOf(page.node.get(PDFName.of('UserUnit'))); // not inherited
+  return {
+    frame: pageFrame(box, rotate),
+    userUnit: unit !== undefined && unit > 0 ? unit : 1,
+  };
 }
 
 /** Detect a PNG or JPEG by magic bytes; null when neither. */
@@ -151,18 +185,29 @@ export async function stampPdf(
   const pages = doc.getPages();
   const total = pages.length;
 
+  const userUnitPages: number[] = [];
+
   pages.forEach((page, index) => {
-    const frame = pageFrame(page.getCropBox(), page.getRotation().angle);
-    const pageNo = index + 1;
-    const first = index === 0;
+    const geometry = readPageGeometry(page);
+    const frame = geometry.frame;
+    if (geometry.userUnit !== 1) userUnitPages.push(index + 1);
+    // One plan per page: the frame, the numbering and the band extents all drawing below reads.
+    const plan = planPage({
+      kit,
+      frame,
+      pageNumber: index + 1,
+      pageCount: total,
+      userUnit: geometry.userUnit,
+      hasLogo: logo !== null,
+      logoHeight: logoH,
+      textHeight: (size) => font.heightAtSize(size, { descender: false }),
+    });
+    const pageNo = plan.pageNumber;
     const pageCtx = { ...ctx, page: pageNo, pages: total };
 
     /** Fill, strip and encode one slot template. Returns '' when the slot is not drawn. */
     const resolve = (slotName: string, template: string): string => {
-      if (!template) return '';
-      if (hasPageNumberPlaceholder(template)) {
-        if (!kit['page-numbers'] || (first && !kit['first-page-number'])) return '';
-      }
+      if (!templateShown(kit, template, plan.isFirst)) return '';
       const filled = fillPlaceholders(template, pageCtx);
       for (const ph of filled.unknown) {
         warnOnce(`unknown:${slotName}:${ph}`, {
@@ -221,65 +266,53 @@ export async function stampPdf(
       });
     };
 
-    const bandLeft = kit['band-left-mm'];
-    const bandRight = kit['band-right-mm'];
-    const logoSide = kit['logo-position'];
-
-    /** Draw one row of three slots; returns true when anything was drawn. */
-    const drawRow = (
-      prefix: 'header' | 'footer',
-      size: number,
-      c: Color,
-      rowBottom: number,
-      rowH: number,
-      logoHere: 'left' | 'right' | null,
-    ): boolean => {
-      const ascent = font.heightAtSize(size, { descender: false });
-      const baseline = rowBottom + (rowH - ascent) / 2;
+    /** Draw one row of three slots from the page plan; returns true when anything was drawn. */
+    const drawRow = (band: BandPlan, c: Color): boolean => {
+      const ascent = font.heightAtSize(band.size, { descender: false });
+      const baseline = band.rowBottom + (band.rowHeight - ascent) / 2;
       let drew = false;
       for (const slot of SLOTS) {
-        const t = resolve(`${prefix}-${slot}`, kit[`${prefix}-${slot}` as keyof Kit] as string);
+        if (!band.slotUsed[slot]) continue;
+        const key = band.slotKeys[slot];
+        const t = resolve(key, kit[key]);
         if (!t) continue;
-        const w = font.widthOfTextAtSize(t, size);
-        let x = slotX(frame, slot, w, bandLeft, bandRight);
-        if (logoHere === 'left' && slot === 'left') x += logoW + LOGO_GAP;
-        if (logoHere === 'right' && slot === 'right') x -= logoW + LOGO_GAP;
-        text(t, x, baseline, size, font, c);
+        const w = font.widthOfTextAtSize(t, band.size);
+        let x = slotX(frame, slot, w, plan.bandLeftMm, plan.bandRightMm);
+        if (band.logo === 'left' && slot === 'left') x += logoW + LOGO_GAP;
+        if (band.logo === 'right' && slot === 'right') x -= logoW + LOGO_GAP;
+        text(t, x, baseline, band.size, font, c);
         drew = true;
       }
-      if (logoHere) {
-        const lx = logoHere === 'left' ? bandLeft * MM : frame.width - bandRight * MM - logoW;
-        drawLogo(lx, rowBottom + (rowH - logoH) / 2);
+      if (band.logo) {
+        const lx = band.logo === 'left' ? plan.left : plan.right - logoW;
+        drawLogo(lx, band.rowBottom + (band.rowHeight - logoH) / 2);
         drew = true;
       }
       return drew;
     };
 
-    // Header
-    if (!first || kit['first-page-header']) {
-      const size = kit['header-size'];
-      const ascent = font.heightAtSize(size, { descender: false });
-      const logoHere = logo && logoSide.startsWith('header-') ? (logoSide.endsWith('left') ? 'left' : 'right') : null;
-      const rowH = Math.max(ascent, logoHere ? logoH : 0);
-      const rowBottom = frame.height - kit['band-top-mm'] * MM - rowH;
-      const drew = drawRow('header', size, primary, rowBottom, rowH, logoHere);
+    if (plan.header) {
+      const drew = drawRow(plan.header, primary);
       if (drew && kit['header-rule']) {
-        const y = rowBottom - RULE_GAP;
-        const a = toUser(frame, bandLeft * MM, y);
-        const b = toUser(frame, frame.width - bandRight * MM, y);
+        const y = plan.header.rowBottom - RULE_GAP;
+        const a = toUser(frame, plan.left, y);
+        const b = toUser(frame, plan.right, y);
         page.drawLine({ start: a, end: b, thickness: RULE_THICKNESS, color: primary });
       }
     }
 
-    // Footer
-    if (!first || kit['first-page-footer']) {
-      const size = kit['footer-size'];
-      const ascent = font.heightAtSize(size, { descender: false });
-      const logoHere = logo && logoSide.startsWith('footer-') ? (logoSide.endsWith('left') ? 'left' : 'right') : null;
-      const rowH = Math.max(ascent, logoHere ? logoH : 0);
-      drawRow('footer', size, secondary, kit['band-bottom-mm'] * MM, rowH, logoHere);
-    }
+    if (plan.footer) drawRow(plan.footer, secondary);
   });
+
+  if (userUnitPages.length > 0) {
+    warnings.push({
+      code: 'user-unit',
+      message:
+        `The page scale (/UserUnit) is not 1 on ${formatPageList(userUnitPages)}. ` +
+        'The stamp is sized in normal units, so it may look larger or smaller in viewers that apply the scale.',
+      // No `page`: the message lists the pages, and the dialog would prefix "Page N:" to it.
+    });
+  }
 
   const bytes = await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
   return { bytes, warnings };

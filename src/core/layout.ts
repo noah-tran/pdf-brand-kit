@@ -24,11 +24,36 @@ export interface PageFrame {
   box: PageBox;
 }
 
-/** Normalize any angle to 0/90/180/270 (PDF allows only multiples of 90). */
+/**
+ * Normalize a `/Rotate` value to 0/90/180/270. As in pdf.js, a value that is not a multiple of 90
+ * (for example 45) counts as 0, so the stamp lands where the viewer shows the page.
+ */
 export function normalizeRotation(angle: number): Rotation {
   const a = Number.isFinite(angle) ? angle : 0;
-  const snapped = ((Math.round(a / 90) * 90) % 360 + 360) % 360;
-  return snapped as Rotation;
+  if (a % 90 !== 0) return 0;
+  return (((a % 360) + 360) % 360) as Rotation;
+}
+
+/** Size used when a page has no usable MediaBox (the pdf.js fallback: US Letter). */
+const FALLBACK_MEDIA_BOX: PageBox = { x: 0, y: 0, width: 612, height: 792 };
+
+const isUsableBox = (b: PageBox): boolean =>
+  [b.x, b.y, b.width, b.height].every(Number.isFinite) && b.width > 0 && b.height > 0;
+
+/**
+ * The area a viewer shows: CropBox ∩ MediaBox. The MediaBox when the CropBox is missing, unusable
+ * or does not overlap it (the pdf.js rule); US Letter when the MediaBox itself is unusable.
+ * Boxes are `{ x, y, width, height }` with a non-negative size, as pdf-lib returns them.
+ */
+export function effectiveBox(mediaBox: PageBox, cropBox?: PageBox | null): PageBox {
+  const media = isUsableBox(mediaBox) ? mediaBox : FALLBACK_MEDIA_BOX;
+  if (!cropBox || !isUsableBox(cropBox)) return media;
+  const x0 = Math.max(media.x, cropBox.x);
+  const y0 = Math.max(media.y, cropBox.y);
+  const x1 = Math.min(media.x + media.width, cropBox.x + cropBox.width);
+  const y1 = Math.min(media.y + media.height, cropBox.y + cropBox.height);
+  if (x1 - x0 > 0 && y1 - y0 > 0) return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+  return media;
 }
 
 export function pageFrame(box: PageBox, rotationAngle: number): PageFrame {

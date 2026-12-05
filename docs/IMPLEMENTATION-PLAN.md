@@ -302,10 +302,10 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.3
 - **Scope / files:** `src/core/layout.ts`, `src/core/page-plan.ts` (new), `src/core/overlap.ts`, `src/core/stamp.ts`, `test/helpers/fixtures.ts`, tests
 - **Acceptance criteria:**
-  - [ ] Effective box = CropBox ∩ MediaBox (the MediaBox when empty); a `/Rotate` that is not a multiple of 90 counts as 0; `/UserUnit` other than 1 gives a `user-unit` warning.
-  - [ ] One page plan (frame, page number, first, even, band extents) feeds drawing and the overlap check; every v0.1 test passes unchanged.
-  - [ ] A stored snapshot of text positions from 0.1.2 matches the 0.2.0 output for a v1 kit (tolerance 0.5 pt).
-  - [ ] New fixtures: a CropBox larger than the MediaBox, `/Rotate 45`, an inherited `/Rotate`, a landscape page in a portrait document.
+  - [x] Effective box = CropBox ∩ MediaBox (the MediaBox when empty); a `/Rotate` that is not a multiple of 90 counts as 0; `/UserUnit` other than 1 gives a `user-unit` warning.
+  - [x] One page plan (frame, page number, first, even, band extents) feeds drawing and the overlap check; every v0.1 test passes unchanged.
+  - [x] A stored snapshot of text positions from 0.1.2 matches the 0.2.0 output for a v1 kit (tolerance 0.5 pt).
+  - [x] New fixtures: a CropBox larger than the MediaBox, `/Rotate 45`, an inherited `/Rotate`, a landscape page in a portrait document.
 - **Verification:** `npm test -- stamp overlap`
 
 #### Task 8.5: Watermark: first-page option and image
