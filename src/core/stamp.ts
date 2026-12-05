@@ -14,6 +14,7 @@ import {
   type PDFPage,
 } from '@cantoo/pdf-lib';
 import { drawAsArtifact } from './artifact';
+import { bandFitWarnings, bandItemsCollide, type BandItemBox } from './band-fit';
 import { coverPageCount, createCoverPage } from './cover';
 import { hexToRgb01 } from './color';
 import { inspectEncryption, lostEncryption, unsupportedEncryptionInfo } from './encryption';
@@ -40,6 +41,7 @@ import {
   formatPageList,
   planPage,
   templateShown,
+  type BandName,
   type BandPlan,
   type PagePlan,
 } from './page-plan';
@@ -283,6 +285,7 @@ export async function stampPdf(
   const letterheadSizePages: number[] = [];
 
   const userUnitPages: number[] = [];
+  const bandFitPages: Record<BandName, number[]> = { header: [], footer: [] };
 
   // Before anything is drawn or shrunk: both reach `normalize()`, which throws on a non-array /Annots.
   const annotPages = pages.flatMap((page, i) => (dropUnreadableAnnots(page) ? [i + 1] : []));
@@ -406,6 +409,7 @@ export async function stampPdf(
       const ascent = font.heightAtSize(band.size, { descender: false });
       const baseline = band.rowBottom + (band.rowHeight - ascent) / 2;
       let drew = false;
+      const boxes: BandItemBox[] = [];
       for (const slot of SLOTS) {
         if (!band.slotUsed[slot]) continue;
         const key = band.slotKeys[slot];
@@ -416,13 +420,18 @@ export async function stampPdf(
         if (band.logo === 'left' && slot === 'left') x += logoW + LOGO_GAP;
         if (band.logo === 'right' && slot === 'right') x -= logoW + LOGO_GAP;
         text(t, x, baseline, band.size, font, c);
+        boxes.push({ x, y: baseline, width: w, height: ascent });
         drew = true;
       }
       if (band.logo) {
         const lx = band.logo === 'left' ? plan.left : plan.right - logoW;
-        drawLogo(lx, band.rowBottom + (band.rowHeight - logoH) / 2);
+        const ly = band.rowBottom + (band.rowHeight - logoH) / 2;
+        drawLogo(lx, ly);
+        boxes.push({ x: lx, y: ly, width: logoW, height: logoH });
         drew = true;
       }
+      // Warning only: what was drawn stays as it is.
+      if (bandItemsCollide(boxes, frame.width, frame.height)) bandFitPages[band.name].push(pageNo);
       return drew;
     };
 
@@ -444,6 +453,8 @@ export async function stampPdf(
 
   const sizeNote = sizeWarning(letterheadSizePages, letterheadFit);
   if (sizeNote) warnings.push(sizeNote);
+
+  warnings.push(...bandFitWarnings(bandFitPages));
 
   if (userUnitPages.length > 0) {
     warnings.push({

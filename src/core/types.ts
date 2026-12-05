@@ -136,6 +136,7 @@ export type StampWarningCode =
   | 'unsupported-characters' // characters outside WinAnsi were replaced with '?'
   | 'unknown-placeholder'
   | 'overlap' // existing content found inside a band (from preflight)
+  | 'band-fit' // items of a header or footer row overlap each other or run past the page edge
   | 'user-unit' // a page has /UserUnit other than 1; sizes in mm may look scaled in some viewers
   | 'shrink' // shrink left a page unchanged (scale below 0.5) or scaled it below 0.8
   | 'watermark-image' // the watermark image could not be read; no watermark was drawn

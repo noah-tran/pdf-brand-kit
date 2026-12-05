@@ -636,7 +636,8 @@ export class StampModal extends Modal {
     if (stale()) return;
     this.stamped = result;
     for (const w of result.warnings) {
-      this.addWarning(w.page !== undefined ? `Page ${w.page}: ${w.message}` : w.message, false);
+      if (w.code === 'band-fit') this.addOverlapWarning(w); // grouped: clickable page numbers
+      else this.addWarning(w.page !== undefined ? `Page ${w.page}: ${w.message}` : w.message, false);
     }
 
     // Opens the stamped bytes once; any page is drawn on request. Never rejects and never blocks Stamp.
