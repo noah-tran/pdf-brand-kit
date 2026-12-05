@@ -16,3 +16,14 @@ Write an ADR whenever you make a decision that is:
   `0001-choose-database.md`, `0002-session-auth.md`, etc.
 - Copy [0000-template.md](0000-template.md) to create a new record.
 - Never delete or overwrite an accepted ADR; if a decision changes, add a new ADR that supersedes it.
+
+## Index
+
+| ADR | Title | Status |
+| --- | --- | --- |
+| [0001](0001-stamp-pdfs-not-render-notes.md) | Stamp existing PDFs instead of rendering notes | Accepted |
+| [0002](0002-english-only-standard-fonts.md) | English-only plugin with standard PDF fonts | Accepted |
+| [0003](0003-desktop-only-first-release.md) | Desktop-only first release | Accepted |
+| [0004](0004-license-gpl-3-or-later.md) | License GPL-3.0-or-later | Accepted |
+| [0005](0005-min-app-version-1-13.md) | Minimum Obsidian version 1.13.0 | Accepted |
+| [0006](0006-release-via-github-actions.md) | Release through GitHub Actions with build provenance attestation | Accepted |

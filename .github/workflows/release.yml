@@ -1,0 +1,103 @@
+name: Release
+
+# Pushing a tag that is exactly a SemVer version (no `v` prefix, for example `0.2.0`) builds the plugin,
+# attests the release files and publishes the GitHub release. See docs/RELEASE.md.
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  release:
+    name: Build, attest and publish
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/lint/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install lint dependencies (isolated, TypeScript 5 for typescript-eslint)
+        run: npm ci --prefix tools/lint
+
+      - name: Lint (eslint-plugin-obsidianmd)
+        run: npm run lint
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build (typecheck, bundle, no-network guard)
+        run: npm run build
+
+      - name: Check that the tag matches the versions
+        run: |
+          manifest_version=$(node -p "require('./manifest.json').version")
+          package_version=$(node -p "require('./package.json').version")
+          min_app_version=$(node -p "require('./manifest.json').minAppVersion")
+          versions_entry=$(node -p "require('./versions.json')[process.env.TAG] ?? ''")
+          echo "tag=$TAG manifest.json=$manifest_version package.json=$package_version minAppVersion=$min_app_version versions.json=$versions_entry"
+          if [ "$TAG" != "$manifest_version" ]; then
+            echo "::error::Tag $TAG does not match version $manifest_version in manifest.json"
+            exit 1
+          fi
+          if [ "$TAG" != "$package_version" ]; then
+            echo "::error::Tag $TAG does not match version $package_version in package.json"
+            exit 1
+          fi
+          if [ -z "$versions_entry" ]; then
+            echo "::error::versions.json has no entry for $TAG"
+            exit 1
+          fi
+          if [ "$versions_entry" != "$min_app_version" ]; then
+            echo "::error::versions.json maps $TAG to $versions_entry but minAppVersion in manifest.json is $min_app_version"
+            exit 1
+          fi
+
+      - name: Extract the release notes from CHANGELOG.md
+        run: |
+          awk -v tag="$TAG" '
+            index($0, "## [" tag "]") == 1 { found = 1; next }
+            found && index($0, "## [") == 1 { exit }
+            found { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"; then
+            echo "::error::CHANGELOG.md has no non-empty '## [$TAG]' section"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/release-notes.md"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" main.js manifest.json styles.css \
+            --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            --verify-tag

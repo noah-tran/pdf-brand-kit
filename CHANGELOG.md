@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Release workflow (`.github/workflows/release.yml`): pushing a tag that equals the version (for example `0.2.0`) runs lint, tests and build, checks the tag against `manifest.json`, `package.json`, `versions.json` and `CHANGELOG.md`, attests `main.js`, `manifest.json` and `styles.css` with a build provenance attestation, and publishes the GitHub release with the changelog section as notes. Verify an asset with `gh attestation verify main.js -R noah-tran/pdf-brand-kit`. See [ADR-0006](docs/decisions/0006-release-via-github-actions.md).
+
+### Changed
+
+- `minAppVersion` is now 1.13.0 (was 1.8.7). The settings tab is declarative only: the deprecated `display()` fallback is removed, and the tab works through `getSettingDefinitions()` and its render items. Destructive confirm buttons call `setDestructive()` and `setCta()` directly. Settings, labels, order and behavior are unchanged for Obsidian 1.13 and later; older versions keep the last release that supports them. The version number and `versions.json` change with the next release. See [ADR-0005](docs/decisions/0005-min-app-version-1-13.md).
+
 ## [0.1.2] - 2026-12-05
 
 Patch release: fixes the findings of the Obsidian plugin directory's automated review of 0.1.1; no new features, no kit-schema change.

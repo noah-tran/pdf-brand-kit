@@ -10,7 +10,7 @@ PDF Brand Kit is an Obsidian plugin that stamps a reusable brand kit onto a PDF.
 
 ## Requirements
 
-- Obsidian 1.8.7 or later.
+- Obsidian 1.13.0 or later.
 - Desktop only for now. Mobile support may follow after testing on devices.
 
 ## Install
@@ -179,7 +179,7 @@ The last four are dependencies of `@cantoo/pdf-lib`. The preview and the overlap
 
 ## Development
 
-Requires Node 22 and Obsidian 1.8.7 or later.
+Requires Node 22 and Obsidian 1.13.0 or later.
 
 ```bash
 npm install          # CI: npm ci
