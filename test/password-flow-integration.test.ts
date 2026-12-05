@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_KIT,
+  copyProtection,
   OPEN_PASSWORD_IS_OWNER_MESSAGE,
   WRONG_PASSWORD_MESSAGE,
   featurePermissions,
@@ -121,5 +122,54 @@ describe('permissions per feature (D29), enforced on the kit', { timeout: 30_000
     const same = restrictKit({ ...kit, cover: true }, featurePermissions(info));
     expect(same['shrink-content']).toBe(true);
     expect(same.cover).toBe(true);
+  });
+});
+
+describe('copyProtection agrees with the written copy', { timeout: 30_000 }, () => {
+  /** What a reader meets when it opens the protected copy: does the copy ask for a password? */
+  async function copyNeedsPassword(source: Uint8Array, typed: string, kind: 'user' | 'owner', newOpen?: string): Promise<boolean> {
+    const info = await infoOf(source);
+    const plan = outputProtectionFor(info, typed, kind, newOpen);
+    if (!plan.ok) throw new Error('plan refused');
+    const unlocked = await unlockPdf(source, typed);
+    if (!unlocked.ok) throw new Error('unlock failed');
+    const out = await protectPdf(unlocked.bytes, plan.protection);
+    return (await infoOf(out)).needsPassword;
+  }
+
+  it('says restrictions for an owner-only source, and its copy opens without a password', async () => {
+    const source = await makeProtectedPdf({ userPassword: '', ownerPassword: 'owner-secret', permissions: { copying: false } });
+    const info = await infoOf(source);
+    expect(copyProtection(info, true)).toBe('restrictions');
+    expect(copyProtection(info, false)).toBe('restrictions'); // locked: a restricted source always keeps protection
+    expect(await copyNeedsPassword(source, '', 'user')).toBe(false);
+  });
+
+  it('says password for a source with an open password, with the typed password or a new one', async () => {
+    const source = await makeProtectedPdf({ userPassword: 'user-secret', ownerPassword: 'owner-secret', permissions: { copying: false } });
+    const info = await infoOf(source);
+    expect(copyProtection(info, true)).toBe('password');
+    expect(await copyNeedsPassword(source, 'user-secret', 'user')).toBe(true);
+    expect(await copyNeedsPassword(source, 'owner-secret', 'owner', 'fresh-secret')).toBe(true);
+  });
+
+  it('agrees with the plan for every source shape', () => {
+    const permissions = { print: 'high', modify: true, copy: true, annotate: true, fillForms: true, accessibility: true, assemble: true } as const;
+    for (const needsPassword of [true, false]) {
+      for (const restricted of [true, false]) {
+        const info: EncryptionInfo = { supported: true, needsPassword, restricted, permissions: { ...permissions, copy: !restricted } };
+        for (const keep of [true, false]) {
+          const label = `needsPassword=${needsPassword} restricted=${restricted} keep=${keep}`;
+          const kind = copyProtection(info, keep);
+          if (!keepsProtection(info, keep)) {
+            expect(kind, label).toBe('none');
+            continue;
+          }
+          const plan = outputProtectionFor(info, needsPassword ? 'typed' : '', 'user');
+          expect(plan.ok, label).toBe(true);
+          if (plan.ok) expect(kind, label).toBe(plan.protection.userPassword === '' ? 'restrictions' : 'password');
+        }
+      }
+    }
   });
 });
