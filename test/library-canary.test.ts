@@ -214,3 +214,29 @@ describe('library canary 2: unlocking a file with a cross-reference stream loses
     expect(invalidObjectCount(unlocked)).toBe(0);
   });
 });
+
+describe('library canary 3: a password load decrypts a signature /Contents too (task 8.14, owner decision)', () => {
+  const CONTENTS = '5a'.repeat(48);
+
+  it('returns different bytes for a /Contents the file never encrypted, so protectPdf seals it like every other string', async () => {
+    const doc = await PDFDocument.create(LOAD);
+    doc.addPage(A4);
+    const ctx = doc.context;
+    const sig = ctx.register(ctx.obj({ Type: 'Sig', Filter: 'Sample.Handler', ByteRange: [0, 100, 200, 300], Contents: PDFHexString.of(CONTENTS) }));
+    doc.catalog.set(PDFName.of('MarkerSig'), sig);
+    doc.encrypt({ userPassword: 'user-secret', ownerPassword: 'owner-secret' });
+    const bytes = await doc.save({ useObjectStreams: false });
+
+    const contentsOf = (d: PDFDocument): string => {
+      const value = d.context.lookup(sig, PDFDict).get(PDFName.of('Contents'));
+      if (!(value instanceof PDFHexString)) throw new Error('/Contents is not a hex string');
+      return Array.from(value.asBytes(), (b) => b.toString(16).padStart(2, '0')).join('');
+    };
+    const raw = await PDFDocument.load(bytes, { ...LOAD, ignoreEncryption: true });
+    expect(contentsOf(raw)).toBe(CONTENTS);
+    // If this fails, the library now leaves a signature /Contents alone on a password load: the
+    // "encrypt everything" rule still holds, but re-check the round-trip tests for signed files.
+    const unlocked = await PDFDocument.load(bytes, { ...LOAD, password: 'user-secret' });
+    expect(contentsOf(unlocked)).not.toBe(CONTENTS);
+  });
+});

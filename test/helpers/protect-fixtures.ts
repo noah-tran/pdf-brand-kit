@@ -47,7 +47,7 @@ export const MARKERS = {
   nonAscii: 'Marker Naïve Café Q7',
 } as const;
 
-/** The unencrypted /Contents of the two signature dictionaries. They stay as written. */
+/** The /Contents of the two signature dictionaries. They are sealed like every other string. */
 export const SIG_CONTENTS_HEX = '5a'.repeat(48);
 export const UNTYPED_SIG_CONTENTS_HEX = '3c'.repeat(48);
 

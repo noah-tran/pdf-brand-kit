@@ -1,7 +1,7 @@
 // Encryption core: protect (TRD §5.5.4, TESTING-GUIDE §3.2, task 8.14).
 import { inspect } from 'node:util';
 import { createDecipheriv } from 'node:crypto';
-import { PDFBool, PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, PDFString, type PDFRef } from '@cantoo/pdf-lib';
+import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, PDFStream, PDFString, type PDFRef } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -22,7 +22,7 @@ import {
 } from '../src/core';
 import { includesBytes, patchBytes } from './helpers/bytes';
 import { BODY, XMP_TITLE, makeEncryptMetadataFalsePdf } from './helpers/encryption-fixtures';
-import { PROTECTED_FIXTURE, makeCustomHandlerPdf, makeProtectedPdf, makeTitledPdf, type ProtectedAlgorithm, type ProtectedPdfOptions } from './helpers/fixtures';
+import { PROTECTED_FIXTURE, encryptStrings, makeCustomHandlerPdf, makeProtectedPdf,makeTitledPdf, type ProtectedAlgorithm, type ProtectedPdfOptions } from './helpers/fixtures';
 import {
   MARKERS,
   SIG_CONTENTS_HEX,
@@ -232,8 +232,10 @@ describe('protectPdf: opens only with the password and shows everything', () => 
     }
     expect(after.has(hex(PDFHexString.fromText(MARKERS.nonAscii).asBytes()))).toBe(true); // UTF-16BE with a byte order mark
     // Everything the plain file held is still there once decrypted (the output adds only /Encrypt
-    // entries). The library also "decrypts" a signature's /Contents, which is never encrypted: skip those.
-    for (const s of before) if (s !== SIG_CONTENTS_HEX && s !== UNTYPED_SIG_CONTENTS_HEX) expect(after.has(s), s).toBe(true);
+    // entries), signature /Contents included: it is sealed like every other string.
+    for (const s of before) expect(after.has(s), s).toBe(true);
+    expect(after.has(SIG_CONTENTS_HEX)).toBe(true);
+    expect(after.has(UNTYPED_SIG_CONTENTS_HEX)).toBe(true);
   });
 
   it('does not change the input bytes, and two calls on the same input both work', async () => {
@@ -262,30 +264,27 @@ describe('protectPdf: no plaintext in the output', () => {
       const out = await protectPdf(await makeRichPlainPdf({ objectStreams }), protection('pw'));
       const raw = await PDFDocument.load(out, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: true });
       const encryptRef = raw.context.trailerInfo.Encrypt as PDFRef;
-      const allowed = new Set([SIG_CONTENTS_HEX, UNTYPED_SIG_CONTENTS_HEX]);
-      let sigContents = 0;
       for (const s of allStrings(raw)) {
         if (s.ref === `${encryptRef.objectNumber} 0`) continue; // /O /U /OE /UE /Perms
-        if (allowed.has(hex(s.bytes))) {
-          sigContents++;
-          continue;
-        }
         expect(s.bytes.length, `string in object ${s.ref}`).toBeGreaterThanOrEqual(32);
         expect(s.bytes.length % 16, `string in object ${s.ref}`).toBe(0);
       }
-      expect(sigContents).toBe(2);
     });
   }
 
-  it('the /Contents of signature dictionaries (typed and untyped) stays as written; their other strings are sealed', async () => {
+  it('the /Contents of signature dictionaries (typed and untyped) is sealed like every other string, and a reload with the password returns the exact bytes', async () => {
     const out = await protectPdf(await makeRichPlainPdf(), protection('pw'));
-    expect(holdsText(out, SIG_CONTENTS_HEX)).toBe(true);
-    expect(holdsText(out, UNTYPED_SIG_CONTENTS_HEX)).toBe(true);
+    expect(holdsText(out, SIG_CONTENTS_HEX)).toBe(false);
+    expect(holdsText(out, UNTYPED_SIG_CONTENTS_HEX)).toBe(false);
     for (const text of [MARKERS.sigReason, MARKERS.sigName, MARKERS.untypedSigReason]) expect(holdsText(out, text), text).toBe(false);
     const doc = await PDFDocument.load(out, { updateMetadata: false, throwOnInvalidObject: true, password: 'pw' });
-    const reasons = allStrings(doc).map((s) => new TextDecoder('latin1').decode(s.bytes));
+    const strings = allStrings(doc);
+    const reasons = strings.map((s) => new TextDecoder('latin1').decode(s.bytes));
     expect(reasons).toContain(MARKERS.sigReason);
     expect(reasons).toContain(MARKERS.untypedSigReason);
+    const hexes = strings.map((s) => hex(s.bytes));
+    expect(hexes).toContain(SIG_CONTENTS_HEX);
+    expect(hexes).toContain(UNTYPED_SIG_CONTENTS_HEX);
   });
 
   it('a protected output is always a full rewrite, even for an input saved as an incremental update', async () => {
@@ -899,6 +898,92 @@ describe('round trip unlock → stamp → protect', () => {
     const out = await protectPdf(await makeTitledPdf('Plain Title'), protection('pw'));
     expect((await readWithPdfjs(out, 'pw')).title).toBe('Plain Title');
   });
+});
+
+// ---------------------------------------------------------------------------------------------
+// A tampered source cannot make the output carry plaintext (owner decision: no exemption).
+// ---------------------------------------------------------------------------------------------
+
+describe('round trip: a source tampered to look like a signature', () => {
+  const kit = { ...DEFAULT_KIT, 'header-left': 'Stamped header' };
+  const stampCtx = { title: 'T', date: '2026-12-05', file: 'f', properties: {} };
+  const ALL = { printing: 'highResolution', modifying: true, copying: true, annotating: true, fillingForms: true, contentAccessibility: true, documentAssembly: true } as const;
+  const NOTE = 'Confidential Review Note Z9';
+  const SOURCE_TITLE = 'Source Title Secret Q2';
+
+  /** unlock → stamp → protect, the way the service will run it. */
+  async function flow(input: Uint8Array, password: string): Promise<Uint8Array> {
+    const info = (await inspectEncryption(input)) as EncryptionInfo;
+    const plan = outputProtectionFor(info, password);
+    if (!plan.ok) throw new Error('unexpected refusal');
+    const unlocked = await unlockPdf(input, password);
+    if (!unlocked.ok) throw new Error('unexpected unlock failure');
+    const stamped = await stampPdf(unlocked.bytes, kit, {}, stampCtx);
+    return protectPdf(stamped.bytes, plan.protection);
+  }
+
+  /** A protected source with a Title and a Text annotation, strings sealed per object like real producers do. */
+  async function protectedWithNote(algorithm: 'AES-256' | 'RC4-128'): Promise<{ bytes: Uint8Array; noteRef: PDFRef }> {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    doc.setTitle(SOURCE_TITLE);
+    const ctx = doc.context;
+    const noteRef = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Text', Rect: [72, 500, 92, 520], Contents: PDFHexString.fromText(NOTE) }));
+    doc.getPage(0).node.addAnnot(noteRef);
+    doc.encrypt({ userPassword: 'user-secret', ownerPassword: 'owner-secret', permissions: ALL, algorithm, allowWeakCryptography: algorithm === 'RC4-128' });
+    const security = ctx.security;
+    if (!security) throw new Error('encrypt() did not set up the security handler');
+    const encryptRef = ctx.trailerInfo.Encrypt;
+    for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+      if (ref === encryptRef) continue;
+      const fn = security.getEncryptFn(ref.objectNumber, ref.generationNumber);
+      if (obj instanceof PDFStream) encryptStrings(obj.dict, fn);
+      else if (obj instanceof PDFDict || obj instanceof PDFArray) encryptStrings(obj, fn);
+    }
+    return { bytes: await doc.save({ useObjectStreams: false }), noteRef };
+  }
+
+  async function rawUpdate(source: Uint8Array, change: (raw: PDFDocument) => void): Promise<Uint8Array> {
+    // The attacker never has the password: a raw view and an incremental update.
+    const raw = await PDFDocument.load(source, { ignoreEncryption: true, forIncrementalUpdate: true, updateMetadata: false });
+    change(raw);
+    return raw.save({ useObjectStreams: false });
+  }
+
+  it('a copy of the encrypted Title planted in a dictionary with /ByteRange and /Contents leaves nothing readable, and the ciphertext is not carried over', async () => {
+    const source = await makeProtectedPdf({ algorithm: 'AES-256', objectStreams: false });
+    expect(holdsText(source, PROTECTED_FIXTURE.title)).toBe(false);
+    let cipherHex = '';
+    const tampered = await rawUpdate(source, (raw) => {
+      const info = raw.context.lookup(raw.context.trailerInfo.Info, PDFDict);
+      const cipher = info.get(PDFName.of('Title'));
+      if (!(cipher instanceof PDFHexString)) throw new Error('fixture: the Title is not a hex string');
+      cipherHex = hex(cipher.asBytes());
+      raw.context.register(raw.context.obj({ ByteRange: [0, 0, 0, 0], Contents: PDFHexString.of(cipherHex) }));
+    });
+    expect(cipherHex).not.toBe('');
+
+    const out = await flow(tampered, 'user-secret');
+    expect(holdsText(out, PROTECTED_FIXTURE.title)).toBe(false);
+    const rawOut = await PDFDocument.load(out, { updateMetadata: false, ignoreEncryption: true });
+    expect(allStrings(rawOut).some((s) => hex(s.bytes) === cipherHex)).toBe(false);
+    // Nothing but the right password reads the title.
+    expect(await pdfjsRefusal(out)).toBe('PasswordException');
+    expect((await readWithPdfjs(out, 'user-secret')).title).toBe(PROTECTED_FIXTURE.title);
+  });
+
+  for (const algorithm of ['RC4-128', 'AES-256'] as const) {
+    it(`${algorithm}: /ByteRange [] added to a Text annotation does not leave its comment readable`, async () => {
+      const { bytes: source, noteRef } = await protectedWithNote(algorithm);
+      expect(holdsText(source, NOTE)).toBe(false);
+      const tampered = await rawUpdate(source, (raw) => raw.context.lookup(noteRef, PDFDict).set(PDFName.of('ByteRange'), raw.context.obj([])));
+      const out = await flow(tampered, 'user-secret');
+      expect(holdsText(out, NOTE)).toBe(false);
+      expect(holdsText(out, SOURCE_TITLE)).toBe(false);
+      const doc = await PDFDocument.load(out, { updateMetadata: false, throwOnInvalidObject: true, password: 'user-secret' });
+      expect(allStrings(doc).some((s) => hex(s.bytes) === hex(PDFHexString.fromText(NOTE).asBytes()))).toBe(true);
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------------------------

@@ -493,17 +493,6 @@ function isStringObject(value: PDFObject | undefined): value is StringObject {
   return value instanceof PDFString || value instanceof PDFHexString;
 }
 
-/**
- * A signature or document time-stamp dictionary. Its /Contents is the one string the standard never
- * encrypts (ISO 32000-1 §7.6.2). The /Type entry is optional, so a /ByteRange next to a /Contents
- * string counts too.
- */
-function isSignatureDict(dict: PDFDict): boolean {
-  const type = dict.lookup(name('Type'));
-  if (type === name('Sig') || type === name('DocTimeStamp')) return true;
-  return dict.lookup(name('ByteRange')) instanceof PDFArray && isStringObject(dict.get(name('Contents')));
-}
-
 /** The dictionary or array that holds an indirect object's direct values (a stream's own dictionary included). */
 function containerOf(obj: PDFObject): Container | null {
   if (obj instanceof PDFStream) return obj.dict;
@@ -514,16 +503,17 @@ function containerOf(obj: PDFObject): Container | null {
 /**
  * Visit every string held directly in `root`, through nested direct dictionaries and arrays (no
  * recursion, so a deeply nested file cannot exhaust the stack). Strings behind a reference belong to
- * their own indirect object. `visit` may return a replacement. A signature's /Contents is skipped.
+ * their own indirect object. `visit` may return a replacement. No string is exempt: a signature's
+ * /Contents is sealed like every other (owner decision: the standard leaves it in the clear, but a
+ * dictionary that merely looks like a signature must not be able to carry plaintext or move a
+ * ciphertext out of the file, and a full rewrite voids the signature anyway).
  */
 function mapStrings(root: Container, visit: (value: StringObject) => PDFObject | void): void {
   const pending: Container[] = [root];
   for (let node = pending.pop(); node; node = pending.pop()) {
     if (node instanceof PDFDict) {
-      const signature = isSignatureDict(node);
       for (const [key, value] of node.entries()) {
         if (isStringObject(value)) {
-          if (signature && key === name('Contents')) continue;
           const next = visit(value);
           if (next) node.set(key, next);
         } else if (value instanceof PDFDict || value instanceof PDFArray) {
