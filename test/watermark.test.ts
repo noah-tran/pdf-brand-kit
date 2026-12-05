@@ -8,7 +8,7 @@ import { DEFAULT_KIT, applyNoteOverrides, parseKit, stampPdf, type Kit, type Sta
 import { A4, A4_LANDSCAPE, LETTER, makeGeometryPdf, makePdf, type PageSpec } from './helpers/fixtures';
 import { extractText } from './helpers/pdfjs';
 import { makePng, makePngRgba } from './helpers/png';
-import { extractImageBoxes, type SnapshotImage } from './helpers/snapshot';
+import { extractImageBoxes, type ImageBox } from './helpers/snapshot';
 
 const ctx: StampContext = { title: 'Watermark Title', date: '2026-12-04', file: 'fixture', properties: {} };
 const near = (actual: number, expected: number, tol = 0.5) => expect(Math.abs(actual - expected)).toBeLessThanOrEqual(tol);
@@ -43,7 +43,7 @@ function visible(spec: PageSpec): [number, number] {
 }
 
 /** The one image drawn on page 1; fails when there are none or several. */
-async function onlyImage(bytes: Uint8Array): Promise<SnapshotImage> {
+async function onlyImage(bytes: Uint8Array): Promise<ImageBox> {
   const boxes = (await extractImageBoxes(bytes))[0] ?? [];
   expect(boxes).toHaveLength(1);
   return boxes[0]!;
@@ -166,6 +166,30 @@ describe('image watermark geometry', () => {
     near(box.x + box.width / 2, LETTER[1] / 2);
     near(box.y + box.height / 2, LETTER[0] / 2);
   });
+});
+
+describe('rotation direction', () => {
+  // A positive angle turns the watermark counter-clockwise on screen, a negative one clockwise.
+  // The bounding box of an image is the same for +a and -a, so the direction is read from the
+  // drawing matrix (images) and the text matrix (text) as pdf.js reports them.
+  const turn = (angle: number) => ((angle + 540) % 360) - 180; // to the range -180 to 180
+
+  for (const rotate of [0, 90, 180, 270] as const) {
+    for (const angle of [30, -30, 45, -45]) {
+      it(`image turns ${angle} degrees counter-clockwise on a page with /Rotate ${rotate}`, async () => {
+        const stamped = await stampPdf(await makePdf([{ size: A4, rotate }]), imageKit({ 'watermark-angle': angle }), assets, ctx);
+        near(turn((await onlyImage(stamped.bytes)).angle), angle, 0.01);
+      });
+
+      it(`text turns ${angle} degrees counter-clockwise on a page with /Rotate ${rotate}`, async () => {
+        const kit = imageKit({ 'watermark-image': '', 'watermark-text': 'DRAFT', 'watermark-angle': angle });
+        const [page] = await extractText((await stampPdf(await makePdf([{ size: A4, rotate }]), kit, {}, ctx)).bytes);
+        const item = page!.items.find((t) => t.str === 'DRAFT');
+        expect(item).toBeDefined();
+        near(turn(item!.angle), angle, 0.01);
+      });
+    }
+  }
 });
 
 describe('image watermark look', () => {
