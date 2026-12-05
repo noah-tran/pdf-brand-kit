@@ -185,6 +185,36 @@ export function restrictKit(kit: Kit, perms: FeaturePermissions): Kit {
   };
 }
 
+/** The line the stamp dialog shows when the stamped copy gets a cover page. */
+export const COVER_ADDED_TEXT = 'Adds a cover page';
+
+/** What the stamp dialog shows and tells the preview pager about the cover of one stamp. */
+export interface CoverState {
+  /** The kit that is stamped: `kit` after `restrictKit` (D29), so no cover for an owner who forbids inserting pages. */
+  kit: Kit;
+  /** Pages in front of the input in the stamped copy: 1 with a cover, else 0. The preview pager adds it to the PDF's own page numbers. */
+  coverPages: 0 | 1;
+  /** "Adds a cover page" only when the stamp really adds a cover; never for a source that denies it. */
+  line: string | null;
+  /** The D29 note, only when the kit (with the note overrides) wants a cover and the owner forbids it. */
+  note: string | null;
+}
+
+/**
+ * The dialog's cover decision. `kit` is the resolved kit (kit file plus note overrides); `source` is the
+ * unlocked protected PDF's info, or null for a file that is not encrypted.
+ */
+export function coverState(source: EncryptionInfo | null, kit: Kit): CoverState {
+  const restricted = restrictKit(kit, featurePermissions(source));
+  const added = restricted.cover;
+  return {
+    kit: restricted,
+    coverPages: added ? 1 : 0,
+    line: added ? COVER_ADDED_TEXT : null,
+    note: featureState(source, kit).coverNote,
+  };
+}
+
 /** The "Overwrite original" row: protected and signed PDFs are always stamped to a new file (D13). */
 export function overwriteRule(flags: { protectedSource: boolean; signed: boolean }, signedNote: string): { disabled: boolean; note: string | null } {
   if (flags.protectedSource) return { disabled: true, note: PROTECTED_OVERWRITE_NOTE };
