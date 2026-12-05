@@ -2,7 +2,7 @@ Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-06
-Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states", approved by the owner on 2026-12-05; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged. 2026-12-05 Flow 7 updated for owner decisions D28 (new open password) and D29 (shrink and cover permissions). 2026-12-06 (owner-approved) Flow 7 and the Flow 7 state-matrix row matched to the code (refused files are refused before the password step; "Unlocking…" shown under the field, or on the message line for an owner-only file), Flow 11 step 3 (the dialog cannot change note overrides), and a new "Messages in 0.2.0" list with the exact user-facing strings of the password dialog, the letterhead and watermark image notes, the cover and shrink warnings, the kit editor letterhead pickers and the kit export and import notices.
+Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states", approved by the owner on 2026-12-05; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged. 2026-12-05 Flow 7 updated for owner decisions D28 (new open password) and D29 (shrink and cover permissions). 2026-12-06 (owner-approved) Flow 7 and the Flow 7 state-matrix row matched to the code (refused files are refused before the password step; "Unlocking…" shown under the field, or on the message line for an owner-only file), Flow 11 step 3 (the dialog cannot change note overrides), and a new "Messages in 0.2.0" list with the exact user-facing strings of the password dialog, the letterhead and watermark image notes, the cover and shrink warnings, the kit editor letterhead pickers and the kit export and import notices. 2026-12-06 (owner-approved, later) the result notice suffixes ("(password-protected)" only for a copy that needs a password, "(restrictions kept)"), the `band-fit` warning, the kit editor cleanup of unused file copies (Flow 10 step 9) and its two notices matched to the code.
 
 # Application Flow — Brand Kit
 
@@ -211,7 +211,7 @@ Preview      [ page image ]
 5. If the password entered is the PDF's owner password and the PDF also has an open password (D28), the dialog asks for a new one: "You entered the owner password. Choose an open password for the branded copy, so the owner password is not shared." It has a masked field ("New open password"), **Cancel** and **Continue**. An empty field shows "Enter a new password." The owner password itself is refused: "Use a different password from the owner password." So is a password that the PDF's own check cannot tell apart from it (the check reads only the first characters of a long password), for example the owner password with more characters added at the end.
 6. Then the normal dialog appears (Flow 2, step 3) with a **Protection** row: "Keep password protection", on by default, with "The branded copy opens with the password you entered and keeps this PDF's restrictions." (with a new open password from step 5: "The branded copy opens with the new password you chose and keeps this PDF's restrictions.") If the PDF restricts anything (printing, copying, …), the toggle cannot be turned off and says why. A protected PDF that opens without a password (owner restrictions only) skips the password step and step 5; it shows "The branded copy opens without a password and keeps this PDF's restrictions." If the PDF restricts anything, the toggle's note reads "It cannot be turned off because this PDF restricts printing, copying or other uses." When the PDF's owner does not allow changing annotations, **Shrink content to make room** is off and disabled: "This PDF's owner does not allow moving annotations, so content shrink is off." When the owner does not allow inserting pages, a kit cover is skipped: "This PDF's owner does not allow inserting pages, so the cover is left out." (D29)
 7. "Overwrite original" is off and disabled: "Protected PDFs are always stamped to a new file."
-8. **Stamp** writes `report (branded).pdf`. Notice: "Stamped → report (branded).pdf (password-protected)", with **Open**.
+8. **Stamp** writes `report (branded).pdf`. Notice: "Stamped → report (branded).pdf (password-protected)", with **Open**. The suffix says what the copy needs: "(password-protected)" only when it needs a password to open; "(restrictions kept)" for a copy that keeps the source's restrictions but has no open password (a source with an owner password only); nothing when protection is not kept.
 9. Closing the dialog forgets the password and the unlocked copy. Stamping the same file again asks again.
 
 The new-PDF notice (Flow 3) still skips protected PDFs.
@@ -227,7 +227,7 @@ The new-PDF notice (Flow 3) still skips protected PDFs.
 #### Flow 9 — Make room for the stamp (F14, F15)
 
 1. The dialog checks every page for text in the bands the kit will draw: "Checking pages for overlap… 12 of 40". Stamp is disabled during the check; **Skip check** ends it.
-2. Overlaps are listed per band with page numbers: "Existing text overlaps the header band on pages 1–3, 9." Each page number shows that page in the preview.
+2. Overlaps are listed per band with page numbers: "Existing text overlaps the header band on pages 1–3, 9." Each page number shows that page in the preview. Separately, when the stamp's own header or footer items overlap each other or run past the page edge (a long `{title}` or `{file}`, a narrow page), the Warnings area also shows "Header items overlap or run past the page edge on pages 1–4. Shorten the text or use a smaller font size." (or "Footer items…"), with page numbers that show the page. Nothing is moved or shortened; the width of the stamp's text is measured as drawn, without kerning. For a PDF over 10 MB, and for **Stamp** on the new-PDF notice when it stamps without opening the dialog, the warning appears only in the result notice.
 3. The user turns on **Shrink content to make room** (or the kit has it on). The preview updates: the page content is scaled down and centered so it starts below the header band and ends above the footer band; header, footer, watermark and letterhead keep their size. The overlap list is recomputed for the shrunk pages without reading the PDF again.
 4. If the check hit its time limit: "Checked 85 of 300 pages (time limit). Later pages were not checked."
 5. Shrink is set per kit in the editor (**Make room**) or per note (`brand-shrink-content: true`); the dialog toggle applies to this stamp only.
@@ -242,6 +242,7 @@ The new-PDF notice (Flow 3) still skips protected PDFs.
 6. **Watermark**: an optional image (copied into `assets/`), its width in percent of the page, and "Watermark on the first page".
 7. **Pages**: "Mirror left and right on even pages".
 8. **Save** writes `kit.md` with `brand-kit-schema: 2`. Exporting the kit (Flow 5) carries the letterhead PDFs and the images in the `.brandkit.json` file.
+9. Files copied into `assets/` by a picker (logo, watermark image or letterhead; the logo picker, which 0.1.x already had, does the same) are cleaned up when the editor closes, whether by **Cancel**, the close button or after **Save**. Each copy that the kit on disk does not use (the saved kit, or the kit as loaded when nothing was saved) is moved to the trash, following Obsidian's **Deleted files** setting. A file that was already in `assets/` before the editor opened is never removed, and neither is a file picked from under the kit's own `assets/` folder, which is used in place. A letterhead pick that cannot be used (for example a password-protected PDF) is removed at once, its field is cleared and a notice gives the reason (see Messages in 0.2.0). If a file cannot be moved to the trash, a notice says so: "Could not remove the unused file "<path>": <reason>". **Save** is disabled while a file is being copied or read and while the kit is being saved, so a file that may still be rejected is never written into `kit.md`.
 
 #### Flow 11 — Preview pages (F24)
 
@@ -255,7 +256,8 @@ The new-PDF notice (Flow 3) still skips protected PDFs.
 | --- | --- | --- |
 | Kit editor (modal) | New sections Pages, Make room, Letterhead and Cover; Watermark gains an image and a first-page option | Template size and page count; inline errors for files |
 | Stamp dialog (modal) | Password step; Protection row; signature warning; shrink toggle; overlap progress and page lists; pager | Protection and signature state; pages checked; current page |
-| Notices | The result notice adds "(password-protected)" when protection is kept | Result and output path |
+| Notices | The result notice adds "(password-protected)" when the copy needs a password to open, or "(restrictions kept)" when it keeps restrictions only | Result and output path |
+| Notices | The kit editor tells about a rejected letterhead pick and about an unused file it could not remove | Reason, or the file path |
 
 #### State matrix in 0.2.0
 
@@ -265,8 +267,8 @@ The new-PDF notice (Flow 3) still skips protected PDFs.
 | Stamp dialog: overlap check | The kit draws no band → no check, no message | "Checking pages for overlap… N of M" (Stamp disabled, **Skip check**) | The check fails → skipped silently, as in v0.1. Time limit → "Checked N of M pages (time limit)" |
 | Stamp dialog: signature | — | — | Signed, certified, or signed and protected → the warnings of Flow 8 |
 | Stamp dialog: preview | — | A spinner while a page renders | "Preview unavailable" (never blocks Stamp); over 10 MB → the v0.1 message |
-| Stamp dialog: stamping | — | "Stamping…" notice for files over 5 MB | Shrink left a page unchanged → warning with the page number. A letterhead or the watermark image is missing → a note, and the stamp goes on without it. Protecting the copy failed → "Could not protect the branded copy, so nothing was written." |
-| Kit editor: Letterhead | "No letterhead" | "Reading the letterhead…" | File missing; not a PDF; password-protected ("Save an unprotected copy of the letterhead first."); first page empty. More than one page → info "Only the first page is used." |
+| Stamp dialog: stamping | — | "Stamping…" notice for files over 5 MB | Header or footer items overlap or run past the page edge → a `band-fit` warning per band with the pages, and the stamp is still written. Shrink left a page unchanged → warning with the page number. A letterhead or the watermark image is missing → a note, and the stamp goes on without it. Protecting the copy failed → "Could not protect the branded copy, so nothing was written." |
+| Kit editor: Letterhead | "No letterhead" | "Reading the letterhead…" (Save disabled) | File missing; not a PDF; password-protected ("Save an unprotected copy of the letterhead first."); first page empty. More than one page → info "Only the first page is used." A file the editor has just copied in that is rejected is removed at once with a notice, and the field is cleared. |
 | Kit editor: Watermark image | "No image: the text watermark is used" | — | File missing; not PNG or JPG |
 | Kit editor: Make room | "0 = automatic" | — | Outside 0–100 mm → inline error, Save disabled |
 | Kit editor: Cover | Cover off | — | An unknown placeholder is a warning only, as in header slots |
@@ -283,7 +285,7 @@ The exact texts that the code shows. `<path>` is the file's path relative to the
 | New open password step, empty field | "Enter a new password." |
 | Protection row, source with owner restrictions only | "The branded copy opens without a password and keeps this PDF's restrictions." |
 | Protection row, toggle locked | "It cannot be turned off because this PDF restricts printing, copying or other uses." |
-| Result notice | "Stamped → <file name>", with " (password-protected)" added when the copy is protected |
+| Result notice | "Stamped → <file name>", with " (password-protected)" added when the copy needs a password to open and " (restrictions kept)" when it keeps restrictions but has no open password |
 | Protecting the copy failed | "Could not protect the branded copy, so nothing was written." For a PDF that claims PDF/A conformance, this is followed by "This PDF claims PDF/A conformance, which forbids encryption." |
 
 **Stamp dialog: letterhead and watermark image** (warnings and notes in the Warnings area; none has a "Page N:" prefix). A letterhead that is not there or is not a PDF is noted before stamping; one that cannot be used is reported by the stamp:
@@ -312,6 +314,7 @@ The exact texts that the code shows. `<path>` is the file's path relative to the
 | Page scale is not 1 | "The page scale (/UserUnit) is not 1 on <pages>. The stamp is sized in normal units, so it may look larger or smaller in viewers that apply the scale." |
 | Unreadable annotation list | "<Pages>: an unreadable annotation list was removed." (first letter capitalized) |
 | Overlap check | "Checking pages for overlap… N of M"; "Checked N of M pages (time limit). Later pages were not checked."; "Overlap check skipped after N of M pages."; "Overlap check skipped."; "Existing text overlaps the header band on <pages>." |
+| Header or footer items do not fit | "Header items overlap or run past the page edge on <pages>. Shorten the text or use a smaller font size." (footer: "Footer items overlap or run past the page edge on <pages>. Shorten the text or use a smaller font size."). One warning per band, none when no page is affected |
 
 **Kit editor: letterhead pickers** (`src/core/letterhead-field.ts`):
 
@@ -323,6 +326,13 @@ The exact texts that the code shows. `<path>` is the file's path relative to the
 | File not found | "Letterhead file not found in the kit folder." / "First-page letterhead file not found in the kit folder." |
 | File cannot be used | "This file cannot be used: <reason>." with the reasons above; a password-protected file adds " Save an unprotected copy of the letterhead first." |
 | File is fine | The size and page count, for example "A4 portrait (210 × 297 mm), 1 page"; with more pages, "…, 3 pages. Only the first page is used." |
+
+**Kit editor: files copied into `assets/`** (`src/obsidian/kit-editor-modal.ts`):
+
+| Case | Text |
+| --- | --- |
+| A letterhead pick that cannot be used is removed at once and the field is cleared | A notice (10 seconds) with the field's error text: "This file cannot be used: <reason>." with the reasons above; a password-protected file adds " Save an unprotected copy of the letterhead first." |
+| A file the editor copied in could not be moved to the trash | "Could not remove the unused file "<path>": <reason>" |
 
 **Kit export and import notices** (`src/obsidian/kit-sharing.ts`, `src/core/kit-package.ts`):
 

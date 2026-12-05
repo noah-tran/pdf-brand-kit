@@ -2,7 +2,7 @@ Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-06
-Change log: 2026-12-05 added §3 "Release 0.2.0 additions", approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 strategy, unchanged. 2026-12-06 (owner-approved) §3.1, §3.3, §3.4 and S17 of §3.5 matched to the implemented performance tests (own Vitest project `perf`, per-test fixtures, median of 3 runs, measured numbers) and to the five canary tests.
+Change log: 2026-12-05 added §3 "Release 0.2.0 additions", approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 strategy, unchanged. 2026-12-06 (owner-approved) §3.1, §3.3, §3.4 and S17 of §3.5 matched to the implemented performance tests (own Vitest project `perf`, per-test fixtures, median of 3 runs, measured numbers) and to the five canary tests. 2026-12-06 (owner-approved, later) §3.2 (band fit, asset cleanup and the result notice tests) and §3.5 (S18 to S20, L6, K6 to K8) updated for the `band-fit` warning, the kit editor's cleanup of unused file copies and the "(restrictions kept)" notice.
 
 # Testing Guide — Brand Kit
 
@@ -144,6 +144,12 @@ All of these run in `npm test` and in CI.
 
 **Watermark and mirroring.** The image is centered with the set width, angle and opacity on every fixture page; a PNG keeps its alpha; `first-page-watermark: false` hides any watermark on page 1 only; a missing image gives a note and no watermark. With mirroring, even pages swap slots, logo and side bands.
 
+**Band fit** (`test/band-fit.test.ts`). A long title in a header slot, a centered text past the edge of A5, a footer with its own wording, both bands in one run (header first), narrow pages (A6, a card) with short text, and a logo that meets a text each give one `band-fit` warning per band with the pages; the default kit on A4, with and without a logo, and on the real exports gives none. Mirrored even pages, a cover (pages are the input PDF's own), `/Rotate 90` and a CropBox are measured as drawn. Text is measured by its drawn width without kerning. `bandItemsCollide` ignores overlaps of 0.5 pt or less, needs the items to overlap in height too, and flags an item past any edge. The message splits into clickable page numbers.
+
+**Kit editor assets** (`test/asset-cleanup.test.ts`, `test/kit-editor-assets.test.ts`). `assetsToRemove` lists a copy that no kept field refers to, never a path that was not copied this session, compares paths without regard to case, slash style or a leading `./`, and lists each file once. With the real editor and store over a stub vault: Cancel trashes this session's copy and keeps a file that was already in `assets/`; Save then close keeps the saved copy and trashes the replaced ones; a close while a copy or the write of `kit.md` is running removes only what the saved kit does not use; a rejected letterhead is dropped at once while another copy in flight stays tracked; a failed trash keeps the path tracked for the next pass; a partial copy after a failed write is removed; Save waits while a copy is written, and a second Save during a save does nothing.
+
+**Result notice** (`test/password-flow.test.ts`, `test/password-flow-integration.test.ts`). `copyProtection` says "password" only when the copy needs a password to open, "restrictions" for an owner-only source (even when the toggle says no, because the toggle is locked on a restricted source) and "none" when an unrestricted source drops protection; `resultNoticeText` adds the matching suffix.
+
 **Letterhead.** One Form XObject per template in the output; `under` is the first stream of `/Contents`, `over` comes before the watermark; `fit` and `stretch` positions; a template with `/Rotate 90` and a CropBox comes out upright; the first-page template and `first-page-letterhead: false`; one `letterhead-size` warning on aspect mismatch; at stamp time, missing, protected, empty and unreadable templates are skipped with a note naming the reason, and `inspectLetterhead` reports the same errors for the editor.
 
 **Cover.** Title wrapping and shrinking, placeholders and WinAnsi warnings on the cover; no header, footer, page number or letterhead on it; the watermark when on; page numbers and parity exclude it; page labels added, shifted, or left alone with a warning; bookmarks and links still resolve to the same page objects.
@@ -194,6 +200,9 @@ Same set-up as §2.4. Use sample files only (D25 covers the owner's real files).
 - [ ] S15 Export with Minimal margins → overlap warning; shrink on → the warning is gone; links and bookmarks still land on their headings.
 - [ ] S16 Shrink on a document with a landscape (rotated) page → content scaled and centered on every page; stamp upright.
 - [ ] S17 A 200-page PDF → progress "Checking pages for overlap… N of M" shows and Stamp stays disabled; the check ends within 10 s (`OVERLAP_BUDGET_MS`) or says "Checked N of M pages (time limit). Later pages were not checked."; **Skip check** ends it earlier with "Overlap check skipped after N of M pages."
+- [ ] S18 A header slot with a very long title (for example 130 characters in `{title}`), or an A6 page with text in all three header slots → one warning "Header items overlap or run past the page edge on pages …" with the page numbers as links; a click shows that page in the preview; nothing is moved; Stamp still works. A footer slot gives "Footer items …".
+- [ ] S19 The stamp dialog's **Output name** field uses the full width of its row and shows a long name in full.
+- [ ] S20 Owner-only PDF (restrictions, no open password) → the result notice reads "Stamped → … (restrictions kept)". A PDF with an open password → "(password-protected)". With protection turned off on a PDF without restrictions → no suffix.
 
 **Watermark and pages**
 
@@ -209,7 +218,13 @@ Same set-up as §2.4. Use sample files only (D25 covers the owner's real files).
 - [ ] L3 An A4 template on a Letter PDF → fits without distortion; Stretch fills the page.
 - [ ] L4 A scanned PDF → "Under the content" is hidden by the scan; "Over the content" shows it.
 - [ ] L5 Export the kit, import it into a second vault → same output.
-- [ ] L6 A protected template → inline error in the editor; Save disabled.
+- [ ] L6 A protected template that is already in the kit → inline error in the editor; Save disabled. Picking a protected template is covered by K8.
+
+**Kit editor files**
+
+- [ ] K6 Open a kit with a logo, letterhead and watermark image → each file row shows its description in full width, with the path field and buttons on the line below; the rows stay readable when the modal is narrow.
+- [ ] K7 Pick a letterhead from disk, then press **Cancel** (or the close button) → no new file is left in the kit's `assets/` folder (the trash holds it, following Obsidian's **Deleted files** setting). Repeat with a letterhead that was already in `assets/` before the editor opened → that file stays. Pick two files in a row and **Save** → only the second stays.
+- [ ] K8 Pick a password-protected PDF as the letterhead, from the vault or from disk → it disappears from `assets/` at once, the field is empty and a notice gives the reason ("This file cannot be used: it is password-protected. Save an unprotected copy of the letterhead first."); a file that was already in the kit and is protected is not removed. Save is disabled while a file is being copied.
 
 **Cover**
 
