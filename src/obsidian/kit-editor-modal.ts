@@ -120,6 +120,8 @@ export class KitEditorModal extends Modal {
   /** Paths reserved by a copy that is still being written. Not in `copiedAssets` yet, so no removal pass touches them. */
   private readonly pendingCopies = new Set<string>();
   private closed = false;
+  /** A save is running (or has finished and the editor is closing): Save does nothing meanwhile. */
+  private saving = false;
   private readOnly = false;
   private parseIssues: FieldError[] = [];
   private readonly fieldErrors = new Map<string, HTMLElement>();
@@ -870,7 +872,7 @@ export class KitEditorModal extends Modal {
       errors.length === 0 ? '' : `Fix ${errors.length} problem${errors.length === 1 ? '' : 's'} to save.` +
         (unplaced.length > 0 ? ` ${unplaced.map((e) => `${e.key}: ${e.message}`).join(' ')}` : ''),
     );
-    this.saveButton?.setDisabled(errors.length > 0 || this.readOnly || this.isReadingFiles());
+    this.saveButton?.setDisabled(errors.length > 0 || this.readOnly || this.isReadingFiles() || this.saving);
   }
 
   /** True while a file is being copied in or a letterhead is being read: Save waits, because the file may turn out to be unusable. */
@@ -880,6 +882,10 @@ export class KitEditorModal extends Modal {
 
   private async save(): Promise<void> {
     if (this.errors().length > 0 || this.readOnly || this.isReadingFiles()) return;
+    // One save at a time: a second one would have its own snapshot, and `savingKit` holds only one.
+    if (this.saving) return;
+    this.saving = true;
+    this.saveButton?.setDisabled(true);
     // What is written is what counts as saved: a field that changes while the save runs is not part of it.
     const toSave = { ...this.kit };
     // Until the write ends, kit.md may already refer to these files: a close or a rejected re-read must not remove them.
@@ -888,11 +894,14 @@ export class KitEditorModal extends Modal {
       await this.plugin.store.save(this.kitId, toSave);
     } catch (e) {
       this.savingKit = null;
+      this.saving = false;
       new Notice(`Could not save the kit: ${errorMessage(e)}`);
       // The editor may have been closed while the write ran: its close pass kept these files, so run it again.
       if (this.closed) void this.removeUnusedAssets();
+      else this.revalidate(); // enables Save again
       return;
     }
+    // `saving` stays set: the editor closes next, and nothing may save again.
     this.savedKit = toSave;
     this.savingKit = null;
     await this.plugin.ensureDefaultKit(this.kitId);

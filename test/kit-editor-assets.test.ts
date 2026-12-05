@@ -386,6 +386,37 @@ describe('kit editor: files copied into assets/', () => {
     expect(index.has(asset('lh.pdf'))).toBe(true);
   });
 
+  it('S1: a second Save while the first still writes does nothing: one write, the saved file stays, the unsaved copy goes', async () => {
+    const { m, index, ctl } = setup();
+    await pickLogo(m, 'a.png');
+    const g1 = gate();
+    ctl.saveGate = g1.p;
+    const save1 = m.save(); // snapshot: logo a, the write is slow
+    await flush();
+    ctl.saveGate = null;
+    await pickLogo(m, 'b.png'); // the editor is still open: another logo
+    expect(m.kit.logo).toBe('assets/b.png');
+    await m.save(); // the second click
+    g1.open();
+    await save1;
+    await settle();
+    expect(ctl.saved.map((k) => k.logo)).toEqual(['assets/a.png']);
+    expect(index.has(asset('a.png'))).toBe(true);
+    expect(index.has(asset('b.png'))).toBe(false); // not saved: removed with the close
+  });
+
+  it('a failed save lets the user save again', async () => {
+    const { m, index, ctl } = setup();
+    await pickLogo(m, 'a.png');
+    ctl.saveFails = true;
+    await m.save();
+    ctl.saveFails = false;
+    await m.save();
+    await settle();
+    expect(ctl.saved.map((k) => k.logo)).toEqual(['assets/a.png', 'assets/a.png']);
+    expect(index.has(asset('a.png'))).toBe(true);
+  });
+
   it('a write that fails after creating the file removes that partial copy and reports the error', async () => {
     const { m, index, ctl } = setup();
     ctl.partialWrite = true;
