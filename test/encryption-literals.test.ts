@@ -3,12 +3,12 @@
 // hold the escaped form, so written back it was read as PDF syntax. `unlockPdf` must return every
 // string byte for byte, never let a value add syntax to the file, and leave the strings of object
 // streams alone (they are already right).
-import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFString } from '@cantoo/pdf-lib';
+import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, PDFString } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KIT, inspectEncryption, outputProtectionFor, protectPdf, stampPdf, unlockPdf, type EncryptionInfo, type UnlockResult } from '../src/core';
 import { ascii, concatBytes, objectStartOf } from './helpers/bytes';
-import type { ProtectedAlgorithm } from './helpers/fixtures';
+import { ALL_PERMISSIONS, type ProtectedAlgorithm } from './helpers/fixtures';
 import {
   OPEN_PASSWORD,
   PLACES,
@@ -204,5 +204,48 @@ describe('round trip: unlock, stamp, protect', () => {
         expect(await readWithPdfjs(out, OPEN_PASSWORD)).toBe(await readWithPdfjs(source, OPEN_PASSWORD));
       });
     }
+  }
+});
+
+describe('an object that shares the number of /Encrypt but not its generation is an ordinary object', () => {
+  const INJECTION = 'en)/PageMode/UseOutlines/Injected(yes';
+
+  /** The /Encrypt dictionary is object E; this file also has an object "E 1" (a plain dictionary, or the catalog itself). */
+  async function build(algorithm: ProtectedAlgorithm, asCatalog: boolean): Promise<Uint8Array> {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    const ctx = doc.context;
+    doc.encrypt({ userPassword: OPEN_PASSWORD, ownerPassword: 'o', permissions: ALL_PERMISSIONS, algorithm, allowWeakCryptography: algorithm.startsWith('RC4') });
+    const security = ctx.security;
+    if (!security) throw new Error('encrypt() did not set up the security handler');
+    const encryptNumber = (ctx.trailerInfo.Encrypt as PDFRef).objectNumber;
+    const ref = PDFRef.of(encryptNumber, 1);
+    const literal = PDFString.of(escapeLiteral(security.getEncryptFn(encryptNumber, 1)(textBytes(INJECTION))));
+    if (asCatalog) {
+      ctx.assign(ref, ctx.obj({ Type: 'Catalog', Pages: doc.catalog.get(PDFName.of('Pages')), Lang: literal }));
+      ctx.trailerInfo.Root = ref;
+    } else {
+      ctx.assign(ref, ctx.obj({ Note: literal }));
+      doc.catalog.set(PDFName.of('Other'), ref);
+    }
+    return doc.save({ useObjectStreams: false });
+  }
+
+  for (const algorithm of ['RC4-128', 'AES-256'] as const) {
+    it(`${algorithm}: a plain object "E 1" keeps its keys and its text`, async () => {
+      const unlocked = expectOk(await unlockPdf(await build(algorithm, false), OPEN_PASSWORD));
+      const doc = await PDFDocument.load(unlocked, { ...LOAD, throwOnInvalidObject: true });
+      const other = doc.context.lookup(doc.catalog.get(PDFName.of('Other')), PDFDict);
+      expect(other.keys().map((k) => k.asString())).toEqual(['/Note']);
+      expect(Array.from((other.get(PDFName.of('Note')) as PDFHexString).asBytes())).toEqual(Array.from(textBytes(INJECTION)));
+      expect(doc.catalog.has(PDFName.of('PageMode'))).toBe(false);
+    });
+
+    it(`${algorithm}: a catalog that is "E 1" cannot gain keys`, async () => {
+      const unlocked = expectOk(await unlockPdf(await build(algorithm, true), OPEN_PASSWORD));
+      const doc = await PDFDocument.load(unlocked, { ...LOAD, throwOnInvalidObject: true });
+      expect(doc.catalog.keys().map((k) => k.asString()).sort()).toEqual(['/Lang', '/Pages', '/Type']);
+      expect(Array.from((doc.catalog.get(PDFName.of('Lang')) as PDFHexString).asBytes())).toEqual(Array.from(textBytes(INJECTION)));
+    });
   }
 });

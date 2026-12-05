@@ -725,7 +725,7 @@ function repairDecryptedLiterals(doc: PDFDocument, raw: PDFDocument): void {
 
   const pending: Array<[PDFRef, PDFObject]> = [];
   for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
-    if (encryptRef instanceof PDFRef && ref.objectNumber === encryptRef.objectNumber) continue;
+    if (encryptRef instanceof PDFRef && refKey(ref) === refKey(encryptRef)) continue;
     if (isContainerStream(obj) || !topLevel.has(refKey(ref))) continue;
     pending.push([ref, obj]);
   }
