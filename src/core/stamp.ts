@@ -6,31 +6,32 @@ import {
   PDFArray,
   PDFName,
   PDFNull,
-  PDFNumber,
   degrees,
   rgb,
   type Color,
   type PDFFont,
   type PDFImage,
-  type PDFObject,
   type PDFPage,
 } from '@cantoo/pdf-lib';
 import { drawAsArtifact } from './artifact';
 import { coverPageCount, createCoverPage } from './cover';
 import { hexToRgb01 } from './color';
 import { inspectEncryption, lostEncryption, unsupportedEncryptionInfo } from './encryption';
+import { MM, slotX, toUser, toUserAngle } from './layout';
 import { FONT_NAMES } from './fonts';
 import { sniffImage } from './image';
 import {
-  MM,
-  effectiveBox,
-  pageFrame,
-  slotX,
-  toUser,
-  toUserAngle,
-  type PageBox,
-  type PageFrame,
-} from './layout';
+  drawLetterheadOver,
+  drawLetterheadUnder,
+  embedLetterhead,
+  letterheadKey,
+  placeLetterhead,
+  sizeWarning,
+  skippedWarning,
+  type LetterheadKey,
+  type LetterheadTemplate,
+} from './letterhead';
+import { readPageGeometry } from './page-geometry';
 import {
   HEADER_RULE_DEPTH,
   RULE_GAP,
@@ -67,34 +68,6 @@ function color(hex: string): Color {
 
 function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
-}
-
-const ZERO_BOX: PageBox = { x: 0, y: 0, width: 0, height: 0 };
-
-/**
- * Where the page is and how it shows: the effective box (CropBox ∩ MediaBox), the `/Rotate` as
- * pdf.js reads it and the `/UserUnit`. A box the library cannot read counts as missing.
- */
-function readPageGeometry(page: PDFPage): { frame: PageFrame; userUnit: number } {
-  const read = (get: () => PageBox): PageBox | undefined => {
-    try {
-      return get();
-    } catch {
-      return undefined;
-    }
-  };
-  const box = effectiveBox(read(() => page.getMediaBox()) ?? ZERO_BOX, read(() => page.getCropBox()));
-  // Read without type checks that throw: pdf.js counts anything that is not a number as missing.
-  const numberOf = (value: PDFObject | undefined): number | undefined => {
-    const resolved = value === undefined ? undefined : page.doc.context.lookup(value);
-    return resolved instanceof PDFNumber ? resolved.asNumber() : undefined;
-  };
-  const rotate = numberOf(page.node.getInheritableAttribute(PDFName.of('Rotate'))) ?? 0; // inherited
-  const unit = numberOf(page.node.get(PDFName.of('UserUnit'))); // not inherited
-  return {
-    frame: pageFrame(box, rotate),
-    userUnit: unit !== undefined && unit > 0 ? unit : 1,
-  };
 }
 
 /**
@@ -287,6 +260,28 @@ export async function stampPdf(
   const pages = doc.getPages();
   const total = pages.length;
 
+  // Letterhead (ADR-0008): each template a page really uses is embedded once, whatever the page
+  // count. A template that cannot be used is skipped with a warning naming the reason; one that is
+  // missing was already noted where the file is read.
+  const letterheadFit = kit['letterhead-fit'];
+  const letterheadLayer = kit['letterhead-layer'];
+  const letterheads: Record<LetterheadKey, LetterheadTemplate | null> = { later: null, first: null };
+  const needed = new Set([letterheadKey(kit, true), total > 1 ? letterheadKey(kit, false) : null]);
+  // The same file for both keys is one template: embedded once, and a problem with it is said once.
+  const sameFile = kit.letterhead !== '' && kit.letterhead === kit['letterhead-first'];
+  for (const [key, path, bytes, name] of [
+    ['later', kit.letterhead, sameFile ? (assets.letterhead ?? assets.letterheadFirst) : assets.letterhead, 'Letterhead'],
+    ['first', kit['letterhead-first'], assets.letterheadFirst, 'LetterheadFirst'],
+  ] as const) {
+    if (path === '' || bytes === undefined || (sameFile && key === 'first')) continue;
+    if (!needed.has(key) && !(sameFile && needed.has('first'))) continue;
+    const embedded = await embedLetterhead(doc, bytes, name);
+    letterheads[key] = embedded.template;
+    if (sameFile) letterheads.first = embedded.template;
+    if (embedded.failed) warnings.push(skippedWarning(path, embedded.failed, key === 'first'));
+  }
+  const letterheadSizePages: number[] = [];
+
   const userUnitPages: number[] = [];
 
   // Before anything is drawn or shrunk: both reach `normalize()`, which throws on a non-array /Annots.
@@ -333,6 +328,16 @@ export async function stampPdf(
     const shrinkMap = shrink?.maps[index];
     if (shrinkMap) applyShrink(doc, page, frame, shrinkMap, shrinkState);
     const pageNo = plan.pageNumber;
+
+    // The letterhead goes in AFTER the shrink: `under` becomes the first content stream, in front of
+    // the shrink's wrapper, so the shrink does not scale it. It is not part of the shrunk content.
+    const letterheadKeyOfPage = letterheadKey(kit, plan.isFirst);
+    const letterhead = letterheadKeyOfPage ? letterheads[letterheadKeyOfPage] : null;
+    const placement = letterhead ? placeLetterhead(letterhead, frame, letterheadFit) : null;
+    if (letterhead && placement) {
+      if (placement.aspectMismatch) letterheadSizePages.push(pageNo);
+      if (letterheadLayer === 'under') drawLetterheadUnder(page, letterhead, placement.matrix);
+    }
     const pageCtx = { ...ctx, page: pageNo, pages: total };
 
     /** Fill, strip and encode one slot template. Returns '' when the slot is not drawn. */
@@ -372,6 +377,9 @@ export async function stampPdf(
         }),
       );
     };
+
+    // Letterhead over the content comes first in the stamp: under the watermark, header and footer.
+    if (letterhead && placement && letterheadLayer === 'over') drawLetterheadOver(page, letterhead, placement.matrix);
 
     // Watermark first, so header and footer sit on top of it.
     if (watermarkShown(kit, plan.isFirst)) {
@@ -433,6 +441,9 @@ export async function stampPdf(
 
   // Destinations point at pages that moved their content; they need every page's map.
   shrinkDestinations(doc, shrinkState);
+
+  const sizeNote = sizeWarning(letterheadSizePages, letterheadFit);
+  if (sizeNote) warnings.push(sizeNote);
 
   if (userUnitPages.length > 0) {
     warnings.push({

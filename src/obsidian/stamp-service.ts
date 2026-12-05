@@ -199,6 +199,34 @@ export async function prepareStamp(
   }
 
   const format = kit['date-format'].trim() === '' ? 'YYYY-MM-DD' : kit['date-format'];
+  // Letterhead templates (ADR-0008): read like the logo. A missing file is noted here; one that needs
+  // a password, is empty or is not a PDF is skipped by the stamp, which says why in its warnings.
+  for (const [key, label] of [
+    ['letterhead', 'Letterhead'],
+    ['letterhead-first', 'First-page letterhead'],
+  ] as const) {
+    const path = kit[key];
+    if (path === '') continue;
+    // Page 1 has no letterhead at all when `first-page-letterhead` is off, so its template is not read.
+    if (key === 'letterhead-first' && !kit['first-page-letterhead']) continue;
+    // The same file for both keys is read, and noted, once: the stamp embeds it once too.
+    if (key === 'letterhead-first' && path === kit.letterhead) {
+      assets.letterheadFirst = assets.letterhead;
+      continue;
+    }
+    if (!path.toLowerCase().endsWith('.pdf')) {
+      notes.push(`${label} is not a PDF file, so it was skipped: ${path}`);
+      continue;
+    }
+    try {
+      const bytes = await plugin.store.readAsset(kitId, path);
+      if (key === 'letterhead') assets.letterhead = bytes;
+      else assets.letterheadFirst = bytes;
+    } catch {
+      notes.push(`${label} file not found, so it was skipped: ${path}`);
+    }
+  }
+
   const ctx: StampContext = {
     title: resolveTitle(info.title, pdfTitle, pdfBaseName),
     date: formatNow(format),

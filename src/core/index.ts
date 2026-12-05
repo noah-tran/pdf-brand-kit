@@ -167,3 +167,11 @@ export type {
   ReadStop,
   TextBox,
 } from './overlap';
+
+// letterhead.ts
+//   inspectLetterhead(bytes: Uint8Array): Promise<LetterheadInfo>   (for the kit editor: page count and visible size of page 1,
+//     or error 'encrypted' | 'empty' | 'unreadable'; never throws, never needs a password)
+//   LETTERHEAD_ERROR_TEXT, letterheadErrorText(info): reason texts for the editor and the stamp dialog ("it is password-protected", "it has no pages", ...)
+//   The stamp embeds each template once (one Form XObject) and draws it on every page, under (default) or over the content.
+export { LETTERHEAD_ERROR_TEXT, inspectLetterhead, letterheadErrorText } from './letterhead';
+export type { LetterheadError, LetterheadInfo } from './letterhead';
