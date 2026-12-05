@@ -1,6 +1,6 @@
 // Password-protected PDFs: inspect the encryption, unlock a file and protect an output (TRD §5.5.4,
 // F17). PURE: bytes in, bytes out; no Obsidian, Node or DOM APIs (only the platform's
-// `crypto.getRandomValues`).
+// `crypto.getRandomValues` and `crypto.subtle`, and `TextEncoder` and `TextDecoder`).
 //
 // Security rules for this module (TRD §5.8):
 // - The password is only ever handed to the library's `load`. It is never stored, logged, put in a
@@ -13,12 +13,14 @@
 import {
   PDFArray,
   PDFBool,
+  PDFContext,
   PDFDict,
   PDFDocument,
   PDFHexString,
   PDFInvalidObject,
   PDFName,
   PDFNumber,
+  PDFObjectParser,
   PDFRawStream,
   PDFRef,
   PDFStream,
@@ -267,15 +269,45 @@ function lastIndexOfAscii(bytes: Uint8Array, word: string): number {
   return -1;
 }
 
-/** True when `bytes` holds an object header (`12 0 obj`) at or after `from`. */
+/** PDF white space (ISO 32000-1 §7.2.3): NUL, tab, LF, FF, CR and space. */
+function isPdfWhitespace(byte: number): boolean {
+  return byte === 0x00 || byte === 0x09 || byte === 0x0a || byte === 0x0c || byte === 0x0d || byte === 0x20;
+}
+
+/** White space or a delimiter character ( ) < > [ ] { } / %: what may follow a keyword. */
+function endsKeyword(byte: number): boolean {
+  return isPdfWhitespace(byte) || '()<>[]{}/%'.includes(String.fromCharCode(byte));
+}
+
+function isDigit(byte: number): boolean {
+  return byte >= 0x30 && byte <= 0x39;
+}
+
+/**
+ * True when `bytes` holds an object header at or after `from`: a number, a generation number and
+ * `obj`, each separated by one or more white-space characters of any kind (`12 0 obj`,
+ * `12
+0
+obj`, `12	0  obj`), and `obj` followed by white space, a delimiter or the end of the file.
+ * Text like "found 2 objects" is not a header.
+ */
 function hasObjectHeaderFrom(bytes: Uint8Array, from: number): boolean {
-  const word = ' obj';
-  for (let i = Math.max(from, 1); i <= bytes.length - word.length; i++) {
-    const digit = bytes[i - 1]!;
-    if (digit < 0x30 || digit > 0x39) continue;
-    let j = 0;
-    while (j < word.length && bytes[i + j] === word.charCodeAt(j)) j++;
-    if (j === word.length) return true;
+  const start = Math.max(from, 0);
+  for (let i = start + 4; i + 3 <= bytes.length; i++) {
+    if (bytes[i] !== 0x6f || bytes[i + 1] !== 0x62 || bytes[i + 2] !== 0x6a) continue; // "obj"
+    if (i + 3 < bytes.length && !endsKeyword(bytes[i + 3]!)) continue;
+    // Walk back over the generation number and the object number, each with its white space.
+    let at = i;
+    let ok = true;
+    for (const matches of [isPdfWhitespace, isDigit, isPdfWhitespace, isDigit]) {
+      const end = at;
+      while (at > start && matches(bytes[at - 1]!)) at--;
+      if (at === end) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return true;
   }
   return false;
 }
@@ -284,7 +316,8 @@ function hasObjectHeaderFrom(bytes: Uint8Array, from: number): boolean {
  * True when objects follow the last `startxref`, whole or cut off: the file was cut after its last
  * trailer (a linearized first-page trailer or an earlier revision's trailer is followed by objects
  * whose own trailer is gone). The library then silently drops the cut objects. Plain junk after
- * the end of the file does not count.
+ * the end of the file does not count; junk that holds something shaped like an object header
+ * (`12 0 obj`) does, because a cut object cannot be told from it.
  */
 export function isCutAfterLastTrailer(input: Uint8Array): boolean {
   const trailer = lastIndexOfAscii(input, 'startxref');
@@ -316,12 +349,17 @@ function applyXRefWorkaround(doc: PDFDocument, raw: PDFDocument, encryptMetadata
   const trailer = doc.context.trailerInfo;
   const rawTrailer = raw.context.trailerInfo;
   if (!encryptMetadata) restoreMetadata(doc, raw);
-  // /Info: only the reference is taken from the raw pass; its dictionary is the decrypted one.
-  if (trailer.Info === undefined && rawTrailer.Info instanceof PDFRef && doc.context.lookup(rawTrailer.Info) instanceof PDFDict) {
-    trailer.Info = rawTrailer.Info;
+  // The dictionary of a cross-reference stream is never encrypted, but the decrypting parse decrypts
+  // its strings: /ID and a direct /Info would come out as decrypted plaintext, which is written raw
+  // and can add trailer keys. So both always come from the raw pass, where they are as the file has them.
+  // /Info: a reference is the same in both passes (its dictionary is the decrypted one); a direct
+  // dictionary is the raw one.
+  if (!(trailer.Info instanceof PDFRef)) {
+    const info = rawTrailer.Info;
+    trailer.Info = info instanceof PDFRef ? (doc.context.lookup(info) instanceof PDFDict ? info : undefined) : info instanceof PDFDict ? info : undefined;
   }
   // /ID strings are never encrypted, and in a cross-reference stream the array is direct.
-  if (trailer.ID === undefined && rawTrailer.ID instanceof PDFArray) trailer.ID = rawTrailer.ID;
+  trailer.ID = rawTrailer.ID instanceof PDFArray ? rawTrailer.ID : undefined;
 
   const broken: PDFRef[] = [];
   for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
@@ -620,6 +658,74 @@ async function matchesUserPassword(entry: PDFDict, raw: PDFDocument, password: s
 }
 
 /**
+ * AES-CBC without padding, the decrypting direction. Web Crypto only decrypts with PKCS#7 padding, so
+ * a block that decrypts to a full block of padding is appended (it is the encryption of that padding
+ * block with the last cipher block as the IV) and drops out again. `data` is whole blocks.
+ */
+async function aesCbcDecryptNoPadding(subtle: SubtleCrypto, key: Uint8Array, iv: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
+  const cryptoKey = await subtle.importKey('raw', new Uint8Array(key), 'AES-CBC', false, ['encrypt', 'decrypt']);
+  const padding = new Uint8Array(16).fill(16);
+  const closing = new Uint8Array(await subtle.encrypt({ name: 'AES-CBC', iv: new Uint8Array(data.subarray(data.length - 16)) }, cryptoKey, padding)).subarray(0, 16);
+  return new Uint8Array(await subtle.decrypt({ name: 'AES-CBC', iv: new Uint8Array(iv) }, cryptoKey, new Uint8Array(concatBytes(data, closing))));
+}
+
+/**
+ * The 32-byte file key of a revision 6 file (ISO 32000-2 Algorithm 2.A): the typed password has to
+ * be the user password (it matches /U, the file key is /UE decrypted) or the owner password (it
+ * matches /O, the file key is /OE decrypted). undefined when it is neither, or the entries are odd.
+ */
+async function fileKeyRevision6(subtle: SubtleCrypto, entry: PDFDict, password: Uint8Array): Promise<Uint8Array | undefined> {
+  const user = entryBytes(entry, 'U');
+  const owner = entryBytes(entry, 'O');
+  const userKey = entryBytes(entry, 'UE');
+  const ownerKey = entryBytes(entry, 'OE');
+  if (!user || !owner || !userKey || !ownerKey || user.length < 48 || owner.length < 48 || userKey.length < 32 || ownerKey.length < 32) return undefined;
+  const pw = password.subarray(0, 127);
+  const none = new Uint8Array(0);
+  const zeros = new Uint8Array(16);
+  if (sameBytes(await hashRevision6(subtle, pw, concatBytes(pw, user.subarray(32, 40)), none), user.subarray(0, 32))) {
+    const intermediate = await hashRevision6(subtle, pw, concatBytes(pw, user.subarray(40, 48)), none);
+    return aesCbcDecryptNoPadding(subtle, intermediate, zeros, userKey.subarray(0, 32));
+  }
+  const user48 = user.subarray(0, 48);
+  if (sameBytes(await hashRevision6(subtle, pw, concatBytes(pw, owner.subarray(32, 40), user48), user48), owner.subarray(0, 32))) {
+    const intermediate = await hashRevision6(subtle, pw, concatBytes(pw, owner.subarray(40, 48), user48), user48);
+    return aesCbcDecryptNoPadding(subtle, intermediate, zeros, ownerKey.subarray(0, 32));
+  }
+  return undefined;
+}
+
+/**
+ * Revision 6 authenticates the permissions: /Perms is the permission flags, the marker "adb" and the
+ * metadata flag in one AES block under the file key (ISO 32000-2 Algorithm 13). The library never
+ * looks at it, so an edited /P (granting modify, say) would be believed. The block must decrypt
+ * to the same flags as /P (a little-endian 32-bit integer in its first four bytes) and carry the
+ * marker. Other revisions are not checked ('ok'). A revision 6 file whose /Perms is missing
+ * or not 16 bytes, whose password matches neither /U nor /O, or whose block disagrees with /P is
+ * 'damaged'. The check does not degrade the way `classifyPassword` does: the library derives revision 6
+ * keys without Web Crypto, so a file can unlock where this check cannot run (no Web Crypto, or a call
+ * throws), and believing /P then would be the very hole it closes. That case is 'unsupported', never 'ok'.
+ * The length checks come before any Web Crypto call, so bad /Perms content is 'damaged' in every environment.
+ */
+async function checkPermissions(entry: PDFDict, password: string): Promise<'ok' | 'damaged' | 'unsupported'> {
+  if (entryNumber(entry, 'V') !== 5 || entryNumber(entry, 'R') !== 6) return 'ok';
+  const flags = entryNumber(entry, 'P');
+  const perms = entryBytes(entry, 'Perms');
+  if (flags === undefined || !perms || perms.length !== 16) return 'damaged';
+  const subtle = typeof crypto === 'undefined' ? undefined : crypto.subtle;
+  if (!subtle) return 'unsupported';
+  try {
+    const key = await fileKeyRevision6(subtle, entry, utf8Bytes(password));
+    if (!key || key.length !== 32) return 'damaged';
+    const block = await aesCbcDecryptNoPadding(subtle, key, new Uint8Array(16), perms);
+    const stored = new DataView(block.buffer, block.byteOffset, 16).getInt32(0, true);
+    return stored === (flags | 0) && block[9] === 0x61 && block[10] === 0x64 && block[11] === 0x62 ? 'ok' : 'damaged'; // "adb"
+  } catch {
+    return 'unsupported';
+  }
+}
+
+/**
  * Which password the library just accepted. `user` only when the password is shown to match /U;
  * anything else it accepted can only be the owner password, so /O is not recomputed (it could not
  * change the answer). When the check cannot run (no Web Crypto for revisions 5 and 6, an odd
@@ -632,6 +738,83 @@ async function classifyPassword(entry: PDFDict, raw: PDFDocument, password: stri
     return (await matchesUserPassword(entry, raw, password)) ? 'user' : 'owner';
   } catch {
     return 'owner';
+  }
+}
+
+/** "12 0": the key of an indirect object. */
+function refKey(ref: PDFRef): string {
+  return `${ref.objectNumber} ${ref.generationNumber}`;
+}
+
+function isContainerStream(obj: PDFObject | undefined): boolean {
+  if (!(obj instanceof PDFStream)) return false;
+  const type = obj.dict.lookup(name('Type'));
+  return type === name('ObjStm') || type === name('XRef');
+}
+
+/**
+ * The objects held in the object streams of `doc`, parsed again on their own and written as text,
+ * by "num gen". Only the keys in `wanted` are parsed. The decrypting parse reads these members with
+ * no decryption of their own (the stream was decrypted as a whole), so they are already right.
+ */
+function objectStreamMembers(doc: PDFDocument, wanted: Set<string>): Map<string, string[]> {
+  const members = new Map<string, string[]>();
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFRawStream) || obj.dict.lookup(name('Type')) !== name('ObjStm')) continue;
+    const first = obj.dict.lookup(name('First'));
+    const count = obj.dict.lookup(name('N'));
+    if (!(first instanceof PDFNumber) || !(count instanceof PDFNumber)) continue;
+    const data = decodePDFRawStream(obj).decode();
+    const header = new TextDecoder('latin1').decode(data.subarray(0, first.asNumber())).match(/\d+/g) ?? [];
+    const scratch = PDFContext.create();
+    for (let i = 0; i + 1 < header.length && i / 2 < count.asNumber(); i += 2) {
+      const key = `${Number(header[i])} 0`;
+      if (!wanted.has(key)) continue;
+      const parsed = PDFObjectParser.forBytes(data.subarray(first.asNumber() + Number(header[i + 1])), scratch).parseObject();
+      members.set(key, [...(members.get(key) ?? []), parsed.toString()]);
+    }
+  }
+  return members;
+}
+
+/**
+ * Workaround C for the library's literal string bug (TRD §5.5.4). The decrypting parse
+ * keeps a decrypted literal string of a top-level object as raw bytes inside a string that is
+ * supposed to hold the escaped form (`PDFString.of(arrayAsString(decrypted))`). Written back, the
+ * bytes are read as PDF syntax: a parenthesis breaks the file, a backslash eats the next
+ * character, UTF-16 text comes out garbled, and a crafted value can add keys to a dictionary. Every
+ * such string becomes a hex string of its bytes, which has no syntax to misread.
+ *
+ * Strings of objects that came out of an object stream are left alone: nothing decrypts those one
+ * by one, so they are right. An object number can exist at top level and in a stream (an update
+ * that replaced it); the later one wins in the parse, so the object is compared with the stream's
+ * own copy to tell which one it is.
+ */
+function repairDecryptedLiterals(doc: PDFDocument, raw: PDFDocument): void {
+  const encryptRef = raw.context.trailerInfo.Encrypt;
+  // Object numbers the raw pass reads at top level: the only ones the library decrypts one by one.
+  const topLevel = new Set<string>();
+  for (const [ref, obj] of raw.context.enumerateIndirectObjects()) if (!isContainerStream(obj)) topLevel.add(refKey(ref));
+
+  const pending: Array<[PDFRef, PDFObject]> = [];
+  for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
+    if (encryptRef instanceof PDFRef && refKey(ref) === refKey(encryptRef)) continue;
+    if (isContainerStream(obj) || !topLevel.has(refKey(ref))) continue;
+    pending.push([ref, obj]);
+  }
+  const members = objectStreamMembers(doc, new Set(pending.map(([ref]) => refKey(ref))));
+
+  const hex = (value: StringObject): PDFObject | void => {
+    if (value instanceof PDFString) return PDFHexString.of(toHex(latin1Bytes(value.asString())));
+  };
+  for (const [ref, obj] of pending) {
+    if (!(obj instanceof PDFStream) && members.get(refKey(ref))?.includes(obj.toString())) continue;
+    if (obj instanceof PDFString) {
+      doc.context.assign(ref, PDFHexString.of(toHex(latin1Bytes(obj.asString()))));
+      continue;
+    }
+    const root = containerOf(obj);
+    if (root) mapStrings(root, hex);
   }
 }
 
@@ -658,6 +841,10 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
   if ('reason' in loaded) return { ok: false, reason: loaded.reason };
   const doc = loaded.doc;
   if (hasCryptFilterStream(doc)) return { ok: false, reason: 'unsupported' };
+  repairDecryptedLiterals(doc, raw);
+  // An edited /P on a revision 6 file would otherwise be believed: the library does not check /Perms.
+  const permissions = await checkPermissions(entry, password);
+  if (permissions !== 'ok') return { ok: false, reason: permissions };
   const passwordKind = await classifyPassword(entry, raw, password);
 
   // /EncryptMetadata only exists from V 4; below that the library's decryption of the XMP is right.
@@ -682,9 +869,12 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
  * destinations and /ID. A file that is not encrypted comes back unchanged. Never throws; the
  * result names only a reason, never the password or a library message.
  *
- * Permissions are not checked here: the caller decides from `inspectEncryption` (TRD §5.5.4,
- * policy D12). `passwordKind` says which password was typed (user or owner), found by checking it
- * against /U and /O; the library does not report that.
+ * What the permissions allow is not decided here: the caller decides from `inspectEncryption` (TRD §5.5.4,
+ * policy D12). The one check made is that of a revision 6 file, whose /Perms must agree with /P; a
+ * file where it does not is 'damaged', and one where it cannot run (no Web Crypto) is 'unsupported'.
+ * `passwordKind` says which password was typed (user or owner), found by checking it
+ * against /U only (what the library accepted and /U does not match is the owner password); the
+ * library does not report that.
  */
 export async function unlockPdf(input: Uint8Array, password: string): Promise<UnlockResult> {
   try {
@@ -740,7 +930,7 @@ export class ProtectPdfError extends Error {
 /** D12: the owner of the original forbids changes, so the PDF is never stamped. */
 export const MODIFY_DENIED_MESSAGE = 'The owner of this PDF does not allow changes, so it cannot be stamped.';
 
-/** Which features the source's owner allows (D12): each needs more than the stamp's own permission. */
+/** Which features the source's owner allows (D29): each needs more than the stamp's own permission. */
 export interface FeaturePermissions {
   /** Draw the stamp: the page content changes, so it needs modify (bit 4). */
   stamp: boolean;
@@ -753,13 +943,33 @@ export interface FeaturePermissions {
 /**
  * What each feature may do to `source`, from its permission flags. `null` (a file that is not
  * encrypted) allows everything; a handler this plugin cannot read allows nothing, whatever /P says.
- * The stamp needs modify; shrinking also needs annotate, and covering also needs assemble.
+ * The stamp needs modify; shrinking also needs annotate, and covering also needs assemble (D29).
  */
 export function featurePermissions(source: EncryptionInfo | null): FeaturePermissions {
   if (source === null) return { stamp: true, shrink: true, cover: true };
   if (!source.supported) return { stamp: false, shrink: false, cover: false };
   const { modify, annotate, assemble } = source.permissions;
   return { stamp: modify, shrink: modify && annotate, cover: modify && assemble };
+}
+
+/**
+ * Two passwords that a source's handler cannot tell apart (D28). A handler reads only the start of a
+ * password: revisions 2 to 4 the first 32 bytes (low byte of each code unit, padded), revision 5 the
+ * first 127 such bytes, revision 6 the first 127 UTF-8 bytes (or, when the password holds a lone
+ * surrogate, the same low bytes as the earlier revisions). So the owner password with anything added
+ * after its 32nd character opens the source as its owner too. `EncryptionInfo` does not carry the
+ * revision, so both readings are tried. Two passwords that agree in the first 127 low bytes always
+ * agree in the padded first 32, so the first test covers revisions 2 to 5 (and refuses a few
+ * passwords the handler of revision 5 would still tell apart, which only asks the user for another
+ * one). The second covers revision 6: a lone surrogate makes one password read as low bytes and
+ * the other as UTF-8, so two different strings can be the same bytes ("Owner-é" is C3 A9 only
+ * as UTF-8, "Owner-Ã\uDCA9" is C3 A9 as low bytes).
+ */
+function readsAsSamePassword(a: string, b: string): boolean {
+  return (
+    sameBytes(padPassword(latin1Bytes(a)), padPassword(latin1Bytes(b))) ||
+    sameBytes(utf8Bytes(a).subarray(0, 127), utf8Bytes(b).subarray(0, 127))
+  );
 }
 
 export type ProtectionPlan =
@@ -775,12 +985,13 @@ export type ProtectionPlan =
  * The open password of the copy is:
  * - `''` for an owner-only source (it asks for none; `newOpenPassword` is not used);
  * - the typed password, when it was the source's user password (`passwordKind` `user`);
- * - `newOpenPassword`, when the typed password was the owner password: that password would hand
- *   is the key to the source's full owner rights, and the open password of a copy is shared with
- *   whoever reads it, so the user must choose a new one.
+ * - `newOpenPassword`, when the typed password was the owner password: that password is the key to
+ *   the source's full owner rights, and the open password of a copy is shared with whoever reads
+ *   it, so the user must choose a new one.
  *   Without one the plan is `needs-open-password` (the caller asks, then calls again). An empty
- *   `newOpenPassword` counts as not given. A new open password equal to the typed owner password
- *   is refused (`open-password-is-owner`, D28): it would hand that key to every reader of the copy.
+ *   `newOpenPassword` counts as not given. A new open password that equals the typed owner password,
+ *   or that the source's handler reads as the same, is refused (`open-password-is-owner`, D28): it would
+ *   hand that key to every reader of the copy.
  */
 export function outputProtectionFor(
   source: EncryptionInfo,
@@ -795,7 +1006,7 @@ export function outputProtectionFor(
   if (source.needsPassword) {
     if (passwordKind === 'owner') {
       if (!newOpenPassword) return { ok: false, reason: 'needs-open-password' };
-      if (newOpenPassword === typedPassword) return { ok: false, reason: 'open-password-is-owner' };
+      if (readsAsSamePassword(newOpenPassword, typedPassword)) return { ok: false, reason: 'open-password-is-owner' };
       userPassword = newOpenPassword;
     } else {
       userPassword = typedPassword;

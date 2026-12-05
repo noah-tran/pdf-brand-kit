@@ -1,7 +1,7 @@
 // Encryption core: protect (TRD §5.5.4, TESTING-GUIDE §3.2, task 8.14).
 import { inspect } from 'node:util';
 import { createDecipheriv } from 'node:crypto';
-import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, PDFStream, PDFString, type PDFRef } from '@cantoo/pdf-lib';
+import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, PDFStream, PDFString, PDFWriter, type PDFRef } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -23,7 +23,7 @@ import {
   type PdfPermissions,
   type UnlockResult,
 } from '../src/core';
-import { includesBytes, patchBytes } from './helpers/bytes';
+import { concatBytes, includesBytes, patchBytes } from './helpers/bytes';
 import { BODY, XMP_TITLE, makeEncryptMetadataFalsePdf } from './helpers/encryption-fixtures';
 import { PROTECTED_FIXTURE, encryptStrings, makeCustomHandlerPdf, makeProtectedPdf,makeTitledPdf, type ProtectedAlgorithm, type ProtectedPdfOptions } from './helpers/fixtures';
 import {
@@ -497,6 +497,38 @@ describe('protectPdf: the self-check throws and nothing is returned', () => {
     await expectRefused();
   });
 
+  it('a writer that leaves the streams unencrypted (the stream sizes no longer match after the reload)', async () => {
+    // Only the writer's own `encrypt` (the one that seals stream data) is turned off; our string pass runs as usual.
+    vi.spyOn(PDFWriter.prototype as unknown as { encrypt(): void }, 'encrypt').mockImplementation(() => undefined);
+    await expectRefused();
+  });
+
+  it('strings that are the wrong size for AES output are found even when the reload still reads them', async () => {
+    // Every string gets one extra byte after its last block, outside the writer (the streams are untouched).
+    // The reload ignores the stray byte, so only the scan for whole blocks can notice.
+    let inWriter = false;
+    const writerEncrypt = PDFWriter.prototype as unknown as { encrypt(this: unknown, ...args: unknown[]): void };
+    const realWriterEncrypt = Reflect.get<typeof writerEncrypt, 'encrypt'>(writerEncrypt, 'encrypt');
+    vi.spyOn(writerEncrypt, 'encrypt').mockImplementation(function (this: unknown, ...args: unknown[]) {
+      inWriter = true;
+      try {
+        realWriterEncrypt.apply(this, args);
+      } finally {
+        inWriter = false;
+      }
+    });
+    hookEncrypt((doc, options, real) => {
+      real(options);
+      const security = cipherOf(doc);
+      const once = security.getEncryptFn.bind(security);
+      security.getEncryptFn = (o, g) => {
+        const fn = once(o, g);
+        return (bytes) => (inWriter ? fn(bytes) : concatBytes(fn(bytes), new Uint8Array([0x5a])));
+      };
+    });
+    await expectRefused();
+  });
+
   it('a library that writes a weaker cipher than AES-256', async () => {
     sabotage((options) => ({ ...options, algorithm: 'AES-128' }));
     await expectRefused();
@@ -826,6 +858,67 @@ describe('outputProtectionFor and mayDropProtection (D12, D13)', () => {
     expect(outputProtectionFor({ ...open, permissions: { ...ALLOWED, modify: false }, restricted: true }, 'owner-typed', 'owner', 'owner-typed')).toEqual({ ok: false, reason: 'modify-denied' });
   });
 
+  it('refuses a new open password that the source reads as the owner password (D28)', async () => {
+    // A handler reads only the start of a password: 32 bytes (revisions 2 to 4) or 127 (revisions 5 and 6).
+    // Anything added after that opens the source as its owner too, so it must not be handed to the copy's readers.
+    const families: Array<[string, ProtectedAlgorithm, number]> = [
+      ['revision 2 (RC4-40)', 'RC4-40', 32],
+      ['revision 3 (RC4-128)', 'RC4-128', 32],
+      ['revision 4 (AES-128)', 'AES-128', 32],
+      ['revision 6 (AES-256)', 'AES-256', 127],
+    ];
+    const owner = 'Owner-secret-phrase-'.repeat(8); // 160 characters, longer than any handler reads
+    for (const [family, algorithm, significant] of families) {
+      const input = await makeProtectedPdf({ algorithm, userPassword: 'user-secret', ownerPassword: owner });
+      const info = (await inspectEncryption(input)) as EncryptionInfo;
+      const same = `${owner.slice(0, significant)}-copy`;
+      // The source itself opens with it, as its owner: this is why the plan refuses it.
+      expect(await unlockPdf(input, same), family).toMatchObject({ ok: true, passwordKind: 'owner' });
+      expect(outputProtectionFor(info, owner, 'owner', same), family).toEqual({ ok: false, reason: 'open-password-is-owner' });
+      // A difference inside the first 32 characters: the source refuses it, and the plan accepts it.
+      const different = `${owner.slice(0, 20)}#${owner.slice(21, significant)}-copy`;
+      expect(await unlockPdf(input, different), family).toEqual({ ok: false, reason: 'wrong-password' });
+      expect(outputProtectionFor(info, owner, 'owner', different), family).toMatchObject({ ok: true, protection: { userPassword: different } });
+    }
+  });
+
+  it('refuses a pair that revision 6 reads as the same bytes only through a lone surrogate (D28)', async () => {
+    // Revision 6 reads UTF-8, but a password with a lone surrogate falls back to the low byte of each code unit:
+    // "é" is C3 A9 as UTF-8, and "Ã" followed by a lone surrogate DCA9 is C3 A9 as low bytes. The padded Latin-1 reading tells them apart.
+    const accented = 'Owner-é';
+    const surrogate = 'Owner-Ã\uDCA9';
+    for (const [owner, other] of [[accented, surrogate], [surrogate, accented]] as const) {
+      const input = await makeProtectedPdf({ algorithm: 'AES-256', userPassword: 'user-secret', ownerPassword: owner });
+      const info = (await inspectEncryption(input)) as EncryptionInfo;
+      expect(await unlockPdf(input, other), JSON.stringify(owner)).toMatchObject({ ok: true, passwordKind: 'owner' });
+      expect(outputProtectionFor(info, owner, 'owner', other), JSON.stringify(owner)).toEqual({ ok: false, reason: 'open-password-is-owner' });
+    }
+    // Control: a different last character is a different password to every handler.
+    const info = (await inspectEncryption(await makeProtectedPdf({ algorithm: 'AES-256', ownerPassword: accented }))) as EncryptionInfo;
+    expect(outputProtectionFor(info, accented, 'owner', 'Owner-è')).toMatchObject({ ok: true });
+  });
+
+  it('is stricter than the handler of revisions 5 and 6: a difference after the 32nd character is refused too', async () => {
+    // EncryptionInfo does not carry the revision, so the plan applies the 32-byte reading everywhere.
+    // This only asks the user for another password; it never lets the owner password through.
+    const owner = 'Owner-secret-phrase-'.repeat(8);
+    const input = await makeProtectedPdf({ algorithm: 'AES-256', userPassword: 'user-secret', ownerPassword: owner });
+    const info = (await inspectEncryption(input)) as EncryptionInfo;
+    const later = `${owner.slice(0, 100)}#${owner.slice(101)}`; // the 101st character differs: another password to revision 6
+    expect(await unlockPdf(input, later)).toEqual({ ok: false, reason: 'wrong-password' });
+    expect(outputProtectionFor(info, owner, 'owner', later)).toEqual({ ok: false, reason: 'open-password-is-owner' });
+  });
+
+  it('refuses a new open password that is the owner password followed by the handler padding (D28)', async () => {
+    // Revisions 2 to 4 pad a short password with a fixed string: "abc" and "abc" plus that string are the same password.
+    const padding = String.fromCharCode(0x28, 0xbf, 0x4e, 0x5e, 0x4e, 0x75, 0x8a, 0x41, 0x64, 0x00, 0x4e, 0x56, 0xff, 0xfa, 0x01, 0x08, 0x2e, 0x2e, 0x00, 0xb6, 0xd0, 0x68, 0x3e, 0x80, 0x2f, 0x0c, 0xa9, 0xfe, 0x64);
+    const input = await makeProtectedPdf({ algorithm: 'RC4-128', userPassword: 'user-secret', ownerPassword: 'abc' });
+    const info = (await inspectEncryption(input)) as EncryptionInfo;
+    expect(await unlockPdf(input, `abc${padding}`)).toMatchObject({ ok: true, passwordKind: 'owner' });
+    expect(outputProtectionFor(info, 'abc', 'owner', `abc${padding}`)).toEqual({ ok: false, reason: 'open-password-is-owner' });
+    expect(outputProtectionFor(info, 'abc', 'owner', `abc${padding.slice(0, -1)}`)).toMatchObject({ ok: true });
+  });
+
   it('a user password typed keeps that password; a new open password is not needed and not used', () => {
     expect(outputProtectionFor(open, 'user-typed', 'user')).toMatchObject({ ok: true, protection: { userPassword: 'user-typed' } });
     expect(outputProtectionFor(open, 'user-typed', 'user', 'ignored')).toMatchObject({ ok: true, protection: { userPassword: 'user-typed' } });
@@ -842,7 +935,7 @@ describe('outputProtectionFor and mayDropProtection (D12, D13)', () => {
   });
 });
 
-describe('featurePermissions (D12: each feature needs more than modify)', () => {
+describe('featurePermissions (D29: each feature needs more than modify)', () => {
   const source = (permissions: Partial<PdfPermissions>): EncryptionInfo => ({ supported: true, needsPassword: true, permissions: { ...ALLOWED, ...permissions }, restricted: true });
 
   it('a file that is not encrypted allows everything', () => {

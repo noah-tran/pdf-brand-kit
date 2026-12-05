@@ -16,6 +16,8 @@ export default defineConfig({
           exclude: [...configDefaults.exclude, 'test/perf.test.ts'],
           environment: 'node',
           sequence: { groupOrder: 1 },
+          // The AES-256 (revision 6) password check hashes 64+ rounds with Web Crypto; a busy machine needs more than the 5 s default.
+          testTimeout: 30_000,
         },
       },
       {

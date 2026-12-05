@@ -1,12 +1,16 @@
 // Canary tests for the pinned @cantoo/pdf-lib (TRD §5.1 items 2 and 3, §5.7).
 //
-// The 0.2.0 password support works around two bugs in the library. These tests assert the bugs are
-// still there. If a library update fixes one, its canary fails on purpose: remove the matching
-// workaround (TRD §5.5.4) and flip the canary into a regression test before upgrading the pin.
-import { PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber } from '@cantoo/pdf-lib';
+// The 0.2.0 password support depends on behaviour of the library that is not all a bug: three bugs it
+// works around (encrypt() leaves strings in the clear, a decrypting load breaks the cross-reference
+// stream, a decrypted literal string is not escaped) and one behaviour it relies on (a password load
+// also decrypts a signature /Contents). These tests assert each is still there. If a library update
+// changes one, its canary fails on purpose: remove or adjust the matching workaround (TRD §5.5.4) and
+// flip the canary into a regression test before upgrading the pin.
+import { PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, PDFString } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { A4, PROTECTED_FIXTURE, makeProtectedPdf } from './helpers/fixtures';
+import { OPEN_PASSWORD, makeLiteralPdf, textBytes } from './helpers/literal-fixtures';
 
 const LOAD = { updateMetadata: false } as const;
 const decoder = new TextDecoder('latin1');
@@ -238,5 +242,25 @@ describe('library canary 3: a password load decrypts a signature /Contents too (
     // "encrypt everything" rule still holds, but re-check the round-trip tests for signed files.
     const unlocked = await PDFDocument.load(bytes, { ...LOAD, password: 'user-secret' });
     expect(contentsOf(unlocked)).not.toBe(CONTENTS);
+  });
+});
+
+describe('library canary 4: a decrypted literal string keeps its raw bytes where the escaped form belongs (workaround C)', () => {
+  const BACKSLASH = String.fromCharCode(0x5c);
+  const TEXT = `C:${BACKSLASH}t`; // the three characters C : backslash, then t
+
+  it('asString() of a decrypted literal is the plain text, so asBytes() reads the backslash as an escape (the bug is present)', async () => {
+    const { bytes } = await makeLiteralPdf({ algorithm: 'AES-256', objectStreams: false, text: textBytes(TEXT) });
+    // The file is fine: a real reader, with the password, shows the text.
+    expect((await readWithPdfjs(bytes, OPEN_PASSWORD)).title).toBe(TEXT);
+
+    // If one of these fails, the library now escapes what it decrypts: remove workaround C
+    // (`repairDecryptedLiterals` in unlockPdf, TRD §5.5.4) and keep test/encryption-literals.test.ts.
+    const doc = await PDFDocument.load(bytes, { ...LOAD, password: OPEN_PASSWORD });
+    const title = doc.context.lookup(doc.context.trailerInfo.Info, PDFDict).get(PDFName.of('Title'));
+    if (!(title instanceof PDFString)) throw new Error('the decrypted Title is not a literal string');
+    expect(title.asString()).toBe(TEXT);
+    // The parser reads backslash-t as a TAB: the 't' is gone and a control character took its place.
+    expect(Array.from(title.asBytes())).toEqual([0x43, 0x3a, 0x09]);
   });
 });
