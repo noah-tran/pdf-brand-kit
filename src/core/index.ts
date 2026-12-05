@@ -37,6 +37,12 @@ export { toWinAnsi } from './winansi';
 //   UNREADABLE_PDF_MESSAGE: user-facing text for a PDF the strict loader rejects
 export { stampPdf, preflight, UNREADABLE_PDF_MESSAGE } from './stamp';
 
+// cover.ts
+//   createCoverPage(doc, kit, assets, ctx, { size, index, warn?, shared? }): Promise<PDFPage>   (TRD §5.5.9; the stamp calls it when kit.cover is on)
+//   addCoverPageLabels(doc, warn?): adds or shifts /PageLabels for a cover at index 0; a nested label tree gets a 'page-labels' warning
+export { createCoverPage, addCoverPageLabels, COVER_LABEL } from './cover';
+export type { CoverOptions } from './cover';
+
 // signatures.ts
 //   detectSignatures(doc: PDFDocument): SignatureInfo   (raw walk of /AcroForm /Fields; never getForm())
 //   isSigned(info): boolean; signatureWarning(info, incremental): string | null; SIGNED_OVERWRITE_NOTE

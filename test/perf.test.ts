@@ -52,7 +52,7 @@ const BUDGET = {
   protected200: 15_000,
 } as const;
 
-/** Every milestone A feature on: bands, logo, page numbers, image watermark, shrink, mirroring. */
+/** Every feature on: bands, logo, page numbers, image watermark, shrink, mirroring, cover page. */
 const FULL_KIT = kitWith({
   'header-left': 'Draft header',
   'header-center': '{title}',
@@ -67,6 +67,11 @@ const FULL_KIT = kitWith({
   'watermark-image-width-pct': 50,
   'shrink-content': true,
   'mirror-even-pages': true,
+  // The cover page (task 9.3): one more page in front, with the logo, a title, a subtitle and a date.
+  cover: true,
+  'cover-title': '{title}',
+  'cover-subtitle': 'Prepared for Client A',
+  'cover-date': '{date}',
 });
 const ASSETS: StampAssets = {
   logo: makePng(120, 40),
@@ -94,11 +99,13 @@ describe('performance (TRD §5.7)', () => {
       // Outside the timed part: the stamp landed on the first and the last page, with no warning.
       expect(result.warnings).toEqual([]);
       const doc = await PDFDocument.load(result.bytes, { updateMetadata: false, throwOnInvalidObject: true });
-      expect(doc.getPageCount()).toBe(pages);
+      expect(doc.getPageCount()).toBe(pages + 1); // the cover goes in front
       const stamped = await extractText(result.bytes);
-      expect(stamped).toHaveLength(pages);
-      expect(stamped[0]!.text).toContain('Draft header');
-      expect(stamped[pages - 1]!.text).toContain(`Page ${pages} of ${pages}`);
+      expect(stamped).toHaveLength(pages + 1);
+      expect(stamped[0]!.text).toContain('Perf Title'); // the cover
+      expect(stamped[0]!.text).not.toContain('Draft header');
+      expect(stamped[1]!.text).toContain('Draft header');
+      expect(stamped[pages]!.text).toContain(`Page ${pages} of ${pages}`);
     });
   }
 
@@ -140,14 +147,18 @@ describe('performance (TRD §5.7)', () => {
       // prefix, the file loads strictly, and the outline, links and Info survive.
       expect(hasPrefix(out.bytes, input)).toBe(true);
       const strict = await PDFDocument.load(out.bytes, { updateMetadata: false, throwOnInvalidObject: true });
-      expect(strict.getPageCount()).toBe(200);
+      expect(strict.getPageCount()).toBe(201); // 200 pages and the cover
       expect(detectSignatures(strict).count).toBe(1);
       const a = await inspect(input);
       const b = await inspect(out.bytes);
-      expect(b.outline).toEqual(a.outline);
-      expect(b.internalLinks).toEqual(a.internalLinks);
+      // Same page objects, one page further back.
+      expect(b.outline).toEqual(a.outline.map((o) => ({ ...o, pageIndex: o.pageIndex! + 1 })));
+      expect(b.internalLinks).toEqual(
+        a.internalLinks.map((l) => ({ pageIndex: l.pageIndex + 1, targetPage: l.targetPage! + 1 })),
+      );
       expect(b.info).toEqual(a.info);
-      const [first] = await extractText(out.bytes);
+      const [cover, first] = await extractText(out.bytes);
+      expect(cover!.text).toContain('Perf Title');
       expect(first!.text).toContain('Draft header');
     });
   });
@@ -180,9 +191,10 @@ describe('performance (TRD §5.7)', () => {
       expect(reopened.passwordKind).toBe('user');
       expect((await inspectEncryption(result))?.needsPassword).toBe(true);
       const pages = await extractText(reopened.bytes);
-      expect(pages).toHaveLength(200);
-      expect(pages[0]!.text).toContain('Draft header');
-      expect(pages[199]!.text).toContain('Page 200 of 200');
+      expect(pages).toHaveLength(201);
+      expect(pages[0]!.text).toContain('Perf Title');
+      expect(pages[1]!.text).toContain('Draft header');
+      expect(pages[200]!.text).toContain('Page 200 of 200');
     });
   });
 });

@@ -135,7 +135,8 @@ export type StampWarningCode =
   | 'user-unit' // a page has /UserUnit other than 1; sizes in mm may look scaled in some viewers
   | 'shrink' // shrink left a page unchanged (scale below 0.5) or scaled it below 0.8
   | 'watermark-image' // the watermark image could not be read; no watermark was drawn
-  | 'annots'; // a page's /Annots was not an array; the unreadable value was removed
+  | 'annots' // a page's /Annots was not an array; the unreadable value was removed
+  | 'page-labels'; // the cover could not be added to the page labels (a nested tree, or an unreadable list)
 
 export interface StampWarning {
   code: StampWarningCode;
