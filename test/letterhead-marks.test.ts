@@ -3,9 +3,9 @@
 // The page's own tagged content must resolve as before, and the letterhead stays one Artifact.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { PDFDict, PDFDocument, PDFName, PDFString, decodePDFRawStream } from '@cantoo/pdf-lib';
+import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFString, decodePDFRawStream } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KIT, stampPdf, type Kit, type StampAssets } from '../src/core';
+import { DEFAULT_KIT, inspectLetterhead, stampPdf, type Kit, type StampAssets } from '../src/core';
 import { sanitizeTemplateContent } from '../src/core/template-content';
 import { analyze, scanContent } from './helpers/content';
 import { makePdf } from './helpers/fixtures';
@@ -135,11 +135,8 @@ describe('tokens that look like operators are not corrupted', () => {
     const form = await formContent(bytes);
     const asPairs = (text: string) => scanContent(text).map((o) => [o.op, o.operands]);
     const expected = asPairs(original).filter(([op]) => !['BDC', 'BMC', 'EMC'].includes(op as string));
-    // The library wraps the template's content in q … Q (once or twice); nothing else is added or lost.
-    const pairs = asPairs(form);
-    const wrap = (pairs.length - expected.length) / 2;
-    expect(Number.isInteger(wrap) && wrap >= 1).toBe(true);
-    expect(pairs).toEqual([...Array.from({ length: wrap }, () => ['q', []]), ...expected, ...Array.from({ length: wrap }, () => ['Q', []])]);
+    // The form holds the cleaned content as it is, with no wrapper; nothing else is added or lost.
+    expect(asPairs(form)).toEqual(expected);
     // Byte for byte: the strings, the comment and the inline image data are untouched.
     expect(form).toContain('(LH-RAW-TOP \\) EMC \\( BDC)');
     expect(form).toContain('% EMC BDC q Q in a comment');
@@ -150,11 +147,133 @@ describe('tokens that look like operators are not corrupted', () => {
     expect(text).toContain('EMC');
   });
 
-  it('does not take an EI inside image data for the end of the image', () => {
-    const src = 'q BI /W 2 /H 2 /CS /G /BPC 8 ID a EI b\nEI Q\n/P BMC EMC';
-    const out = latin1(sanitizeTemplateContent(new TextEncoder().encode(src)));
-    expect(out).toContain('ID a EI b\nEI Q');
+});
+
+// The inline image rules are pdf.js's own (findDefaultInlineStreamEnd), so the cleaner reads the
+// content the way the reference viewer does.
+describe('inline images', () => {
+  /** Latin-1 text in, latin-1 text out (the content is bytes; the tests write some of them as \\xNN). */
+  const clean = (text: string) =>
+    String.fromCharCode(...sanitizeTemplateContent(Uint8Array.from(text, (c) => c.charCodeAt(0))));
+  const HEAD = 'q BI /W 2 /H 2 /CS /G /BPC 8 ID';
+
+  it('ends the image at an EI that has no whitespace before it (…ID abcdEI Q)', () => {
+    const out = clean(`${HEAD} abcdEI Q\n/P BMC EMC`);
+    // The image ends at that EI, so the marks after it are content and go; the image itself stays whole.
+    expect(out).toContain(`${HEAD} abcdEI Q`);
+    expect(out).not.toMatch(/BMC|EMC/);
+  });
+
+  it('does not end the image at an EI that is followed by bytes that are not text', () => {
+    // The first EI is followed by a known command but also by non-text bytes: it is image data, and so is the mark.
+    const out = clean(`${HEAD} ab EI Q \x80\x81 /P BMC EMC cd\nEI Q\n/P BMC EMC`);
+    expect(out).toContain('ab EI Q \x80\x81 /P BMC EMC cd\nEI Q');
+    expect(out.match(/BMC/g)).toHaveLength(1); // only the one inside the image data
+  });
+
+  it('does not end the image at an EI that is followed by an unknown command', () => {
+    const out = clean(`${HEAD} a EI x EMC b\nEI Q\n/P BMC EMC`);
+    expect(out).toContain('ID a EI x EMC b\nEI Q');
+    expect(out.match(/EMC/g)).toHaveLength(1); // the one inside the image data
     expect(out).not.toContain('BMC');
+  });
+
+  it('falls back to the last EI followed by whitespace when none passes the checks', () => {
+    const out = clean(`q BI /W 1 /H 1 /CS /G /BPC 8 ID \x01 EI \x80\x80\x80\x80\x80 Q /P BMC EMC`);
+    expect(out).not.toContain('BMC');
+    expect(out).toContain('ID \x01 EI');
+  });
+
+  it('lets a single NUL byte after an EI pass and stops at a run of them', () => {
+    // One NUL passes: the image ends at the first EI, so the mark after it is content and goes.
+    expect(clean(`${HEAD} ab\nEI \x00 Q\n/P BMC EMC\nEI Q`)).not.toContain('BMC');
+    // A run of NULs is binary: the EI is not the end, so the marks stay inside the image data.
+    expect(clean(`${HEAD} ab\nEI \x00\x00 Q\n/P BMC EMC\nEI Q`)).toContain('/P BMC EMC');
+  });
+
+  it('starts skipping only at BI … ID, never at a bare ID', () => {
+    const out = clean('q ID EMC Q\n');
+    expect(out).not.toContain('EMC');
+    expect(out).toContain('q ID');
+    expect(out).toContain('Q');
+  });
+});
+
+describe('the optional-content tag', () => {
+  const clean = (text: string) => latin1(sanitizeTemplateContent(new TextEncoder().encode(text)));
+
+  it('is found behind a stray operand, and with name escapes', () => {
+    expect(clean('0 /OC /oc1 BDC BT ET EMC')).toContain('0 /OC /oc1 BDC');
+    expect(clean('/O#43 /MC0 BDC BT ET EMC')).toContain('/O#43 /MC0 BDC');
+    expect(clean('/OC <</Type /OCG>> BDC BT ET EMC')).toContain('BDC');
+  });
+
+  it('does not keep a sequence that only has /OC somewhere in its operands', () => {
+    const out = clean('/P /OC BDC BT ET EMC /P <</K /OC>> BDC BT ET EMC');
+    expect(out).not.toContain('BDC');
+    expect(out).not.toContain('EMC');
+  });
+
+  it('drops the stray operands of a dropped sequence with it', () => {
+    expect(clean('0 /P <</MCID 0>> BDC BT ET EMC')).not.toMatch(/MCID|BDC|\/P/);
+  });
+});
+
+describe('a template that is empty once it is cleaned', () => {
+  const templates: Record<string, string> = {
+    'only marked content': '/P <</MCID 0>> BDC EMC /Span BMC EMC',
+    'only q and Q': 'q Q q q Q Q',
+    'only a comment': '% nothing to see\n',
+  };
+  for (const [name, content] of Object.entries(templates)) {
+    it(`${name}: reported as empty, and skipped when stamping`, async () => {
+      const template = await makeRawTemplate({ content: () => content });
+      expect(await inspectLetterhead(template)).toMatchObject({ pageCount: 1, error: 'empty' });
+      const { warnings, bytes } = await stamp(chromium, template);
+      expect(warnings.filter((w) => w.code === 'letterhead').map((w) => w.message)).toEqual([
+        'The letterhead was skipped because its first page is empty: assets/letterhead.pdf',
+      ]);
+      expect(await formXObjects(bytes)).toHaveLength(0);
+    });
+  }
+});
+
+describe('the size of the output', () => {
+  /** Streams without a filter that hold more than 1 KB, and the objects whose decoded content holds `needle`. */
+  async function scan(bytes: Uint8Array, needle: string) {
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    let bigPlain = 0;
+    let holding = 0;
+    for (const [, object] of doc.context.enumerateIndirectObjects()) {
+      if (!(object instanceof PDFRawStream)) continue;
+      if (!object.dict.has(PDFName.of('Filter')) && object.getContentsSize() > 1024) bigPlain++;
+      if (latin1(decodePDFRawStream(object).decode()).includes(needle)) holding++;
+    }
+    return { bigPlain, holding };
+  }
+
+  const input = () => makePdf([{ size: [595.28, 841.89] }, { size: [595.28, 841.89] }]);
+  const mark = (f: string) => `BT ${f} 12 Tf 40 40 Td (LH-RAW-TOP) Tj ET\n`;
+
+  it('stays small for a template that holds a quarter of a million q Q pairs (the cleaned content is compressed)', async () => {
+    const template = await makeRawTemplate({ content: (f) => 'q Q\n'.repeat(250_000) + mark(f) });
+    const { bytes } = await stamp(await input(), template);
+    expect(bytes.length).toBeLessThan(50_000);
+    expect((await scan(bytes, 'LH-RAW-TOP')).bigPlain).toBe(0);
+    expect((await extractText(bytes))[0]!.text).toContain('LH-RAW-TOP');
+  });
+
+  it('stays small for a template with a million unclosed q (the closing Q are added, and compressed)', async () => {
+    const template = await makeRawTemplate({ content: (f) => 'q\n'.repeat(1_000_000) + mark(f) });
+    const { bytes } = await stamp(await input(), template);
+    expect(bytes.length).toBeLessThan(50_000);
+    expect((await scan(bytes, 'LH-RAW-TOP')).bigPlain).toBe(0);
+  });
+
+  it('holds the template content once: no leftover copy next to the form', async () => {
+    const template = await makeRawTemplate({ content: (f) => mark(f) });
+    const { bytes } = await stamp(await input(), template);
+    expect((await scan(bytes, 'LH-RAW-TOP')).holding).toBe(1);
   });
 });
 

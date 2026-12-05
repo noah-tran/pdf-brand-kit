@@ -69,6 +69,6 @@ export async function makeRawTemplate(options: RawTemplateOptions): Promise<Uint
   const page = doc.addPage(options.size ?? A4);
   const key = page.node.newFontDictionary('Raw', font.ref);
   options.setup?.(doc, page);
-  page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream(options.content(key.toString()))));
+  page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(options.content(key.toString()))));
   return doc.save();
 }
