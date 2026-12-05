@@ -1,4 +1,6 @@
 // Encryption core: inspect and unlock (TRD §5.5.4, TESTING-GUIDE §3.2, task 8.13).
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +11,7 @@ import {
   unlockPdf,
   unsupportedEncryptionInfo,
   DEFAULT_KIT,
+  UNREADABLE_PDF_MESSAGE,
   type EncryptionInfo,
   type UnlockResult,
 } from '../src/core';
@@ -27,6 +30,7 @@ import {
   makeCustomHandlerPdf,
   makeEncryptedPdf,
   makeProtectedPdf,
+  makeRichPdf,
   makeTitledPdf,
   type ProtectedAlgorithm,
   type ProtectedPdfOptions,
@@ -494,6 +498,77 @@ describe('files the library would mishandle without an error (security review)',
   it('a file without /EncryptMetadata false is left as the library decrypts it', async () => {
     const bytes = expectUnlocked(await unlockPdf(await makeProtectedPdf({ objectStreams: true }), 'user-secret'));
     expect(await readWithPdfjs(bytes)).toEqual(EXPECTED_VIEW);
+  });
+});
+
+describe('a protected file cut before its trailer is never treated as a plain PDF', () => {
+  const kit = { ...DEFAULT_KIT, 'header-left': 'Stamped header' };
+  const stampCtx = { title: 'T', date: '2026-12-05', file: 'f', properties: {} };
+
+  /** Start of the line that opens the indirect object containing `marker`. */
+  function objectStart(text: string, marker: string): number {
+    const at = text.indexOf(marker);
+    expect(at, `"${marker}" present`).toBeGreaterThan(-1);
+    return text.lastIndexOf('\n', text.lastIndexOf(' 0 obj', at)) + 1;
+  }
+
+  const cuts: Array<[string, (bytes: Uint8Array) => Uint8Array, boolean]> = [
+    ['at the xref table (encryption dictionary kept)', (b) => b.slice(0, decoder.decode(b).lastIndexOf('\nxref') + 1), false],
+    ['before the encryption dictionary', (b) => b.slice(0, objectStart(decoder.decode(b), '/Filter /Standard')), false],
+    ['before the cross-reference stream', (b) => b.slice(0, objectStart(decoder.decode(b), '/Type /XRef')), true],
+  ];
+
+  for (const [where, cut, objectStreams] of cuts) {
+    for (const algorithm of ALGORITHMS) {
+      it(`${algorithm} cut ${where}: preflight, stampPdf and unlockPdf refuse it`, async () => {
+        const input = cut(await makeProtectedPdf({ algorithm, objectStreams }));
+        const pre = await preflight(input);
+        expect(pre).toMatchObject({ encrypted: false, encryption: null, pageCount: 0 });
+        // Cut after the object streams: the strict load itself already fails on their scrambled bytes.
+        if (objectStreams) expect(pre.error).toEqual(expect.any(String));
+        else expect(pre.error).toBe(UNREADABLE_PDF_MESSAGE);
+        await expect(stampPdf(input, kit, {}, stampCtx)).rejects.toThrow(UNREADABLE_PDF_MESSAGE);
+        expectFailure(await unlockPdf(input, 'user-secret'), 'damaged');
+      });
+    }
+  }
+
+  it('the whole files still work (control)', async () => {
+    for (const objectStreams of OBJECT_STREAMS) {
+      const whole = await makeProtectedPdf({ objectStreams });
+      expect(await preflight(whole)).toMatchObject({ encrypted: true, error: null });
+      expectUnlocked(await unlockPdf(whole, 'user-secret'));
+    }
+  });
+
+  it('a plain PDF with trailing junk after its end still passes', async () => {
+    for (const base of [await makeTitledPdf('Plain'), await makeRichPdf()]) {
+      for (const tail of [new Uint8Array(4096), new Uint8Array(5000).fill(120), new TextEncoder().encode('\r\n%%EOF\r\n\0\0')]) {
+        const bytes = new Uint8Array(base.length + tail.length);
+        bytes.set(base);
+        bytes.set(tail, base.length);
+        expect((await preflight(bytes)).error).toBeNull();
+        await stampPdf(bytes, kit, {}, stampCtx);
+        expectUnlocked(await unlockPdf(bytes, ''));
+      }
+    }
+  });
+
+  it('a plain PDF cut right after an object is refused too (it lost its trailer)', async () => {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    const whole = await doc.save({ useObjectStreams: false });
+    const cut = whole.slice(0, decoder.decode(whole).lastIndexOf('\nxref') + 1);
+    expect(cut.length).toBeGreaterThan(100);
+    expect((await preflight(cut)).error).toBe(UNREADABLE_PDF_MESSAGE);
+    await expect(stampPdf(cut, kit, {}, stampCtx)).rejects.toThrow(UNREADABLE_PDF_MESSAGE);
+  });
+
+  it('every committed fixture still passes preflight', async () => {
+    for (const name of ['chromium-outline.pdf', 'builtin-export.pdf']) {
+      const bytes = new Uint8Array(readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))));
+      expect((await preflight(bytes)).error, name).toBeNull();
+    }
   });
 });
 

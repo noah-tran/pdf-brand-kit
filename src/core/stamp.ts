@@ -15,7 +15,7 @@ import {
   type PDFPage,
 } from '@cantoo/pdf-lib';
 import { hexToRgb01 } from './color';
-import { inspectEncryption, unsupportedEncryptionInfo } from './encryption';
+import { inspectEncryption, lostEncryption, unsupportedEncryptionInfo } from './encryption';
 import {
   MM,
   effectiveBox,
@@ -136,6 +136,9 @@ function safeDetectSignatures(doc: PDFDocument): SignatureInfo {
 export async function preflight(input: Uint8Array): Promise<PreflightResult> {
   try {
     const doc = await PDFDocument.load(input, LOAD_OPTIONS);
+    if (lostEncryption(doc, input)) {
+      return { encrypted: false, encryption: null, pageCount: 0, title: null, signatures: NO_SIGNATURES, error: UNREADABLE_PDF_MESSAGE };
+    }
     const title = doc.getTitle()?.trim();
     return {
       encrypted: false,
@@ -176,6 +179,7 @@ export async function stampPdf(
     }
     throw new Error(UNREADABLE_PDF_MESSAGE, { cause: e });
   }
+  if (lostEncryption(doc, input)) throw new Error(UNREADABLE_PDF_MESSAGE);
 
   const warnings: StampWarning[] = [];
   const warned = new Set<string>();
