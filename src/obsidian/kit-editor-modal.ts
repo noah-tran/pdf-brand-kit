@@ -113,6 +113,8 @@ export class KitEditorModal extends Modal {
   private loadedKit: Kit | null = null;
   /** The kit as saved by this editor; null until a save succeeds. */
   private savedKit: Kit | null = null;
+  /** The kit whose write to kit.md is running now; its files must stay whatever the editor does meanwhile. */
+  private savingKit: Kit | null = null;
   /** Files this session copied into `assets/` (paths that did not exist before). Removed again when no kept field refers to them. */
   private readonly copiedAssets = new Set<string>();
   /** Paths reserved by a copy that is still being written. Not in `copiedAssets` yet, so no removal pass touches them. */
@@ -156,10 +158,13 @@ export class KitEditorModal extends Modal {
     void this.removeUnusedAssets();
   }
 
-  /** The files the kit on disk refers to: the saved kit after a save, else the kit as loaded. */
+  /**
+   * The files the kit on disk refers to: the saved kit after a save, else the kit as loaded; while a save
+   * runs also the kit being written, because kit.md may already point at its files.
+   */
   private persistedPaths(): string[] {
     const persisted = this.savedKit ?? this.loadedKit;
-    return persisted ? kitFilePaths(persisted) : [];
+    return [...(persisted ? kitFilePaths(persisted) : []), ...(this.savingKit ? kitFilePaths(this.savingKit) : [])];
   }
 
   /** Every file that must stay: the kit on disk, and while the editor is open also what its fields refer to now. */
@@ -198,7 +203,9 @@ export class KitEditorModal extends Modal {
       await this.plugin.store.writeAsset(this.kitId, rel, bytes);
     } catch (e) {
       this.pendingCopies.delete(rel);
-      // The path was free before this write, so a file there now is the partial copy of it.
+      // The path was free when it was reserved, so a file there now is most likely the partial copy of this
+      // write (another program could have created it; that is not told apart here). No field refers to it,
+      // so it is removed like every unused copy.
       if (await fileExists(this.app, joinPath(this.plugin.store.folderPath(this.kitId), rel))) {
         this.copiedAssets.add(rel);
         await this.removeUnusedAssets(rel);
@@ -875,13 +882,19 @@ export class KitEditorModal extends Modal {
     if (this.errors().length > 0 || this.readOnly || this.isReadingFiles()) return;
     // What is written is what counts as saved: a field that changes while the save runs is not part of it.
     const toSave = { ...this.kit };
+    // Until the write ends, kit.md may already refer to these files: a close or a rejected re-read must not remove them.
+    this.savingKit = toSave;
     try {
       await this.plugin.store.save(this.kitId, toSave);
     } catch (e) {
+      this.savingKit = null;
       new Notice(`Could not save the kit: ${errorMessage(e)}`);
+      // The editor may have been closed while the write ran: its close pass kept these files, so run it again.
+      if (this.closed) void this.removeUnusedAssets();
       return;
     }
     this.savedKit = toSave;
+    this.savingKit = null;
     await this.plugin.ensureDefaultKit(this.kitId);
     new Notice(`Kit '${this.kit.name}' saved.`);
     this.onSaved?.();

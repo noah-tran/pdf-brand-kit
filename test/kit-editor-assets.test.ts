@@ -105,6 +105,8 @@ function setup() {
     createGate: null as Promise<void> | null,
     trashGate: null as Promise<void> | null,
     saveGate: null as Promise<void> | null,
+    saveFails: false,
+    partialWrite: false,
     trashed: [] as string[],
     saved: [] as Kit[],
   };
@@ -119,6 +121,10 @@ function setup() {
         if (ctl.createGate) await ctl.createGate;
         if (index.has(p)) throw new Error('File already exists.');
         const f = fileOf(p);
+        if (ctl.partialWrite) {
+          index.set(p, f); // the file exists, but the write fails
+          throw new Error('disk full');
+        }
         index.set(p, f);
         return f;
       },
@@ -138,6 +144,7 @@ function setup() {
   store.save = async (_id: string, kit: Kit) => {
     ctl.saved.push({ ...kit });
     if (ctl.saveGate) await ctl.saveGate;
+    if (ctl.saveFails) throw new Error('disk full');
   };
   const plugin = { app, store, ensureDefaultKit: () => Promise.resolve(), settings: {} } as unknown as BrandKitPlugin;
   const m = new KitEditorModal(plugin, 'k', () => undefined) as unknown as Editor;
@@ -311,5 +318,81 @@ describe('kit editor: files copied into assets/', () => {
     expect(index.has(asset('a.png'))).toBe(false);
     expect(m.copiedAssets.has('assets/a.png')).toBe(false);
     expect(index.has(asset('b.png'))).toBe(true); // the field refers to it
+  });
+
+  it('R4: the editor is closed while kit.md is being written: the file the written kit refers to stays', async () => {
+    const { m, index, ctl } = setup();
+    await pickLogo(m, 'a.png'); // the loaded kit has no logo
+    const s = gate();
+    ctl.saveGate = s.p;
+    const saving = m.save();
+    await flush(); // the snapshot is taken, the write waits
+    m.close(); // Esc, backdrop click or plugin unload
+    await settle();
+    s.open();
+    await saving;
+    await settle();
+    expect(ctl.saved[0]?.logo).toBe('assets/a.png');
+    expect(index.has(asset('a.png'))).toBe(true);
+    expect(ctl.trashed).toEqual([]);
+  });
+
+  it('R4b: the save fails after the editor was closed: the copy is removed then', async () => {
+    const { m, index, ctl } = setup();
+    await pickLogo(m, 'a.png');
+    const s = gate();
+    ctl.saveGate = s.p;
+    ctl.saveFails = true;
+    const saving = m.save();
+    await flush();
+    m.close();
+    await settle();
+    expect(index.has(asset('a.png'))).toBe(true); // kit.md may still be written: kept for now
+    s.open();
+    await saving;
+    await settle();
+    expect(index.has(asset('a.png'))).toBe(false); // nothing refers to it
+  });
+
+  it('a failed save with the editor open keeps the copy the fields still refer to', async () => {
+    const { m, index, ctl } = setup();
+    await pickLogo(m, 'a.png');
+    ctl.saveFails = true;
+    await m.save();
+    await settle();
+    expect(index.has(asset('a.png'))).toBe(true);
+    m.close(); // Cancel afterwards: the kit on disk was not saved
+    await settle();
+    expect(index.has(asset('a.png'))).toBe(false);
+  });
+
+  it('R5: a letterhead of the kit being saved is read again during the write and the read fails: its file stays', async () => {
+    const { m, index, ctl } = setup();
+    index.set(asset('lh.pdf'), fileOf(asset('lh.pdf')));
+    m.copiedAssets.add('assets/lh.pdf');
+    m.kit.letterhead = 'assets/lh.pdf';
+    m.inspections.set('letterhead', { read: 1, info: { pageCount: 1, width: 595, height: 842, error: null } });
+    const s = gate();
+    ctl.saveGate = s.p;
+    const saving = m.save();
+    await flush();
+    await pickLogo(m, 'b.png'); // lands during the write; the stub bytes are no PDF, so the letterhead read fails
+    await settle();
+    expect(m.kit.letterhead).toBe(''); // the editor's own field was cleared by the rejection
+    s.open();
+    await saving;
+    await settle();
+    expect(ctl.saved[0]?.letterhead).toBe('assets/lh.pdf');
+    expect(index.has(asset('lh.pdf'))).toBe(true);
+  });
+
+  it('a write that fails after creating the file removes that partial copy and reports the error', async () => {
+    const { m, index, ctl } = setup();
+    ctl.partialWrite = true;
+    await expect(pickLogo(m, 'a.png')).rejects.toThrow('disk full');
+    await settle();
+    expect(index.has(asset('a.png'))).toBe(false);
+    expect(ctl.trashed).toEqual([asset('a.png')]);
+    expect(m.kit.logo).toBe('');
   });
 });
