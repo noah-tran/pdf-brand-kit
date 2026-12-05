@@ -1,6 +1,6 @@
 // Password-protected PDFs: inspect the encryption, unlock a file and protect an output (TRD §5.5.4,
 // F17). PURE: bytes in, bytes out; no Obsidian, Node or DOM APIs (only the platform's
-// `crypto.getRandomValues`).
+// `crypto.getRandomValues` and `crypto.subtle`, and `TextEncoder` and `TextDecoder`).
 //
 // Security rules for this module (TRD §5.8):
 // - The password is only ever handed to the library's `load`. It is never stored, logged, put in a
@@ -795,7 +795,8 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
  *
  * Permissions are not checked here: the caller decides from `inspectEncryption` (TRD §5.5.4,
  * policy D12). `passwordKind` says which password was typed (user or owner), found by checking it
- * against /U and /O; the library does not report that.
+ * against /U only (what the library accepted and /U does not match is the owner password); the
+ * library does not report that.
  */
 export async function unlockPdf(input: Uint8Array, password: string): Promise<UnlockResult> {
   try {
@@ -851,7 +852,7 @@ export class ProtectPdfError extends Error {
 /** D12: the owner of the original forbids changes, so the PDF is never stamped. */
 export const MODIFY_DENIED_MESSAGE = 'The owner of this PDF does not allow changes, so it cannot be stamped.';
 
-/** Which features the source's owner allows (D12): each needs more than the stamp's own permission. */
+/** Which features the source's owner allows (D29): each needs more than the stamp's own permission. */
 export interface FeaturePermissions {
   /** Draw the stamp: the page content changes, so it needs modify (bit 4). */
   stamp: boolean;
@@ -864,7 +865,7 @@ export interface FeaturePermissions {
 /**
  * What each feature may do to `source`, from its permission flags. `null` (a file that is not
  * encrypted) allows everything; a handler this plugin cannot read allows nothing, whatever /P says.
- * The stamp needs modify; shrinking also needs annotate, and covering also needs assemble.
+ * The stamp needs modify; shrinking also needs annotate, and covering also needs assemble (D29).
  */
 export function featurePermissions(source: EncryptionInfo | null): FeaturePermissions {
   if (source === null) return { stamp: true, shrink: true, cover: true };
@@ -899,9 +900,9 @@ export type ProtectionPlan =
  * The open password of the copy is:
  * - `''` for an owner-only source (it asks for none; `newOpenPassword` is not used);
  * - the typed password, when it was the source's user password (`passwordKind` `user`);
- * - `newOpenPassword`, when the typed password was the owner password: that password would hand
- *   is the key to the source's full owner rights, and the open password of a copy is shared with
- *   whoever reads it, so the user must choose a new one.
+ * - `newOpenPassword`, when the typed password was the owner password: that password is the key to
+ *   the source's full owner rights, and the open password of a copy is shared with whoever reads
+ *   it, so the user must choose a new one.
  *   Without one the plan is `needs-open-password` (the caller asks, then calls again). An empty
  *   `newOpenPassword` counts as not given. A new open password that equals the typed owner password,
  *   or that the source's handler reads as the same, is refused (`open-password-is-owner`, D28): it would

@@ -1,8 +1,11 @@
 // Canary tests for the pinned @cantoo/pdf-lib (TRD §5.1 items 2 and 3, §5.7).
 //
-// The 0.2.0 password support works around two bugs in the library. These tests assert the bugs are
-// still there. If a library update fixes one, its canary fails on purpose: remove the matching
-// workaround (TRD §5.5.4) and flip the canary into a regression test before upgrading the pin.
+// The 0.2.0 password support depends on behaviour of the library that is not all a bug: three bugs it
+// works around (encrypt() leaves strings in the clear, a decrypting load breaks the cross-reference
+// stream, a decrypted literal string is not escaped) and one behaviour it relies on (a password load
+// also decrypts a signature /Contents). These tests assert each is still there. If a library update
+// changes one, its canary fails on purpose: remove or adjust the matching workaround (TRD §5.5.4) and
+// flip the canary into a regression test before upgrading the pin.
 import { PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, PDFString } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';

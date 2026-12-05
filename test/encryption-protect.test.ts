@@ -919,7 +919,7 @@ describe('outputProtectionFor and mayDropProtection (D12, D13)', () => {
   });
 });
 
-describe('featurePermissions (D12: each feature needs more than modify)', () => {
+describe('featurePermissions (D29: each feature needs more than modify)', () => {
   const source = (permissions: Partial<PdfPermissions>): EncryptionInfo => ({ supported: true, needsPassword: true, permissions: { ...ALLOWED, ...permissions }, restricted: true });
 
   it('a file that is not encrypted allows everything', () => {
