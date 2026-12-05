@@ -278,10 +278,10 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.1 (D23)
 - **Scope / files:** `package.json`, `package-lock.json`, `test/library-canary.test.ts`, `test/helpers/fixtures.ts`, the dependency table in `docs/TRD.md` §3
 - **Acceptance criteria:**
-  - [ ] `@cantoo/pdf-lib` pinned to exactly `2.11.1`; `npm ci`, `npm test` and `npm run build` pass.
-  - [ ] Canary 1: `encrypt()` then `save()` leaves the Info Title unencrypted (the bug is present). The test fails when an update starts encrypting strings.
-  - [ ] Canary 2: unlocking a correctly encrypted AES-256 file that uses object and cross-reference streams loses the trailer `/Info` (the bug is present). The test fails when an update fixes it.
-  - [ ] A helper writes correctly encrypted fixtures: strings encrypted; with and without object streams; AES-256, AES-128, RC4-128; owner-only; restricted permissions. The existing `makeEncryptedPdf` stays for detection tests.
+  - [x] `@cantoo/pdf-lib` pinned to exactly `2.11.1`; `npm ci`, `npm test` and `npm run build` pass.
+  - [x] Canary 1: `encrypt()` then `save()` leaves the Info Title unencrypted (the bug is present). The test fails when an update starts encrypting strings.
+  - [x] Canary 2: unlocking a correctly encrypted AES-256 file that uses object and cross-reference streams loses the trailer `/Info` (the bug is present). The test fails when an update fixes it.
+  - [x] A helper writes correctly encrypted fixtures: strings encrypted; with and without object streams; AES-256, AES-128, RC4-128; owner-only; restricted permissions. The existing `makeEncryptedPdf` stays for detection tests.
 - **Verification:** `npm test -- library-canary`
 
 #### Task 8.3: Kit schema v2 and migration

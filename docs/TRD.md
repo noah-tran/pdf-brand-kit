@@ -253,7 +253,7 @@ Runtime and build dev dependencies match `package.json`; the lint-only dev depen
 
 | Package | Use | License | Where | Status |
 | --- | --- | --- | --- | --- |
-| `@cantoo/pdf-lib` ^2.11.1 | Load, draw, save PDFs | MIT | runtime (bundled) | Active, 2.11.1 (2026-09) |
+| `@cantoo/pdf-lib` 2.11.1 (exact pin, D23) | Load, draw, save PDFs | MIT | runtime (bundled) | Active, 2.11.1 (2026-09). Pinned because two workarounds depend on its behaviour (§5.1 items 2 and 3); upgrades go through `test/library-canary.test.ts` |
 | `obsidian` ^1.16.0 | API typings | MIT | dev only | — |
 | `pdfjs-dist` ^5.7.284 | Types for `loadPdfJs()`; text extraction in tests | Apache-2.0 | dev only | — |
 | `esbuild` ^0.28.2 | Bundle `main.js` | MIT | dev only | — |

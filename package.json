@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@cantoo/pdf-lib": "^2.11.1"
+    "@cantoo/pdf-lib": "2.11.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

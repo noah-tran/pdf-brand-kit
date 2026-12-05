@@ -1,0 +1,182 @@
+// Canary tests for the pinned @cantoo/pdf-lib (TRD §5.1 items 2 and 3, §5.7).
+//
+// The 0.2.0 password support works around two bugs in the library. These tests assert the bugs are
+// still there. If a library update fixes one, its canary fails on purpose: remove the matching
+// workaround (TRD §5.5.4) and flip the canary into a regression test before upgrading the pin.
+import { PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFNumber } from '@cantoo/pdf-lib';
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { describe, expect, it } from 'vitest';
+import { A4, PROTECTED_FIXTURE, makeProtectedPdf } from './helpers/fixtures';
+
+const LOAD = { updateMetadata: false } as const;
+const decoder = new TextDecoder('latin1');
+
+interface PdfjsView {
+  title: string | undefined;
+  author: string | undefined;
+  pageCount: number;
+  firstPageText: string;
+  outline: string[];
+  linkTargets: unknown[];
+  namedDestFound: boolean;
+}
+
+/** Read a file the way a real reader does. pdf.js is the independent check on the fixtures. */
+async function readWithPdfjs(bytes: Uint8Array, password?: string): Promise<PdfjsView> {
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes), password, useSystemFonts: false, verbosity: 0 }).promise;
+  try {
+    const info = (await pdf.getMetadata()).info as Record<string, string | undefined>;
+    const page = await pdf.getPage(1);
+    const text = (await page.getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join(' ');
+    const annots = (await page.getAnnotations()) as Array<{ url?: string; dest?: unknown }>;
+    const dest = await pdf.getDestination(PROTECTED_FIXTURE.namedDest).catch(() => null);
+    return {
+      title: info['Title'],
+      author: info['Author'],
+      pageCount: pdf.numPages,
+      firstPageText: text,
+      outline: ((await pdf.getOutline()) ?? []).map((o) => o.title),
+      linkTargets: annots.map((a) => a.url ?? a.dest),
+      namedDestFound: dest !== null,
+    };
+  } finally {
+    await pdf.destroy();
+  }
+}
+
+function invalidObjectCount(doc: PDFDocument): number {
+  return doc.context.enumerateIndirectObjects().filter(([, obj]) => obj instanceof PDFInvalidObject).length;
+}
+
+/** The /P permission flags of a protected file. */
+async function permissionFlags(bytes: Uint8Array): Promise<number> {
+  const raw = await PDFDocument.load(bytes, { ...LOAD, ignoreEncryption: true });
+  const enc = raw.context.lookup(raw.context.trailerInfo.Encrypt, PDFDict);
+  return enc.lookup(PDFName.of('P'), PDFNumber).asNumber();
+}
+
+const ALGORITHMS = ['AES-256', 'AES-128', 'RC4-128'] as const;
+
+describe('protected fixture helper (makeProtectedPdf)', () => {
+  for (const algorithm of ALGORITHMS) {
+    for (const objectStreams of [false, true]) {
+      const label = `${algorithm} ${objectStreams ? 'with' : 'without'} object streams`;
+      it(`${label}: a real reader gets the strings back with the user password`, async () => {
+        const bytes = await makeProtectedPdf({ algorithm, objectStreams });
+        expect(await readWithPdfjs(bytes, 'user-secret')).toEqual({
+          title: PROTECTED_FIXTURE.title,
+          author: PROTECTED_FIXTURE.author,
+          pageCount: PROTECTED_FIXTURE.pageCount,
+          firstPageText: PROTECTED_FIXTURE.pageText(1),
+          outline: [PROTECTED_FIXTURE.outlineTitle],
+          linkTargets: [PROTECTED_FIXTURE.namedDest, PROTECTED_FIXTURE.uri],
+          namedDestFound: true,
+        });
+      });
+
+      it(`${label}: the owner password opens it too, a wrong one does not`, async () => {
+        const bytes = await makeProtectedPdf({ algorithm, objectStreams });
+        expect((await readWithPdfjs(bytes, 'owner-secret')).title).toBe(PROTECTED_FIXTURE.title);
+        await expect(readWithPdfjs(bytes, 'wrong')).rejects.toThrow();
+        await expect(readWithPdfjs(bytes)).rejects.toThrow();
+      });
+
+      it(`${label}: no string is left in the clear`, async () => {
+        const bytes = await makeProtectedPdf({ algorithm, objectStreams });
+        const text = decoder.decode(bytes);
+        // The Title is a hex string, so also read it back without decrypting.
+        const raw = await PDFDocument.load(bytes, { ...LOAD, ignoreEncryption: true });
+        expect(raw.getTitle()).not.toBe(PROTECTED_FIXTURE.title);
+        expect(text).not.toContain(PROTECTED_FIXTURE.uri);
+        expect(text).toContain('/Encrypt');
+        expect(text.includes('/ObjStm')).toBe(objectStreams);
+      });
+    }
+  }
+
+  it('without object streams the library unlocks the file strictly and keeps the Title', async () => {
+    const bytes = await makeProtectedPdf({ objectStreams: false });
+    const doc = await PDFDocument.load(bytes, { ...LOAD, password: 'user-secret', throwOnInvalidObject: true });
+    expect(doc.getTitle()).toBe(PROTECTED_FIXTURE.title);
+    expect(doc.getPageCount()).toBe(PROTECTED_FIXTURE.pageCount);
+  });
+
+  it('owner-only file (empty user password) opens without a password and keeps its permissions', async () => {
+    const bytes = await makeProtectedPdf({
+      userPassword: '',
+      permissions: { printing: 'highResolution', modifying: false, copying: false },
+    });
+    expect((await readWithPdfjs(bytes)).title).toBe(PROTECTED_FIXTURE.title);
+    const doc = await PDFDocument.load(bytes, { ...LOAD, password: '' });
+    expect(doc.getPageCount()).toBe(PROTECTED_FIXTURE.pageCount);
+    const flags = await permissionFlags(bytes);
+    expect(flags & (1 << 3)).toBe(0); // bit 4: modify, denied
+    expect(flags & (1 << 4)).toBe(0); // bit 5: copy, denied
+    expect(flags & (1 << 2)).not.toBe(0); // bit 3: print, allowed
+    expect(flags & (1 << 11)).not.toBe(0); // bit 12: high-quality print, allowed
+  });
+
+  it('restricted permissions: printing denied is written into /P', async () => {
+    const bytes = await makeProtectedPdf({ permissions: { printing: false } });
+    const flags = await permissionFlags(bytes);
+    expect(flags & (1 << 2)).toBe(0); // bit 3: print
+    expect(flags & (1 << 11)).toBe(0); // bit 12: high-quality print
+  });
+});
+
+describe('library canary 1: encrypt() then save() does not encrypt strings (TRD §5.1 item 3)', () => {
+  const TITLE = 'Canary Title In The Clear';
+
+  async function saveWithLibraryEncryption(useObjectStreams: boolean): Promise<Uint8Array> {
+    const doc = await PDFDocument.create(LOAD);
+    doc.addPage(A4);
+    doc.setTitle(TITLE);
+    doc.encrypt({ userPassword: 'user-secret', ownerPassword: 'owner-secret' });
+    return doc.save({ useObjectStreams });
+  }
+
+  it('leaves the Info Title unencrypted (the bug is present)', async () => {
+    const bytes = await saveWithLibraryEncryption(false);
+    // If this fails, the library now encrypts strings: workaround B in protectPdf would encrypt twice.
+    // Remove its string pass (TRD §5.5.4) and keep the round-trip tests.
+    const raw = await PDFDocument.load(bytes, { ...LOAD, ignoreEncryption: true });
+    expect(raw.getTitle()).toBe(TITLE);
+  });
+
+  it('a real reader therefore sees a garbled Title (the bug is observable)', async () => {
+    const bytes = await saveWithLibraryEncryption(false);
+    const view = await readWithPdfjs(bytes, 'user-secret');
+    expect(view.title).not.toBe(TITLE);
+  });
+});
+
+describe('library canary 2: unlocking a file with a cross-reference stream loses /Info (TRD §5.1 item 2)', () => {
+  it('drops the trailer /Info of a correctly encrypted AES-256 file with object streams (the bug is present)', async () => {
+    const bytes = await makeProtectedPdf({ algorithm: 'AES-256', objectStreams: true });
+
+    // The file is fine: it has an /Info entry and a real reader finds the Title.
+    const raw = await PDFDocument.load(bytes, { ...LOAD, ignoreEncryption: true });
+    expect(raw.context.trailerInfo.Info).toBeDefined();
+    expect((await readWithPdfjs(bytes, 'user-secret')).title).toBe(PROTECTED_FIXTURE.title);
+
+    // If one of these fails, the library fixed the bug: remove workaround A in unlockPdf (TRD §5.5.4).
+    const unlocked = await PDFDocument.load(bytes, { ...LOAD, password: 'user-secret' });
+    expect(unlocked.context.trailerInfo.Info).toBeUndefined();
+    expect(unlocked.getTitle()).toBeUndefined();
+    expect(unlocked.getAuthor()).toBeUndefined();
+    expect(invalidObjectCount(unlocked)).toBeGreaterThan(0);
+    expect(unlocked.getPageCount()).toBe(PROTECTED_FIXTURE.pageCount);
+  });
+
+  it('fails strict loading of the same file (the bug is present)', async () => {
+    const bytes = await makeProtectedPdf({ algorithm: 'AES-256', objectStreams: true });
+    await expect(PDFDocument.load(bytes, { ...LOAD, password: 'user-secret', throwOnInvalidObject: true })).rejects.toThrow();
+  });
+
+  it('control: the same document without object streams keeps its Title when unlocked', async () => {
+    const bytes = await makeProtectedPdf({ algorithm: 'AES-256', objectStreams: false });
+    const unlocked = await PDFDocument.load(bytes, { ...LOAD, password: 'user-secret' });
+    expect(unlocked.getTitle()).toBe(PROTECTED_FIXTURE.title);
+    expect(invalidObjectCount(unlocked)).toBe(0);
+  });
+});

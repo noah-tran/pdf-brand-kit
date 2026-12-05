@@ -1,14 +1,25 @@
 // PDF fixtures generated with @cantoo/pdf-lib.
 import {
+  PDFArray,
+  PDFCatalog,
+  PDFDict,
   PDFDocument,
   PDFHexString,
+  PDFInvalidObject,
   PDFName,
+  PDFPageLeaf,
+  PDFPageTree,
   PDFRef,
+  PDFStream,
+  PDFString,
   StandardFonts,
   degrees,
   pushGraphicsState,
   scale,
 } from '@cantoo/pdf-lib';
+import type { PDFObject, SecurityOptions } from '@cantoo/pdf-lib';
+
+type EncryptFn = (buffer: Uint8Array) => Uint8Array;
 
 export const A4: [number, number] = [595.28, 841.89];
 export const LETTER: [number, number] = [612, 792];
@@ -132,4 +143,133 @@ export async function makeTitledPdf(title: string | null): Promise<Uint8Array> {
   doc.addPage(A4);
   if (title !== null) doc.setTitle(title);
   return doc.save();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Correctly encrypted fixtures (task 8.2).
+//
+// `doc.encrypt()` + `doc.save()` encrypts streams only, never strings (TRD §5.1 item 3), so a file
+// it writes is not a valid protected PDF: viewers see garbage in the Title, outline and links.
+// `makeProtectedPdf` encrypts the strings itself (ISO 32000-1 §7.6.2) with the library's public
+// `getEncryptFn`, which gives fixtures that real readers (and pdf.js) open. `makeEncryptedPdf` and
+// `makeEncryptedTextPdf` above stay as they are: they are enough for detection tests.
+// ---------------------------------------------------------------------------------------------
+
+export type ProtectedAlgorithm = 'AES-256' | 'AES-128' | 'RC4-128';
+
+export interface ProtectedPdfOptions {
+  /** Default 'AES-256'. */
+  algorithm?: ProtectedAlgorithm;
+  /** Write object streams and a cross-reference stream (PDF 1.5). Default false: classic xref. */
+  objectStreams?: boolean;
+  /** Open password. Default 'user-secret'; '' makes an owner-only file. */
+  userPassword?: string;
+  /** Default 'owner-secret'. */
+  ownerPassword?: string;
+  /** Permissions in the library's own terms; omitted keys follow the library defaults. */
+  permissions?: SecurityOptions['permissions'];
+}
+
+/** Text and metadata every protected fixture carries, for assertions. */
+export const PROTECTED_FIXTURE = {
+  title: 'Protected Fixture Title',
+  author: 'Fixture Author',
+  outlineTitle: 'Chapter One',
+  uri: 'https://example.com/',
+  namedDest: 'sec-2',
+  pageText: (page: number): string => `Protected body text of page ${page}`,
+  pageCount: 2,
+} as const;
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function encryptValue(value: PDFObject, fn: EncryptFn): PDFObject {
+  if (value instanceof PDFString || value instanceof PDFHexString) return PDFHexString.of(toHex(fn(value.asBytes())));
+  if (value instanceof PDFDict || value instanceof PDFArray) encryptStrings(value, fn);
+  return value;
+}
+
+/** Replace every string in `obj` (through direct arrays and dictionaries) with its encrypted hex form. */
+function encryptStrings(obj: PDFDict | PDFArray, fn: EncryptFn): void {
+  if (obj instanceof PDFDict) {
+    for (const [key, value] of obj.entries()) {
+      const next = encryptValue(value, fn);
+      if (next !== value) obj.set(key, next);
+    }
+  } else {
+    for (let i = 0; i < obj.size(); i++) {
+      const value = obj.get(i);
+      const next = encryptValue(value, fn);
+      if (next !== value) obj.set(i, next);
+    }
+  }
+}
+
+/**
+ * Whether the object writer keeps `obj` outside an object stream. Objects inside an object stream
+ * are encrypted as part of that stream, so their strings must stay plain; every other object
+ * needs its strings encrypted. This mirrors the library's object stream writer.
+ */
+function isWrittenUncompressed(ref: PDFRef, obj: PDFObject): boolean {
+  return (
+    obj instanceof PDFStream ||
+    obj instanceof PDFInvalidObject ||
+    obj instanceof PDFCatalog ||
+    obj instanceof PDFPageTree ||
+    obj instanceof PDFPageLeaf ||
+    ref.generationNumber !== 0 ||
+    (obj instanceof PDFDict && obj.lookup(PDFName.of('Type')) === PDFName.of('Sig'))
+  );
+}
+
+/**
+ * A two-page protected PDF with a Title, Author, one outline item, a named destination and two
+ * links (a named destination and a URI), whose strings are encrypted the way the standard says.
+ */
+export async function makeProtectedPdf(options: ProtectedPdfOptions = {}): Promise<Uint8Array> {
+  const algorithm = options.algorithm ?? 'AES-256';
+  const objectStreams = options.objectStreams ?? false;
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const pages = [1, 2].map((n) => {
+    const page = doc.addPage(A4);
+    page.drawText(PROTECTED_FIXTURE.pageText(n), { x: 72, y: 700, size: 18, font });
+    return page;
+  });
+  doc.setTitle(PROTECTED_FIXTURE.title);
+  doc.setAuthor(PROTECTED_FIXTURE.author);
+
+  const ctx = doc.context;
+  const outlines = ctx.nextRef();
+  const item = ctx.nextRef();
+  ctx.assign(item, ctx.obj({ Title: PDFHexString.fromText(PROTECTED_FIXTURE.outlineTitle), Parent: outlines, Dest: [pages[1]!.ref, PDFName.of('Fit')] }));
+  ctx.assign(outlines, ctx.obj({ Type: 'Outlines', First: item, Last: item, Count: 1 }));
+  doc.catalog.set(PDFName.of('Outlines'), outlines);
+  const dests = ctx.register(ctx.obj({ Names: [PDFString.of(PROTECTED_FIXTURE.namedDest), ctx.obj([pages[1]!.ref, PDFName.of('Fit')])] }));
+  doc.catalog.set(PDFName.of('Names'), ctx.obj({ Dests: dests }));
+  const link = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [72, 600, 200, 620], Dest: PDFString.of(PROTECTED_FIXTURE.namedDest) }));
+  const uri = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [72, 560, 200, 580], A: ctx.obj({ S: 'URI', URI: PDFString.of(PROTECTED_FIXTURE.uri) }) }));
+  pages[0]!.node.addAnnot(link);
+  pages[0]!.node.addAnnot(uri);
+
+  doc.encrypt({
+    userPassword: options.userPassword ?? 'user-secret',
+    ownerPassword: options.ownerPassword ?? 'owner-secret',
+    permissions: options.permissions,
+    algorithm,
+    allowWeakCryptography: algorithm === 'RC4-128',
+  });
+  const security = ctx.security;
+  if (!security) throw new Error('encrypt() did not set up the security handler');
+  const encryptRef = ctx.trailerInfo.Encrypt;
+  for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+    if (encryptRef && ref === encryptRef) continue;
+    if (objectStreams && !isWrittenUncompressed(ref, obj)) continue;
+    const fn = security.getEncryptFn(ref.objectNumber, ref.generationNumber);
+    if (obj instanceof PDFStream) encryptStrings(obj.dict, fn);
+    else if (obj instanceof PDFDict || obj instanceof PDFArray) encryptStrings(obj, fn);
+  }
+  return doc.save({ useObjectStreams: objectStreams });
 }
