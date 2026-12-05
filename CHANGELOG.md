@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Mirror left and right on even pages (kit editor, new Pages section; key `mirror-even-pages`): even pages swap the left and right header and footer slots, the logo side and the side bands, for printing on both sides. Parity follows the PDF's own page numbers.
 - Release workflow (`.github/workflows/release.yml`): pushing a tag that equals the version (for example `0.2.0`) runs lint, tests and build, checks the tag against `manifest.json`, `package.json`, `versions.json` and `CHANGELOG.md`, attests `main.js`, `manifest.json` and `styles.css` with a build provenance attestation, and publishes the GitHub release with the changelog section as notes. Verify an asset with `gh attestation verify main.js -R noah-tran/pdf-brand-kit`. See [ADR-0006](docs/decisions/0006-release-via-github-actions.md).
 - Kit schema 2 adds 16 keys (content shrink, image watermark, first-page watermark, even-page mirroring, letterhead, cover); their defaults keep the 0.1 behavior. A schema 1 kit is migrated in memory and written as schema 2 the next time it is saved in the kit editor. Notes gain seven overrides: `brand-shrink-content`, `brand-first-page-watermark`, `brand-first-page-letterhead`, `brand-cover`, `brand-cover-title`, `brand-cover-subtitle` and `brand-cover-date`. `.brandkit.json` keeps `formatVersion` 1 but carries `kitSchema` 2, so 0.1.x refuses these packages and opens a schema 2 `kit.md` read-only. See [TRD §5.3](docs/TRD.md#53-kit-schema-v2).
 
