@@ -166,9 +166,23 @@ export interface ProtectedPdfOptions {
   userPassword?: string;
   /** Default 'owner-secret'. */
   ownerPassword?: string;
-  /** Permissions in the library's own terms; omitted keys follow the library defaults. */
+  /**
+   * Permissions in the library's own terms. Omitted keys are ALLOWED here (the library itself
+   * denies every omitted key, so the helper starts from `ALL_PERMISSIONS`).
+   */
   permissions?: SecurityOptions['permissions'];
 }
+
+/** Every permission granted: the base `makeProtectedPdf` applies `options.permissions` over. */
+export const ALL_PERMISSIONS = {
+  printing: 'highResolution',
+  modifying: true,
+  copying: true,
+  annotating: true,
+  fillingForms: true,
+  contentAccessibility: true,
+  documentAssembly: true,
+} as const;
 
 /** Text and metadata every protected fixture carries, for assertions. */
 export const PROTECTED_FIXTURE = {
@@ -179,6 +193,8 @@ export const PROTECTED_FIXTURE = {
   namedDest: 'sec-2',
   pageText: (page: number): string => `Protected body text of page ${page}`,
   pageCount: 2,
+  /** Catalog /Lang: the catalog is never put in an object stream, so this string is always encrypted by the helper's own pass. */
+  language: 'en-US',
 } as const;
 
 function toHex(bytes: Uint8Array): string {
@@ -242,6 +258,7 @@ export async function makeProtectedPdf(options: ProtectedPdfOptions = {}): Promi
   doc.setAuthor(PROTECTED_FIXTURE.author);
 
   const ctx = doc.context;
+  doc.catalog.set(PDFName.of('Lang'), PDFString.of(PROTECTED_FIXTURE.language));
   const outlines = ctx.nextRef();
   const item = ctx.nextRef();
   ctx.assign(item, ctx.obj({ Title: PDFHexString.fromText(PROTECTED_FIXTURE.outlineTitle), Parent: outlines, Dest: [pages[1]!.ref, PDFName.of('Fit')] }));
@@ -257,7 +274,7 @@ export async function makeProtectedPdf(options: ProtectedPdfOptions = {}): Promi
   doc.encrypt({
     userPassword: options.userPassword ?? 'user-secret',
     ownerPassword: options.ownerPassword ?? 'owner-secret',
-    permissions: options.permissions,
+    permissions: { ...ALL_PERMISSIONS, ...options.permissions },
     algorithm,
     allowWeakCryptography: algorithm === 'RC4-128',
   });

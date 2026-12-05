@@ -3,7 +3,7 @@
 // The 0.2.0 password support works around two bugs in the library. These tests assert the bugs are
 // still there. If a library update fixes one, its canary fails on purpose: remove the matching
 // workaround (TRD §5.5.4) and flip the canary into a regression test before upgrading the pin.
-import { PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFNumber } from '@cantoo/pdf-lib';
+import { PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { A4, PROTECTED_FIXTURE, makeProtectedPdf } from './helpers/fixtures';
@@ -55,6 +55,13 @@ async function permissionFlags(bytes: Uint8Array): Promise<number> {
   return enc.lookup(PDFName.of('P'), PDFNumber).asNumber();
 }
 
+/** Permission bit `n` (1-based, ISO 32000-1 Table 22) of /P. */
+function bit(flags: number, n: number): boolean {
+  return (flags & (1 << (n - 1))) !== 0;
+}
+/** Bits 3 print, 4 modify, 5 copy, 6 annotate, 9 fill forms, 10 accessibility, 11 assemble, 12 high-quality print. */
+const ALL_PERMISSION_BITS = [3, 4, 5, 6, 9, 10, 11, 12];
+
 const ALGORITHMS = ['AES-256', 'AES-128', 'RC4-128'] as const;
 
 describe('protected fixture helper (makeProtectedPdf)', () => {
@@ -101,42 +108,69 @@ describe('protected fixture helper (makeProtectedPdf)', () => {
     expect(doc.getPageCount()).toBe(PROTECTED_FIXTURE.pageCount);
   });
 
+  it('the catalog /Lang, which is never in an object stream, is encrypted by the string pass and round-trips', async () => {
+    for (const algorithm of ALGORITHMS) {
+      for (const objectStreams of [false, true]) {
+        const bytes = await makeProtectedPdf({ algorithm, objectStreams });
+        // Not decrypted: the value is a hex string whose bytes are not the plain text.
+        const raw = await PDFDocument.load(bytes, { ...LOAD, ignoreEncryption: true });
+        const rawLang = raw.catalog.lookupMaybe(PDFName.of('Lang'), PDFHexString);
+        expect(rawLang, `${algorithm} objectStreams=${String(objectStreams)}: /Lang is an encrypted hex string`).toBeDefined();
+        expect(decoder.decode(rawLang?.asBytes())).not.toBe(PROTECTED_FIXTURE.language);
+        // Decrypted by the library.
+        const unlocked = await PDFDocument.load(bytes, { ...LOAD, password: 'user-secret' });
+        expect(unlocked.catalog.lookup(PDFName.of('Lang'), PDFHexString).decodeText()).toBe(PROTECTED_FIXTURE.language);
+      }
+    }
+  });
+
+  it('a file whose permissions are not set explicitly allows everything', async () => {
+    const flags = await permissionFlags(await makeProtectedPdf());
+    for (const n of ALL_PERMISSION_BITS) expect(bit(flags, n), `bit ${n} set`).toBe(true);
+  });
+
   it('owner-only file (empty user password) opens without a password and keeps its permissions', async () => {
-    const bytes = await makeProtectedPdf({
-      userPassword: '',
-      permissions: { printing: 'highResolution', modifying: false, copying: false },
-    });
+    const bytes = await makeProtectedPdf({ userPassword: '', permissions: { modifying: false, copying: false } });
     expect((await readWithPdfjs(bytes)).title).toBe(PROTECTED_FIXTURE.title);
     const doc = await PDFDocument.load(bytes, { ...LOAD, password: '' });
     expect(doc.getPageCount()).toBe(PROTECTED_FIXTURE.pageCount);
     const flags = await permissionFlags(bytes);
-    expect(flags & (1 << 3)).toBe(0); // bit 4: modify, denied
-    expect(flags & (1 << 4)).toBe(0); // bit 5: copy, denied
-    expect(flags & (1 << 2)).not.toBe(0); // bit 3: print, allowed
-    expect(flags & (1 << 11)).not.toBe(0); // bit 12: high-quality print, allowed
+    expect(bit(flags, 4), 'modify denied').toBe(false);
+    expect(bit(flags, 5), 'copy denied').toBe(false);
+    for (const n of [3, 6, 9, 10, 11, 12]) expect(bit(flags, n), `bit ${n} set`).toBe(true);
   });
 
-  it('restricted permissions: printing denied is written into /P', async () => {
+  it('printing denied clears bits 3 and 12 and nothing else', async () => {
     const bytes = await makeProtectedPdf({ permissions: { printing: false } });
     const flags = await permissionFlags(bytes);
-    expect(flags & (1 << 2)).toBe(0); // bit 3: print
-    expect(flags & (1 << 11)).toBe(0); // bit 12: high-quality print
+    expect(bit(flags, 3), 'bit 3 (print) clear').toBe(false);
+    expect(bit(flags, 12), 'bit 12 (high-quality print) clear').toBe(false);
+    for (const n of [4, 5, 6, 9, 10, 11]) expect(bit(flags, n), `bit ${n} set`).toBe(true);
+    expect((await readWithPdfjs(bytes, 'user-secret')).title).toBe(PROTECTED_FIXTURE.title);
+  });
+
+  it('modify denied clears bit 4 and nothing else', async () => {
+    const bytes = await makeProtectedPdf({ permissions: { modifying: false } });
+    const flags = await permissionFlags(bytes);
+    expect(bit(flags, 4), 'bit 4 (modify) clear').toBe(false);
+    for (const n of [3, 5, 6, 9, 10, 11, 12]) expect(bit(flags, n), `bit ${n} set`).toBe(true);
+    expect((await readWithPdfjs(bytes, 'user-secret')).title).toBe(PROTECTED_FIXTURE.title);
   });
 });
 
 describe('library canary 1: encrypt() then save() does not encrypt strings (TRD §5.1 item 3)', () => {
   const TITLE = 'Canary Title In The Clear';
 
-  async function saveWithLibraryEncryption(useObjectStreams: boolean): Promise<Uint8Array> {
+  async function saveWithLibraryEncryption(): Promise<Uint8Array> {
     const doc = await PDFDocument.create(LOAD);
     doc.addPage(A4);
     doc.setTitle(TITLE);
     doc.encrypt({ userPassword: 'user-secret', ownerPassword: 'owner-secret' });
-    return doc.save({ useObjectStreams });
+    return doc.save({ useObjectStreams: false });
   }
 
   it('leaves the Info Title unencrypted (the bug is present)', async () => {
-    const bytes = await saveWithLibraryEncryption(false);
+    const bytes = await saveWithLibraryEncryption();
     // If this fails, the library now encrypts strings: workaround B in protectPdf would encrypt twice.
     // Remove its string pass (TRD §5.5.4) and keep the round-trip tests.
     const raw = await PDFDocument.load(bytes, { ...LOAD, ignoreEncryption: true });
@@ -144,7 +178,7 @@ describe('library canary 1: encrypt() then save() does not encrypt strings (TRD 
   });
 
   it('a real reader therefore sees a garbled Title (the bug is observable)', async () => {
-    const bytes = await saveWithLibraryEncryption(false);
+    const bytes = await saveWithLibraryEncryption();
     const view = await readWithPdfjs(bytes, 'user-secret');
     expect(view.title).not.toBe(TITLE);
   });
