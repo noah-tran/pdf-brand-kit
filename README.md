@@ -20,13 +20,13 @@ PDF Brand Kit is an Obsidian plugin that stamps a reusable brand kit onto a PDF.
 
 ### Verify a release
 
-A GitHub Actions workflow builds each release and attests `main.js`, `manifest.json` and `styles.css` with a build provenance attestation. To check a downloaded file with the [GitHub CLI](https://cli.github.com/), run this in the folder that holds it:
+A GitHub Actions workflow builds each new release and attests `main.js`, `manifest.json` and `styles.css` with a build provenance attestation (a signed record, kept by GitHub, of which repository and workflow built the file). To check a downloaded file with the [GitHub CLI](https://cli.github.com/), sign in once with `gh auth login`, then run this in the folder that holds the file:
 
 ```bash
 gh attestation verify main.js -R noah-tran/pdf-brand-kit
 ```
 
-The check succeeds only when the file was built from this repository by the release workflow. See [ADR-0006](docs/decisions/0006-release-via-github-actions.md).
+The check succeeds only when the file was built from this repository by the release workflow. Releases 0.1.0 to 0.1.2 were published before this workflow existed and have no attestation, so the check fails for them. See [ADR-0006](docs/decisions/0006-release-via-github-actions.md).
 
 ## Quick start
 
@@ -52,7 +52,7 @@ Brand kits/
     blocks/       # reusable text snippets
 ```
 
-Because a kit is only files in the vault, it works in any synced folder (Google Drive, OneDrive, Dropbox, Box, git, and so on) and can be shared as a single file.
+Because a kit is only files in the vault, it works in any synced folder (a cloud drive, a git repository and so on) and can be shared as a single file.
 
 `kit.md` stores the kit in its properties. You can edit them in the kit editor or in Obsidian's Properties view. The text below the properties is free notes for people and is not stamped.
 
@@ -89,7 +89,7 @@ The kit editor has these sections: Identity, Logo, Colors, Font, Header, Footer,
 | `first-page-header`, `first-page-footer`, `first-page-number` | `true` | Show the header, footer or page number on page 1. |
 | `mirror-even-pages` | `false` | On even pages, swap the left and right text slots, the logo side and the side bands. |
 | `shrink-content` | `false` | Scale the page content down so the header and footer bands stay free. |
-| `shrink-top-mm`, `shrink-bottom-mm` | `0`, `0` | Space kept free at the top and at the bottom, in millimeters (0 to 100). `0` means automatic. |
+| `shrink-top-mm`, `shrink-bottom-mm` | `0`, `0` | Space kept free at the top and at the bottom, measured from the page edge, in millimeters (0 to 100). `0` means automatic. |
 | `letterhead` | empty | PDF path inside the kit folder, normally under `assets/`. Page 1 of that file is drawn on every page, and on page 1 too unless `letterhead-first` is set. |
 | `letterhead-first` | empty | PDF path of a different letterhead for page 1. |
 | `first-page-letterhead` | `true` | Draw a letterhead on page 1. |
@@ -151,9 +151,9 @@ When existing text sits where the header or footer goes, you can scale the page 
 
 - The whole page content is scaled down by one factor per page and centered, so it starts below the header band and ends above the footer band. The stamp itself (header, footer, logo, watermark) keeps its full size, and so does a letterhead.
 - The page keeps its size. Nothing is reflowed: text only gets smaller. A typical factor is 0.88 to 0.95.
-- Space at the top and bottom is automatic when it is `0`: room for the header or footer row the kit really draws, with a little clearance. A band the kit does not draw reserves nothing. Enter millimeters to reserve more, for example to keep body text clear of a letterhead's artwork.
+- Space at the top and bottom is automatic when it is `0`: room for the header or footer row the kit really draws, with a little clearance. A band the kit does not draw reserves nothing. A number of millimeters replaces the automatic space. It is measured from the page edge, so a value smaller than the automatic space lets the content run into the header or footer again. Use it, for example, to keep body text clear of a letterhead's artwork.
 - Content that was hidden outside the original visible area stays hidden.
-- Links and other annotations move with the content. Bookmarks, link targets and named destinations point at the moved content.
+- Links and other annotations move with the content. Bookmarks, link targets and named destinations (names that links and bookmarks use to jump to a place in the PDF) point at the moved content.
 - A page that would shrink below 50 % is left unchanged, with a warning that names the page.
 - The overlap check takes shrink into account, so content that shrink moves clear of the bands no longer warns.
 
@@ -182,7 +182,7 @@ In the kit editor's **Letterhead** section:
 - **Letterhead PDF:** the template for every page. Pick a PDF from the vault or from disk; it is copied into the kit's `assets/` folder. Only page 1 of the file is used. The editor shows the template's size and page count, for example "A4 portrait (210 × 297 mm), 1 page".
 - **First-page letterhead PDF:** an optional second template for page 1. Without it, page 1 uses **Letterhead PDF**.
 - **Letterhead on the first page:** turn it off for no letterhead on page 1. A note can do the same with `brand-first-page-letterhead`.
-- **When sizes differ:** **Fit** (the default) scales the template to fit the page and centers it, without distortion. **Stretch** fills the visible page. Either way the template's own rotation and crop box are honored.
+- **When sizes differ:** **Fit** (the default) scales the template to fit the page and centers it, without distortion. **Stretch** fills the visible page. Either way the template's own rotation and crop box (the visible area the PDF defines for the page) are honored.
 - **Layer:** **Under the content** (the default) draws the letterhead before the page content. Choose **Over the content** for scans and for PDFs with an opaque page background, which would hide a letterhead drawn under them. An "over" letterhead is still drawn under the watermark, header and footer.
 
 Rules and limits:
@@ -202,13 +202,13 @@ See [ADR-0008](docs/decisions/0008-letterhead-pdf-asset-drawn-under-each-page.md
 
 Turn on **Add a cover page** in the kit editor's **Cover** section (`cover`) to add one page before page 1. A note can turn it on or off with `brand-cover`.
 
-- **Contents:** the kit's logo, a title, a subtitle and a date. The title (default `{title}`) is large and bold, wraps over several lines and shrinks to fit; a title that is still too long is cut with an ellipsis. The subtitle is optional. The date (default `{date}`) sits near the bottom. All three accept placeholders; a note can set them with `brand-cover-title`, `brand-cover-subtitle` and `brand-cover-date`.
+- **Contents:** the kit's logo (unless its position is **No logo**), a title, a subtitle and a date. The title (default `{title}`) is large and bold, wraps over several lines and shrinks to fit; a title that is still too long is cut with an ellipsis. The subtitle is optional. The date (default `{date}`) sits near the bottom. All three accept placeholders; a note can set them with `brand-cover-title`, `brand-cover-subtitle` and `brand-cover-date`.
 - **Size:** the cover has the visible size of the PDF's first page.
 - **No header, footer, page number or letterhead.** It gets the watermark when the watermark is on.
 - **Numbering:** page numbers, `{pages}` and even-page mirroring count the PDF's own pages, so the first original page is still page 1. The "first page" options (`first-page-header` and the others) mean the PDF's own first page.
 - **Page labels:** a PDF viewer shows "Cover" for the new page, then the PDF's own labels (1, 2, 3, …). If the PDF has page labels in a nested form, they are left alone and the dialog warns about it.
-- Bookmarks, links and named destinations keep their targets.
-- The stamp dialog says "Adds a cover page" when the cover will be added. The preview and the page links of the overlap warnings count the cover, so the cover is page 1 of the preview and the PDF's first page is page 2.
+- Bookmarks, links and named destinations (names that links and bookmarks use to jump to a place in the PDF) keep their targets.
+- The stamp dialog says "Adds a cover page" when the cover will be added. The preview counts the cover: the cover is page 1 of the preview and the PDF's first page is page 2. Warnings keep the PDF's own page numbers, and a page link in an overlap warning still shows the right page.
 - A signed PDF keeps its original bytes (see [Signed PDFs](#signed-pdfs)). A protected PDF whose owner does not allow inserting pages is stamped without the cover, and the dialog says so.
 
 See the [cover page design](docs/TRD.md#559-cover-page-f23).
@@ -217,7 +217,7 @@ See the [cover page design](docs/TRD.md#559-cover-page-f23).
 
 ### Preview pager
 
-The stamp dialog previews the stamped PDF, any page of it. Use the arrow buttons under the preview (Previous page and Next page, with "Page 2 of 41" between them). The page numbers in overlap warnings are links that show that page. Changing the kit, the shrink switch or the overrides stamps again and keeps the current page when it still exists.
+The stamp dialog previews the stamped PDF, any page of it. Use the arrow buttons under the preview (Previous page and Next page, with "Page 2 of 41" between them). The page numbers in overlap warnings are links that show that page. Changing the kit or the shrink switch stamps again and keeps the current page when it still exists. Note properties are read when the dialog opens, so close and reopen it after you change them.
 
 The preview is skipped for PDFs larger than 10 MB. If the preview cannot be drawn, the dialog shows "Preview unavailable" and you can still stamp.
 
@@ -235,14 +235,14 @@ Before you stamp, the plugin looks for existing text where the header, footer or
 
 The stamp dialog can stamp a PDF that needs a password to open.
 
-1. The dialog asks for the password ("This PDF is password-protected. Enter its password to stamp a copy.") and shows only that step until you press **Unlock**. A wrong password shows "Wrong password." and you can try again.
+1. The dialog asks for the password ("This PDF is password-protected. Enter its password to stamp a copy. The password is used for this stamp only and is never saved.") and shows only that step until you press **Unlock**. A wrong password shows "Wrong password." and you can try again.
 2. The PDF is unlocked in memory and stamped like any other. The password and the decrypted content are used for this stamp only. They are never saved and are forgotten when the dialog closes. The preview and the overlap check read the unlocked copy, so Obsidian's PDF viewer never receives the password.
-3. A PDF that opens without a password but restricts printing, copying or editing (an owner password only) skips the password step.
+3. A PDF that opens without a password but has restrictions, for example on printing or copying (an owner password only), skips the password step.
 
 **Keep password protection** is on by default. The branded copy is then saved with AES-256 encryption, the same open password and the same restrictions as the source. The result notice says "(password-protected)".
 
-- **Owner password rule.** If the password you typed is the PDF's owner password and the PDF also has an open password, the dialog asks you to choose a new open password for the branded copy, so the owner password is not handed on to the people who receive the copy. The new password may not equal the owner password or be read as the same password by the PDF's own security handler. The branded copy gets a random owner password that is never stored or shown.
-- **Restrictions stay.** A PDF that restricts printing, copying or other uses always stays protected: the switch cannot be turned off, and the dialog says why. You can turn protection off only for a PDF that has an open password and no restrictions.
+- **Owner password rule.** If the password you typed is the PDF's owner password and the PDF also has an open password, the dialog asks you to choose a new open password for the branded copy, so the owner password is not handed on to the people who receive the copy. The new password may not equal the owner password or look the same to the PDF's own password check (which reads only the first characters of a long password). Every protected copy gets a random owner password that is never stored or shown.
+- **Restrictions stay.** A PDF that restricts printing, copying or other uses always stays protected: the switch cannot be turned off, and the dialog says why. You can turn protection off only for a PDF that restricts nothing.
 - **Permissions per feature.** Each feature respects its own permission. Stamping needs the "modify" permission: a PDF whose owner forbids changing content is refused before any password is asked ("The owner of this PDF does not allow changes, so it cannot be stamped."). Content shrink also needs the "annotate" permission, because it moves annotations; without it, shrink is off and the dialog says so. The cover also needs the "assemble" permission, because it inserts a page; without it, the PDF is stamped without a cover and the dialog says so.
 - **Unsupported encryption.** A PDF that uses an encryption method the plugin cannot open (for example certificate-based encryption) is refused with a message, and nothing is written.
 - **Nothing is written if protection fails.** If the branded copy cannot be protected, or the check of the protected file fails, the plugin writes nothing and says "Could not protect the branded copy, so nothing was written."
@@ -323,12 +323,12 @@ Fields without an equivalent, such as cover page, table of contents, body fonts 
 ## Limitations
 
 - **No Unicode fonts.** Text uses the standard PDF fonts (Helvetica, Times, Courier) with Western European characters (Windows-1252, "WinAnsi": Latin letters with accents, €, curly quotes, dashes). Any other character, such as Cyrillic, Greek, CJK, Thai, Arabic or Vietnamese letters outside that set, is replaced with `?`, and the stamp dialog shows a warning. Custom fonts are not supported. This applies to the cover page too.
-- **One logo.** A kit has one logo. The header, the footer and the cover page use the same image.
+- **One logo.** A kit has one logo. The header, the footer and the cover page use the same image. With **Logo position** set to **No logo**, the cover has no logo either.
 - **Template links are not kept.** Links and form fields inside a letterhead template are not carried over; only its drawing is.
-- **Very large letterhead templates are skipped.** A template page whose drawing content is over 32 MB is skipped with a warning, as if it could not be read. A normal letterhead is a few hundred KB.
+- **Very large letterhead templates are skipped.** A template page whose unpacked drawing instructions are over 32 MB is skipped with a warning, as if it could not be read, and the kit editor refuses such a template too. The limit counts those instructions only, not images and not the file size. A normal letterhead is a few hundred KB.
 - **Structure tags in nested drawings of a letterhead template are not removed.** The plugin removes the structure tags of the template's own page content. Tags inside drawings nested in the template are left as they are.
 - **The overlap check has a time limit.** It reads pages for up to 10 seconds. After that, the later pages are not checked and the dialog says how many pages were checked. **Skip check** ends it earlier. A long PDF can therefore still have overlapping text on pages that were not checked.
-- **Signatures become invalid after stamping.** The stamp is an added change after signing, so a signed PDF no longer passes signature validation as unmodified. Viewers report that the document was changed after it was signed (for a signed and password-protected PDF, the signature is invalid). The signature itself is not removed, and the signed original is always kept.
+- **Signed PDFs no longer validate as unmodified.** The stamp is an added change after signing, so a signed PDF no longer passes signature validation as unmodified. Viewers report that the document was changed after it was signed (for a signed and password-protected PDF, the signature is invalid). The signature itself is not removed, and the signed original is always kept.
 - **Some protected PDFs cannot be stamped.** A PDF whose owner forbids changing content, or that uses an unsupported encryption (for example certificate-based), is refused and nothing is written.
 - **Content shrink does not reflow.** The page content gets smaller, down to 50 %; a page that would need more is left unchanged with a warning.
 - **The cover is not tagged.** The generated cover page's text is not marked up for screen readers.
@@ -385,4 +385,4 @@ This program is free software: you can redistribute it and/or modify it under th
 
 This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [LICENSE](LICENSE) file (GNU GPL version 3) for details.
 
-The libraries bundled in `main.js` keep their own licenses (MIT; the small tslib helpers are 0BSD and need no notice); see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+The libraries bundled in `main.js` keep their own licenses (MIT, plus the Apache-2.0 code and the sRGB profile inside `@cantoo/pdf-lib`; the small tslib helpers are 0BSD and need no notice); see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
