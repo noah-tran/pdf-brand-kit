@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_KIT, MAX_PACKAGE_BYTES, importErrorMessage, isAllowedPackagePath, isPackageSchemaSupported,
-  packKit, parseKit, serializeKit, unpackKit,
+  DEFAULT_KIT, MAX_PACKAGE_BYTES, importErrorMessage, inspectLetterhead, isAllowedPackagePath, isPackageSchemaSupported,
+  isTextPackagePath, kitFilePaths, kitFilesNotPackaged, packKit, parseKit, serializeKit, unpackKit,
+  type Kit, type StampContext,
 } from '../src/core';
 import { base64ToBytes, bytesToBase64 } from '../src/core/kit-package';
+import { A4, LETTER, makeEncryptedPdf, makePdf } from './helpers/fixtures';
+import { makeTemplate } from './helpers/letterhead-fixtures';
+import {
+  allFormCount, exportKit, importKit, makeTemplateWithNestedForm, pageFormCount, stampFromKitFiles, type KitFiles,
+} from './helpers/package-roundtrip';
+import { extractText } from './helpers/pdfjs';
 
 const kit = serializeKit({ ...DEFAULT_KIT, name: 'Client A' }, { tags: ['brand-kit'] });
 
@@ -189,5 +196,137 @@ describe('import helpers', () => {
     for (const no of ['kit.md', 'notes.md', 'assetsx/a.png', 'other/assets/a.png', 'Assets/a.png', '.obsidian/app.json']) {
       expect(isAllowedPackagePath(no), no).toBe(false);
     }
+  });
+
+  it('keeps blocks/ notes as text and every other file, letterhead PDFs included, as base64', () => {
+    expect(isTextPackagePath('blocks/signature.md')).toBe(true);
+    expect(isTextPackagePath('blocks/notes.TXT')).toBe(true);
+    for (const binary of ['assets/letterhead.pdf', 'assets/logo.png', 'blocks/image.png', 'assets/notes.md']) {
+      expect(isTextPackagePath(binary), binary).toBe(false);
+    }
+  });
+});
+
+describe('letterhead files in a package (task 9.2)', () => {
+  const ctx: StampContext = { title: 'Sample Title', date: '2026-12-05', file: 'sample', properties: {} };
+  const kitA: Kit = {
+    ...DEFAULT_KIT,
+    name: 'Sample Kit',
+    'header-left': '{title}',
+    letterhead: 'assets/letterhead.pdf',
+    'letterhead-first': 'assets/letterhead-first.pdf',
+    'letterhead-fit': 'fit',
+    'letterhead-layer': 'under',
+  };
+
+  /** Vault A: the kit folder of a kit with two letterheads of different sizes, each with a nested form of its own. */
+  async function vaultA(): Promise<KitFiles> {
+    return new Map([
+      ['assets/letterhead.pdf', await makeTemplateWithNestedForm({ label: 'LATER' })],
+      ['assets/letterhead-first.pdf', await makeTemplateWithNestedForm({ label: 'FIRST', size: LETTER, rotate: 90 })],
+      ['blocks/signature.md', new TextEncoder().encode('Best regards,\nSample')],
+    ]);
+  }
+
+  /** Mixed sizes and a rotated page, so the fit rule is exercised on every page. */
+  const input = () => makePdf([{ size: A4 }, { size: A4 }, { size: LETTER }, { size: A4, rotate: 90 }]);
+
+  it('restores the letterhead PDFs byte for byte, under the paths the kit names', async () => {
+    const files = await vaultA();
+    const second = importKit(exportKit(kitA, '# Sample Kit', files));
+    expect(second.kit).toEqual(kitA);
+    for (const path of [kitA.letterhead, kitA['letterhead-first']]) {
+      expect(second.files.get(path), path).toEqual(files.get(path));
+    }
+    expect(kitFilesNotPackaged(second.kit, second.files.keys())).toEqual([]);
+    expect(await inspectLetterhead(second.files.get(kitA.letterhead) as Uint8Array)).toEqual(
+      await inspectLetterhead(files.get(kitA.letterhead) as Uint8Array),
+    );
+  });
+
+  it('gives the same stamped output in a second vault: same text positions, one form per template', async () => {
+    const files = await vaultA();
+    const second = importKit(exportKit(kitA, '# Sample Kit', files));
+    const pdf = await input();
+    const before = await stampFromKitFiles(pdf, kitA, files, ctx);
+    const after = await stampFromKitFiles(pdf, second.kit, second.files, ctx);
+    expect(after.warnings).toEqual(before.warnings);
+
+    const pagesBefore = await extractText(before.bytes);
+    const pagesAfter = await extractText(after.bytes);
+    expect(pagesAfter).toEqual(pagesBefore);
+    // The letterhead is really there: the marks of the later-page template are on page 2, those of the first-page one on page 1.
+    expect(pagesAfter[1]?.items.some((t) => t.str.startsWith('LH-LATER'))).toBe(true);
+    expect(pagesAfter[0]?.items.some((t) => t.str.startsWith('LH-FIRST'))).toBe(true);
+
+    // One Form XObject per template, counted where the pages refer to it. The templates bring forms of their own.
+    expect(await pageFormCount(before.bytes)).toBe(2);
+    expect(await pageFormCount(after.bytes)).toBe(2);
+    expect(await allFormCount(after.bytes)).toBeGreaterThan(2);
+    expect(await allFormCount(after.bytes)).toBe(await allFormCount(before.bytes));
+  });
+
+  it('carries the other schema 2 letterhead keys through the package', async () => {
+    const kit: Kit = { ...kitA, 'first-page-letterhead': false, 'letterhead-fit': 'stretch', 'letterhead-layer': 'over' };
+    const second = importKit(exportKit(kit, '', await vaultA()));
+    expect(second.kit['first-page-letterhead']).toBe(false);
+    expect(second.kit['letterhead-fit']).toBe('stretch');
+    expect(second.kit['letterhead-layer']).toBe('over');
+    const pdf = await input();
+    const before = await stampFromKitFiles(pdf, kit, await vaultA(), ctx);
+    const after = await stampFromKitFiles(pdf, second.kit, second.files, ctx);
+    expect(await extractText(after.bytes)).toEqual(await extractText(before.bytes));
+    // First page: no letterhead at all. Later pages: the one template (the first-page template is not read).
+    expect(await pageFormCount(after.bytes)).toBe(1);
+  });
+
+  it('exports with the same kitSchema and formatVersion as before', async () => {
+    const json = exportKit(kitA, '', await vaultA());
+    expect(unpackKit(json).pkg).toMatchObject({ format: 'brand-kit', formatVersion: 1, kitSchema: 2 });
+  });
+
+  it('a protected letterhead travels unchanged and is still reported as protected after the import', async () => {
+    const protectedTemplate = await makeEncryptedPdf();
+    const files: KitFiles = new Map([['assets/letterhead.pdf', protectedTemplate]]);
+    const second = importKit(exportKit({ ...kitA, 'letterhead-first': '' }, '', files));
+    expect(second.files.get('assets/letterhead.pdf')).toEqual(protectedTemplate);
+    expect((await inspectLetterhead(second.files.get('assets/letterhead.pdf') as Uint8Array)).error).toBe('encrypted');
+  });
+
+  it('refuses a letterhead whose asset name leaves the kit folder, like any other asset', async () => {
+    const template = bytesToBase64(await makeTemplate());
+    for (const path of ['assets/../letterhead.pdf', '../assets/letterhead.pdf', 'assets\\..\\letterhead.pdf', '/assets/letterhead.pdf', 'assets//letterhead.pdf']) {
+      const json = pkgJson([{ path, base64: template }], { kitSchema: 2 });
+      const result = unpackKit(json);
+      expect(result.pkg, path).toBeNull();
+      expect(importErrorMessage(result.error), path).toMatch(/Unsafe file path/);
+    }
+  });
+
+  it('writes only the letterheads under assets/ from a package; a PDF anywhere else is skipped', () => {
+    expect(isAllowedPackagePath('assets/letterhead.pdf')).toBe(true);
+    for (const path of ['letterhead.pdf', 'kit.md', 'other/assets/letterhead.pdf']) expect(isAllowedPackagePath(path), path).toBe(false);
+  });
+
+  it('counts a PDF toward the 20 MB limit and rejects a package over it with the size message', () => {
+    // A PDF-looking blob of the size of the limit, plus one more byte of text.
+    const big = new Uint8Array(MAX_PACKAGE_BYTES);
+    big.set(new TextEncoder().encode('%PDF-1.7\n'));
+    const json = pkgJson([{ path: 'assets/letterhead.pdf', base64: bytesToBase64(big) }, { path: 'blocks/a.md', text: 'x' }], { kitSchema: 2 });
+    const result = unpackKit(json);
+    expect(result.pkg).toBeNull();
+    expect(importErrorMessage(result.error)).toMatch(/too large/);
+    const smaller = unpackKit(pkgJson([{ path: 'assets/letterhead.pdf', base64: bytesToBase64(big.subarray(0, 1024 * 1024)) }], { kitSchema: 2 }));
+    expect(smaller.error).toBeNull();
+  });
+
+  it('names the files a kit refers to that a package does not carry (a letterhead outside assets/ is not exported)', async () => {
+    const kit: Kit = { ...kitA, letterhead: 'letterhead.pdf', logo: 'logo.png', 'watermark-image': 'assets/mark.png' };
+    expect(kitFilePaths(kit)).toEqual(['logo.png', 'assets/mark.png', 'letterhead.pdf', 'assets/letterhead-first.pdf']);
+    const files = new Map([...(await vaultA()), ['letterhead.pdf', await makeTemplate()], ['assets/mark.png', new Uint8Array([1, 2, 3])]]);
+    const second = importKit(exportKit(kit, '', files));
+    expect([...second.files.keys()]).not.toContain('letterhead.pdf');
+    expect(kitFilesNotPackaged(second.kit, second.files.keys())).toEqual(['logo.png', 'letterhead.pdf']);
+    expect(kitFilesNotPackaged({ ...DEFAULT_KIT }, [])).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 // Single-file kit package (F8): pure (de)serialization. PURE.
-import { KIT_SCHEMA_VERSION, type KitPackage, type KitPackageFile } from './types';
+import { KIT_SCHEMA_VERSION, type Kit, type KitPackage, type KitPackageFile } from './types';
 
 export const MAX_PACKAGE_BYTES = 20 * 1024 * 1024;
 
@@ -175,4 +175,27 @@ export function importErrorMessage(error: string | null): string {
 /** Only files under `assets/` and `blocks/` may be written from a package. */
 export function isAllowedPackagePath(path: string): boolean {
   return path.startsWith('assets/') || path.startsWith('blocks/');
+}
+
+/** True for a file that is stored as text in a package (note blocks); everything else travels as base64. */
+export function isTextPackagePath(path: string): boolean {
+  return path.startsWith('blocks/') && /\.(md|txt)$/i.test(path);
+}
+
+type KitFileRefs = Pick<Kit, 'logo' | 'watermark-image' | 'letterhead' | 'letterhead-first'>;
+
+/** The files a kit refers to (logo, watermark image, letterheads), as paths relative to the kit folder. */
+export function kitFilePaths(kit: KitFileRefs): string[] {
+  const paths = [kit.logo, kit['watermark-image'], kit.letterhead, kit['letterhead-first']].filter((p) => p !== '');
+  return [...new Set(paths)];
+}
+
+/**
+ * The files the kit refers to that are not among `packaged` (paths relative to the kit folder).
+ * On export `packaged` is what goes into the package: a file outside `assets/` is left out, so the
+ * imported kit would not find it. On import it is the package's own file list.
+ */
+export function kitFilesNotPackaged(kit: KitFileRefs, packaged: Iterable<string>): string[] {
+  const have = new Set(packaged);
+  return kitFilePaths(kit).filter((p) => !have.has(p));
 }
