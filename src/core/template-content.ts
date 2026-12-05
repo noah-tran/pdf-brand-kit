@@ -12,9 +12,20 @@
 //  - `q`/`Q` are balanced the same way: a stray `Q` in a form pops the state the stamp pushed around
 //    it, and an open `q` leaks a transform into the page content.
 // Strings, hex strings, dictionaries, arrays, comments and inline image data are skipped, so an
-// "EMC" inside any of them is never taken for an operator. Where inline image data ends is decided
-// as pdf.js decides it (`findDefaultInlineStreamEnd`), so we read the content as the reference
-// viewer does. Known limit: forms nested inside the template are not cleaned.
+// "EMC" inside any of them is never taken for an operator.
+//
+// Where inline image data ends follows pdf.js. An image whose filter is `/A85` or `/ASCII85Decode`
+// ends at its `~>` marker (`findASCII85DecodeInlineStreamEnd`). Any other image ends where
+// `findDefaultInlineStreamEnd` ends it: at an `EI` followed by a whitespace byte (none is needed
+// before it), when the 15 bytes after it are text (one NUL byte passes, a run of them does not)
+// and the first token after it is not an unknown command (a glued command is split as the pdf.js
+// lexer splits it, so `EI Qq` ends the image); with no such `EI`, at the last `EI` followed by
+// whitespace. Not ported: pdf.js's check of the argument count of that command, and its rules for
+// DCT and ASCIIHex images (they use the default finder here).
+//
+// Limits: forms nested inside the template are not cleaned. The input is read once with a few
+// numbers of state, whatever it holds: no list grows with the number of operands, sequences or
+// kept ranges, and the output is written into one buffer (the caller caps the size of the input).
 
 const WHITE = new Set([0, 9, 10, 12, 13, 32]);
 // ( ) < > [ ] { } / %
@@ -34,15 +45,21 @@ const KNOWN_OPERATORS = new Set(
 const NOT_CONTENT = new Set(['q', 'Q', 'BMC', 'BDC', 'EMC']);
 
 const SPACE = 0x20;
+const TAB = 0x09;
 const LF = 0x0a;
 const CR = 0x0d;
-/** How many bytes after an `EI` are checked to be text (pdf.js uses 10 in older versions, 15 in newer ones). */
+const TILDE = 0x7e;
+const GT = 0x3e;
+/** How many bytes after an `EI` are checked to be text (pdf.js: 15). */
 const EI_WINDOW = 15;
+/** The longest token that is read as text; pdf.js refuses a command longer than 128. Longer ones are cut. */
+const MAX_TOKEN = 128;
 
 const isRegular = (byte: number | undefined): boolean => byte !== undefined && !WHITE.has(byte) && !DELIMITERS.has(byte);
+/** The bytes [from, to) as latin-1 text, at most `MAX_TOKEN + 1` of them: a huge token is never turned into a huge string. */
 const latin1 = (bytes: Uint8Array, from: number, to: number): string => {
   let text = '';
-  for (let i = from; i < to; i++) text += String.fromCharCode(bytes[i]!);
+  for (let i = from; i < Math.min(to, from + MAX_TOKEN + 1); i++) text += String.fromCharCode(bytes[i]!);
   return text;
 };
 
@@ -65,27 +82,63 @@ function skipString(src: Uint8Array, start: number): number {
 
 /**
  * True when the token that follows is a command pdf.js does not know. A name, string, number or
- * delimiter is not a command; neither is the end of the data.
+ * delimiter is not a command; neither is the end of the data. A word is split the way the pdf.js
+ * lexer splits it: it is cut as soon as it is a known command and the next byte would make it an
+ * unknown one (`Qq` is `Q`); a word longer than 128 bytes is an error there, so it is unknown here.
  */
 function nextIsUnknownCommand(src: Uint8Array, from: number): boolean {
   let i = from;
   while (i < src.length && WHITE.has(src[i]!)) i++;
   if (i >= src.length || !isRegular(src[i])) return false;
-  const start = i;
-  while (isRegular(src[i])) i++;
-  const word = latin1(src, start, i);
-  if (NUMBER.test(word) || /^[+\-.\d]/.test(word) || OPERAND_WORDS.has(word)) return false;
-  return !KNOWN_OPERATORS.has(word);
+  const first = src[i]!;
+  if ((first >= 0x30 && first <= 0x39) || first === 0x2b || first === 0x2d || first === 0x2e) return false; // a number
+  let word = String.fromCharCode(first);
+  let known = KNOWN_OPERATORS.has(word);
+  for (let j = i + 1; j < src.length && isRegular(src[j]); j++) {
+    const longer = word + String.fromCharCode(src[j]!);
+    if (known && !KNOWN_OPERATORS.has(longer)) break;
+    if (word.length === MAX_TOKEN) return true;
+    word = longer;
+    known = KNOWN_OPERATORS.has(word);
+  }
+  return !OPERAND_WORDS.has(word) && !known;
+}
+
+/** The index just after the next `EI` at or after `from`, or the end of the data. */
+function afterNextEI(src: Uint8Array, from: number): number {
+  for (let k = from; k + 1 < src.length; k++) {
+    if (src[k] === 0x45 && src[k + 1] === 0x49) return k + 2;
+  }
+  return src.length;
+}
+
+/**
+ * The end of ASCII85 inline image data starting at `from`, as pdf.js finds it: the `~>` marker
+ * (whitespace may stand between the two), or a `~` followed by whitespace and `EI`. Returns the
+ * index just after the `EI` that follows, or -1 when there is no marker (the default finder then
+ * reads the data, as in pdf.js).
+ */
+function skipAscii85Image(src: Uint8Array, from: number): number {
+  for (let k = from; k < src.length; k++) {
+    if (src[k] !== TILDE) continue;
+    let j = k + 1;
+    while (j < src.length && (src[j] === SPACE || src[j] === TAB || src[j] === CR || src[j] === LF)) j++;
+    if (src[j] === GT) return afterNextEI(src, j + 1);
+    if (j > k + 1 && src[j] === 0x45 && src[j + 1] === 0x49) return j + 2;
+    k = j - 1;
+  }
+  return -1;
 }
 
 /**
  * The index just after the `EI` that ends inline image data starting at `from` (just after `ID`),
- * found as pdf.js's `findDefaultInlineStreamEnd` finds it: `E`, `I`, then a whitespace byte (none is
- * needed before the `E`); the 15 bytes after it must be text (a single NUL byte is allowed, a run
- * of them is not) and the next token must not be an unknown command, because image bytes can
- * contain "EI ". With no such `EI`, the last `EI` followed by whitespace; with none, the end.
+ * found as pdf.js's `findDefaultInlineStreamEnd` finds it (see the top of this file).
  */
-function skipInlineImage(src: Uint8Array, from: number): number {
+function skipInlineImage(src: Uint8Array, from: number, ascii85: boolean): number {
+  if (ascii85) {
+    const end = skipAscii85Image(src, from);
+    if (end >= 0) return end;
+  }
   let state = 0;
   let fallback = -1;
   for (let k = from; k < src.length; k++) {
@@ -120,22 +173,36 @@ export interface CleanedContent {
   operators: number;
 }
 
+const FILTER_KEYS = new Set(['/F', '/Filter']);
+const ASCII85_NAMES = new Set(['/A85', '/ASCII85Decode']);
+
 /** Template page content without structure marks, with balanced `q`/`Q` and marked content. */
 export function cleanTemplateContent(src: Uint8Array): CleanedContent {
-  const out: Uint8Array[] = [];
+  // Nothing is added before the tail, so the kept ranges fit in a buffer as long as the input.
+  let out = new Uint8Array(src.length);
+  let length = 0;
   let copyFrom = 0;
   /** Removes [from, to) from the output. */
   const drop = (from: number, to: number) => {
-    if (from > copyFrom) out.push(src.subarray(copyFrom, from));
+    if (from > copyFrom) {
+      out.set(src.subarray(copyFrom, from), length);
+      length += from - copyFrom;
+    }
     copyFrom = to;
   };
 
   let operandStart = -1; // where the operands of the next operator begin
-  let operands: string[] = []; // the operands at the top level; a dictionary or array counts as one
+  // The last two operands at the top level (a dictionary or array counts as one): BDC reads the one
+  // before the last, which is its tag. Nothing else about the operands is needed.
+  let beforeLast = '';
+  let last = '';
   let nesting = 0; // inside an array or a dictionary, a bare word is a value, not an operator
-  const marked: boolean[] = []; // open marked-content sequences: true when kept (optional content)
+  let depth = 0; // open marked-content sequences
+  const kept: number[] = []; // the depths of the open sequences that are kept (optional content)
   let open = 0; // open `q`
   let inImage = false; // between BI and ID
+  let wantFilter = false; // inside the dictionary of an inline image, the next name is the filter
+  let ascii85 = false; // the filter of that image is ASCII85
   let operators = 0;
 
   let i = 0;
@@ -177,7 +244,17 @@ export function cleanTemplateContent(src: Uint8Array): CleanedContent {
     } else if (c === 0x2f) {
       i++;
       while (isRegular(src[i])) i++;
-      unit = decodeName(latin1(src, start, i));
+      const name = decodeName(latin1(src, start, i));
+      unit = name;
+      if (inImage) {
+        // The filter of an inline image: the name after /F or /Filter, or the first one in an array.
+        if (wantFilter) {
+          ascii85 = ASCII85_NAMES.has(name);
+          wantFilter = false;
+        } else if (FILTER_KEYS.has(name)) {
+          wantFilter = true;
+        }
+      }
     } else if (DELIMITERS.has(c)) {
       i++; // a stray ) > { }
     } else {
@@ -189,7 +266,10 @@ export function cleanTemplateContent(src: Uint8Array): CleanedContent {
 
     if (word === null) {
       if (operandStart < 0) operandStart = start;
-      if (unit !== null && nesting === 0) operands.push(unit);
+      if (unit !== null && nesting === 0) {
+        beforeLast = last;
+        last = unit;
+      }
       continue;
     }
 
@@ -200,35 +280,53 @@ export function cleanTemplateContent(src: Uint8Array): CleanedContent {
       if (open > 0) open--;
       else drop(begin, i); // a Q that has no q
     } else if (word === 'BMC') {
-      marked.push(false);
+      depth++;
       drop(begin, i);
     } else if (word === 'BDC') {
       // The tag is the operand before the property list, whatever else stands in front of it.
-      const keep = operands[operands.length - 2] === '/OC';
-      marked.push(keep);
-      if (!keep) drop(begin, i);
+      depth++;
+      if (beforeLast === '/OC') kept.push(depth);
+      else drop(begin, i);
     } else if (word === 'EMC') {
-      if (marked.pop() !== true) drop(begin, i); // closes a dropped sequence, or none at all
+      if (depth > 0 && kept.length > 0 && kept[kept.length - 1] === depth) kept.pop();
+      else drop(begin, i); // closes a dropped sequence, or none at all
+      if (depth > 0) depth--;
     }
     if (KNOWN_OPERATORS.has(word) && !NOT_CONTENT.has(word)) operators++;
-    if (word === 'ID' && inImage) i = skipInlineImage(src, i);
+    if (word === 'ID' && inImage) i = skipInlineImage(src, i, ascii85);
     inImage = word === 'BI';
+    if (inImage) {
+      wantFilter = false;
+      ascii85 = false;
+    }
     operandStart = -1;
-    operands = [];
+    beforeLast = '';
+    last = '';
   }
 
-  if (src.length > copyFrom) out.push(src.subarray(copyFrom));
+  if (src.length > copyFrom) {
+    out.set(src.subarray(copyFrom), length);
+    length += src.length - copyFrom;
+  }
   // What the template left open: close it, so nothing spills into the stamp around the form.
-  const tail = '\nEMC'.repeat(marked.filter(Boolean).length) + '\nQ'.repeat(open) + '\n';
-  out.push(new TextEncoder().encode(tail));
-
-  const bytes = new Uint8Array(out.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of out) {
-    bytes.set(part, at);
-    at += part.length;
+  const tail = kept.length * 4 + open * 2 + 1;
+  if (length + tail > out.length) {
+    const grown = new Uint8Array(length + tail);
+    grown.set(out.subarray(0, length));
+    out = grown;
   }
-  return { bytes, operators };
+  for (let n = 0; n < kept.length; n++) {
+    out[length++] = LF;
+    out[length++] = 0x45; // EMC
+    out[length++] = 0x4d;
+    out[length++] = 0x43;
+  }
+  for (let n = 0; n < open; n++) {
+    out[length++] = LF;
+    out[length++] = 0x51; // Q
+  }
+  out[length++] = LF;
+  return { bytes: out.subarray(0, length), operators };
 }
 
 /** The cleaned content alone. */

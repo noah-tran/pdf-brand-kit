@@ -92,7 +92,46 @@ const failure = (error: LetterheadError, pageCount = 0, width = 0, height = 0): 
   info: { pageCount, width, height, error },
 });
 
-/** The decoded bytes of every content stream of the page; throws on anything the embedder would reject. */
+/**
+ * The most decoded content a template page may hold: 32 MB. A letterhead is a page of vector art, a
+ * logo and a few lines of text, a few hundred KB at most; a compressed stream can inflate a
+ * thousandfold, so a small file can ask for gigabytes. Over the cap the template is skipped as
+ * unreadable, like any other template that cannot be used.
+ */
+export const MAX_TEMPLATE_CONTENT = 32 * 1024 * 1024;
+
+/** The part of the library's decoding streams used here. */
+interface Decoder {
+  ensureBuffer?: (requested: number) => Uint8Array;
+  /** The stream a filter reads from; a filter chain is a linked list of decoders. */
+  stream?: unknown;
+  decode(): Uint8Array;
+}
+
+/**
+ * Decodes one stream and stops as soon as the output would pass `limit`. The library has no limit
+ * of its own, and it decodes a whole deflate block at a time, which is as large as the data asks
+ * for; but every decoder gets its output buffer through `ensureBuffer`, so that is where the request
+ * is refused, before the memory is allocated.
+ */
+function decodeWithin(stream: PDFRawStream, limit: number): Uint8Array {
+  const decoder = decodePDFRawStream(stream) as unknown as Decoder;
+  for (let step: Decoder | undefined = decoder; step !== undefined && typeof step.ensureBuffer === 'function'; step = step.stream as Decoder | undefined) {
+    const grant = step.ensureBuffer.bind(step);
+    step.ensureBuffer = (requested) => {
+      if (requested > limit) throw new Error('The template content is larger than the limit.');
+      return grant(requested);
+    };
+  }
+  const bytes = decoder.decode();
+  if (bytes.length > limit) throw new Error('The template content is larger than the limit.');
+  return bytes;
+}
+
+/**
+ * The decoded bytes of every content stream of the page, at most `MAX_TEMPLATE_CONTENT` in all;
+ * throws on anything the embedder would reject, and on content over the limit.
+ */
 function decodedContents(page: PDFPage): Uint8Array[] {
   const raw: PDFObject | undefined = page.node.lookup(CONTENTS);
   if (raw === undefined) return [];
@@ -102,10 +141,17 @@ function decodedContents(page: PDFPage): Uint8Array[] {
   } else {
     streams.push(raw);
   }
+  let total = 0;
   return streams.map((stream) => {
-    if (stream instanceof PDFRawStream) return decodePDFRawStream(stream).decode();
-    if (stream instanceof PDFContentStream) return stream.getUnencodedContents();
-    throw new Error('A content entry of the template is not a stream.');
+    // One byte more per stream: the newline that joins them.
+    const limit = MAX_TEMPLATE_CONTENT - total - 1;
+    let bytes: Uint8Array;
+    if (stream instanceof PDFRawStream) bytes = decodeWithin(stream, limit);
+    else if (stream instanceof PDFContentStream) bytes = stream.getUnencodedContents();
+    else throw new Error('A content entry of the template is not a stream.');
+    if (bytes.length > limit) throw new Error('The template content is larger than the limit.');
+    total += bytes.length + 1;
+    return bytes;
   });
 }
 
