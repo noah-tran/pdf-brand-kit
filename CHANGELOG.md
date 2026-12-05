@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `@cantoo/pdf-lib` is pinned to exactly 2.11.1. Canary tests fail the build if an update changes the two library behaviors the 0.2.0 password support works around (strings left unencrypted on save, trailer `/Info` lost when unlocking a file with cross-reference streams).
 - `minAppVersion` is now 1.13.0 (was 1.8.7). The settings tab is declarative only: the deprecated `display()` fallback is removed, and the tab works through `getSettingDefinitions()` and its render items. Destructive confirm buttons call `setDestructive()` and `setCta()` directly. Settings, labels, order and behavior are unchanged for Obsidian 1.13 and later; older versions keep the last release that supports them. The version number and `versions.json` change with the next release. See [ADR-0005](docs/decisions/0005-min-app-version-1-13.md).
+- `npm test` now also runs performance tests, in their own Vitest project after the unit tests. They time stamping 20 and 200 pages with every 0.2.0 feature on, the overlap check on 200 pages, signed PDFs and password-protected PDFs, against fixed time budgets (median of three runs), and check that each output is correct. `npm test -- <filter>` still runs only the matching files.
 
 ### Fixed
 
