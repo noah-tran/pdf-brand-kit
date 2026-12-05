@@ -325,7 +325,7 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.4
 - **Scope / files:** `src/core/page-plan.ts`, `src/core/overlap.ts`, `src/obsidian/kit-editor-modal.ts` (Pages section), tests
 - **Acceptance criteria:**
-  - [ ] With `mirror-even-pages`, even pages swap the left and right slots, the logo side and the side bands; odd pages and center slots are unchanged; the overlap check uses the mirrored bands.
+  - [x] With `mirror-even-pages`, even pages swap the left and right slots, the logo side and the side bands; odd pages and center slots are unchanged; the overlap check uses the mirrored bands.
 - **Verification:** `npm test -- stamp overlap` and manual O1
 
 #### Task 8.7: Shrink core

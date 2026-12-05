@@ -3,8 +3,8 @@
 // disagree. PURE.
 //
 // All extents are in visual space (see layout.ts): origin at the bottom-left of the visible page,
-// y up, points. Later tasks plug in here: mirroring (odd and even pages) changes `slotKeys`,
-// `bandLeftMm`, `bandRightMm` and `logoPosition` inside `planPage`; shrink reads the band
+// y up, points. Mirroring (odd and even pages) happens inside `planPage`: on even pages it
+// swaps `slotKeys`, `bandLeftMm`, `bandRightMm` and `logoPosition`. Shrink reads the band
 // extents; the watermark and letterhead read `frame`, `isFirst` and `pageNumber`.
 import { MM, type PageFrame, type Slot } from './layout';
 import { hasPageNumberPlaceholder } from './placeholders';
@@ -96,15 +96,17 @@ function planBand(
   isFirst: boolean,
   logoPosition: LogoPosition,
   frameHeight: number,
+  mirrored: boolean,
 ): BandPlan | null {
   const { kit } = input;
   const showOnFirst = name === 'header' ? kit['first-page-header'] : kit['first-page-footer'];
   if (isFirst && !showOnFirst) return null;
 
+  // Mirrored (even page): the visual left slot shows the kit's right template and the reverse.
   const slotKeys: Record<Slot, SlotKey> = {
-    left: `${name}-left`,
+    left: mirrored ? `${name}-right` : `${name}-left`,
     center: `${name}-center`,
-    right: `${name}-right`,
+    right: mirrored ? `${name}-left` : `${name}-right`,
   };
   const slotUsed: Record<Slot, boolean> = {
     left: templateShown(kit, kit[slotKeys.left], isFirst),
@@ -125,15 +127,34 @@ function planBand(
   return { name, slotKeys, slotUsed, logo, size, rowHeight, rowBottom, rowTop: rowBottom + rowHeight };
 }
 
+/** The logo position seen from the other side of the page: left and right swap, the band stays. */
+function mirrorLogoPosition(position: LogoPosition): LogoPosition {
+  switch (position) {
+    case 'header-left':
+      return 'header-right';
+    case 'header-right':
+      return 'header-left';
+    case 'footer-left':
+      return 'footer-right';
+    case 'footer-right':
+      return 'footer-left';
+    default:
+      return position;
+  }
+}
+
 /** Builds the plan of one page. */
 export function planPage(input: PagePlanInput): PagePlan {
   const { kit, frame, pageNumber, pageCount } = input;
   const isFirst = pageNumber === 1;
   const isEven = pageNumber % 2 === 0;
-  // The hook for odd and even pages (task 8.6): swap these four values on even pages.
-  const bandLeftMm = kit['band-left-mm'];
-  const bandRightMm = kit['band-right-mm'];
-  const logoPosition = kit['logo-position'];
+  // Odd and even pages (D18): with `mirror-even-pages`, even pages (by the PDF's own page number)
+  // swap the side bands, the logo side and, in planBand, the left and right slots. Odd pages and
+  // center slots never change.
+  const mirrored = kit['mirror-even-pages'] && isEven;
+  const bandLeftMm = mirrored ? kit['band-right-mm'] : kit['band-left-mm'];
+  const bandRightMm = mirrored ? kit['band-left-mm'] : kit['band-right-mm'];
+  const logoPosition = mirrored ? mirrorLogoPosition(kit['logo-position']) : kit['logo-position'];
   return {
     pageNumber,
     pageCount,
@@ -146,7 +167,7 @@ export function planPage(input: PagePlanInput): PagePlan {
     left: bandLeftMm * MM,
     right: frame.width - bandRightMm * MM,
     logoPosition,
-    header: planBand('header', input, isFirst, logoPosition, frame.height),
-    footer: planBand('footer', input, isFirst, logoPosition, frame.height),
+    header: planBand('header', input, isFirst, logoPosition, frame.height, mirrored),
+    footer: planBand('footer', input, isFirst, logoPosition, frame.height, mirrored),
   };
 }
