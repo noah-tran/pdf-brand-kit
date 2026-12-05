@@ -392,9 +392,9 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.11, 8.7
 - **Scope / files:** `src/core/stamp.ts`, tests
 - **Acceptance criteria:**
-  - [ ] A signed, unprotected input gives an output that starts with the exact input bytes; pdf.js reads the stamp; a strict reload works; also with shrink on.
-  - [ ] The preservation checks of TESTING-GUIDE §2.2 pass on this output.
-  - [ ] A 200-page signed fixture stays within the performance budget (timing recorded in the test output).
+  - [x] A signed, unprotected input gives an output that starts with the exact input bytes; pdf.js reads the stamp; a strict reload works; also with shrink on.
+  - [x] The preservation checks of TESTING-GUIDE §2.2 pass on this output.
+  - [x] A 200-page signed fixture stays within the performance budget (timing recorded in the test output).
 - **Verification:** `npm test -- signatures stamp perf`
 
 #### Task 8.13: Encryption core: inspect and unlock
