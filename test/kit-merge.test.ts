@@ -67,3 +67,59 @@ describe('applyNoteOverrides', () => {
     expect(r.ignored).toEqual([]);
   });
 });
+
+describe('applyNoteOverrides: the cover keys (F23)', () => {
+  it('brand-cover: true adds a cover; false removes the one the kit has', () => {
+    expect(applyNoteOverrides(DEFAULT_KIT, { 'brand-cover': true }).kit.cover).toBe(true);
+    const kit = { ...DEFAULT_KIT, cover: true };
+    const off = applyNoteOverrides(kit, { 'brand-cover': false });
+    expect(off.kit.cover).toBe(false);
+    expect(off.applied).toEqual(['cover']);
+  });
+
+  it('accepts the text forms of a boolean, as the other flags do', () => {
+    expect(applyNoteOverrides(DEFAULT_KIT, { 'brand-cover': 'true' }).kit.cover).toBe(true);
+    expect(applyNoteOverrides({ ...DEFAULT_KIT, cover: true }, { 'brand-cover': ' False ' }).kit.cover).toBe(false);
+  });
+
+  it('overrides the title, subtitle and date for this note only', () => {
+    const kit = { ...DEFAULT_KIT, cover: true };
+    const r = applyNoteOverrides(kit, {
+      'brand-cover-title': 'Annual Report',
+      'brand-cover-subtitle': 'Sample Kit, {prop:team}',
+      'brand-cover-date': '{date}',
+    });
+    expect(r.kit['cover-title']).toBe('Annual Report');
+    expect(r.kit['cover-subtitle']).toBe('Sample Kit, {prop:team}');
+    expect(r.kit['cover-date']).toBe('{date}');
+    expect(r.kit.cover).toBe(true);
+    expect([...r.applied].sort()).toEqual(['cover-date', 'cover-subtitle', 'cover-title']);
+    expect(r.ignored).toEqual([]);
+    expect(kit['cover-title']).toBe('{title}'); // the input kit is not changed
+  });
+
+  it('lets an empty text property clear the subtitle and the date', () => {
+    const kit = { ...DEFAULT_KIT, 'cover-subtitle': 'Sample', 'cover-date': '{date}' };
+    const r = applyNoteOverrides(kit, { 'brand-cover-subtitle': null, 'brand-cover-date': '' });
+    expect(r.kit['cover-subtitle']).toBe('');
+    expect(r.kit['cover-date']).toBe('');
+  });
+
+  it('ignores a wrong type, and lists the property', () => {
+    const kit = { ...DEFAULT_KIT, cover: true };
+    const r = applyNoteOverrides(kit, {
+      'brand-cover': 'maybe',
+      'brand-cover-title': { nested: 'x' },
+    });
+    expect(r.kit.cover).toBe(true);
+    expect(r.kit['cover-title']).toBe('{title}');
+    expect(r.applied).toEqual([]);
+    expect([...r.ignored].sort()).toEqual(['brand-cover', 'brand-cover-title']);
+  });
+
+  it('ignores a cover key that is not whitelisted', () => {
+    const r = applyNoteOverrides(DEFAULT_KIT, { 'brand-cover-logo': 'x.png', 'brand-cover-title': 'T' });
+    expect(r.ignored).toEqual(['brand-cover-logo']);
+    expect(r.applied).toEqual(['cover-title']);
+  });
+});
