@@ -133,7 +133,7 @@ export function planShrink(frames: readonly PageFrame[], reserves: ShrinkReserve
     return map;
   });
 
-  const percent = (scale: number) => `${Math.max(0, Math.round(scale * 100))} %`;
+  const percent = (scale: number) => `${Math.max(0, Math.floor(scale * 100))} %`;
   const warnings: StampWarning[] = [];
   if (skipped.length > 0) {
     warnings.push({
@@ -202,19 +202,24 @@ function transformPairs(values: number[], map: ShrinkMap): void {
   }
 }
 
+/** The value as an array, or undefined when it is missing or not an array (a malformed file). Never throws. */
+function asArray(value: PDFObject | undefined): PDFArray | undefined {
+  return value instanceof PDFArray ? value : undefined;
+}
+
 function transformAnnotation(annotation: PDFDict, map: ShrinkMap, state: ShrinkState): void {
   for (const key of PAIR_KEYS) {
-    updateNumbers(annotation.lookupMaybe(PDFName.of(key), PDFArray), state, (values) => transformPairs(values, map));
+    updateNumbers(asArray(annotation.lookup(PDFName.of(key))), state, (values) => transformPairs(values, map));
   }
   for (const key of NESTED_PAIR_KEYS) {
-    const outer = annotation.lookupMaybe(PDFName.of(key), PDFArray);
+    const outer = asArray(annotation.lookup(PDFName.of(key)));
     if (!outer) continue;
     for (let i = 0; i < outer.size(); i++) {
-      updateNumbers(outer.lookupMaybe(i, PDFArray), state, (values) => transformPairs(values, map));
+      updateNumbers(asArray(outer.lookup(i)), state, (values) => transformPairs(values, map));
     }
   }
   // Rectangle differences are distances, so they scale but do not move.
-  updateNumbers(annotation.lookupMaybe(PDFName.of('RD'), PDFArray), state, (values) => {
+  updateNumbers(asArray(annotation.lookup(PDFName.of('RD'))), state, (values) => {
     for (let i = 0; i < values.length; i++) values[i] = map.scale * values[i]!;
   });
 }

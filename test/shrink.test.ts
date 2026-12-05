@@ -149,7 +149,7 @@ describe('planShrink', () => {
     expect(plan.warnings).toHaveLength(1);
     expect(plan.warnings[0]).toMatchObject({ code: 'shrink' });
     expect(plan.warnings[0]!.message).toContain('page 2');
-    expect(plan.warnings[0]!.message).toContain('32 %');
+    expect(plan.warnings[0]!.message).toContain('31 %');
   });
 
   it('groups the pages of one warning', () => {
@@ -597,6 +597,48 @@ describe('annotations', () => {
     const arr = rect.lookup(PDFName.of('Rect')) as PDFArray;
     expect((arr.lookup(0) as PDFNumber).asNumber()).toBe(1); // untouched
     expect(arr.lookup(2)?.toString()).toBe('/x');
+  });
+
+  // A value that exists but has the wrong type must not abort the stamp (the typed lookups of the
+  // library throw on it): it is left as written, and the annotation's other keys still move.
+  const malformed: [string, string, unknown][] = [
+    ['/Rect 5', 'Rect', 5],
+    ['/Rect /X', 'Rect', PDFName.of('X')],
+    ['a flat /InkList', 'InkList', [1, 2, 3, 4]],
+    ['a flat /Path', 'Path', [1, 2, 3, 4]],
+    ['/QuadPoints as a dictionary', 'QuadPoints', { A: 1 }],
+    ['/RD 3', 'RD', 3],
+  ];
+  for (const [name, key, value] of malformed) {
+    it(`leaves ${name} as written and still transforms the well-formed keys`, async () => {
+      const plain = await makePdf([{ size: A4 }]);
+      const good = { L: [110, 410, 240, 412], Vertices: [100, 400, 175, 420] };
+      const input = await withAnnotations(plain, () => ({ Type: 'Annot', Subtype: 'Link', ...good, [key]: value }), [0]);
+      const read = async (bytes: Uint8Array) => {
+        const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+        const annotation = doc.getPages()[0]!.node.Annots()!.lookup(0) as import('@cantoo/pdf-lib').PDFDict;
+        return annotation.get(PDFName.of(key))!.toString();
+      };
+      const written = await read(input);
+      const { bytes } = await stampPdf(input, manual, NO_ASSETS, ctx);
+      expect(await read(bytes)).toBe(written);
+
+      const m = shrinkMap(pageFrame({ x: 0, y: 0, width: A4[0], height: A4[1] }, 0), { top: TOP_MM * MM, bottom: BOTTOM_MM * MM });
+      const l = (await numbersAt(bytes, 0, 'L')) as number[];
+      [110, 410, 240, 412].forEach((v, i) => near(`L[${i}]`, l[i]!, m.scale * v + (i % 2 === 0 ? m.e : m.f), 1e-6));
+      const vertices = (await numbersAt(bytes, 0, 'Vertices')) as number[];
+      [100, 400, 175, 420].forEach((v, i) => near(`Vertices[${i}]`, vertices[i]!, m.scale * v + (i % 2 === 0 ? m.e : m.f), 1e-6));
+    });
+  }
+});
+
+describe('reported percentages', () => {
+  it('round down, so a scale of 0.4999 never reads as the limit of 50 %', () => {
+    const frame = pageFrame({ x: 0, y: 0, width: 100, height: 1000 }, 0);
+    const skipped = planShrink([frame], { top: 500.1, bottom: 0 }).warnings[0]!.message; // s = 0.4999
+    expect(skipped).toContain('scaled to 49 %');
+    const low = planShrink([frame], { top: 200.1, bottom: 0 }).warnings[0]!.message; // s = 0.7999
+    expect(low).toContain('scaled down to 79 %');
   });
 });
 
