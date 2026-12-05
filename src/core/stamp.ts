@@ -194,19 +194,38 @@ async function loadForStamp(input: Uint8Array, incremental: boolean): Promise<PD
   return doc;
 }
 
+/** Chunk size of the backwards `startxref` search, and the bytes read past a chunk end to finish a match. */
+const XREF_SCAN_CHUNK = 64 * 1024;
+const XREF_SCAN_LOOKAHEAD = 64;
+
 /**
  * True when the newest cross-reference section of the file is a classic `xref` table, false when it
- * is a cross-reference stream (or cannot be told). The incremental update is written in the same
- * form, so a file stays as readable for old tools as it was.
+ * is a cross-reference stream. When it cannot be told, true: a classic table is read by every tool.
+ * The incremental update is written in the same form, so a file stays as readable for old tools as
+ * it was.
  */
 export function usesClassicXref(input: Uint8Array): boolean {
-  const start = Math.max(0, input.length - 1024);
-  const tail = new TextDecoder('latin1').decode(input.subarray(start));
-  const at = tail.lastIndexOf('startxref');
-  if (at < 0) return false;
-  const offset = Number.parseInt(/^\s*(\d+)/.exec(tail.slice(at + 'startxref'.length))?.[1] ?? '', 10);
-  if (!Number.isFinite(offset) || offset >= input.length) return false;
-  return /^\s*xref/.test(new TextDecoder('latin1').decode(input.subarray(offset, offset + 16)));
+  const latin1 = new TextDecoder('latin1');
+  const marker = 'startxref';
+  // Walk back from the end in chunks (junk after %%EOF can be any size) to the last `startxref` with
+  // a number behind it that points at a table or a stream object. A match that straddles a chunk
+  // border is read through the extra bytes taken past the chunk end.
+  for (let end = input.length; end > 0; end -= XREF_SCAN_CHUNK) {
+    const start = Math.max(0, end - XREF_SCAN_CHUNK);
+    const text = latin1.decode(input.subarray(start, Math.min(input.length, end + XREF_SCAN_LOOKAHEAD)));
+    // Only matches that begin inside this chunk; later ones were looked at in an earlier round.
+    let at = text.lastIndexOf(marker, end - start - 1);
+    for (; at >= 0; at = at > 0 ? text.lastIndexOf(marker, at - 1) : -1) {
+      const digits = /^\s*(\d+)/.exec(text.slice(at + marker.length, at + marker.length + 32))?.[1];
+      const offset = digits === undefined ? NaN : Number.parseInt(digits, 10);
+      if (!Number.isFinite(offset) || offset >= input.length) continue;
+      const head = latin1.decode(input.subarray(offset, offset + 32));
+      if (/^\s*xref/.test(head)) return true;
+      // An indirect object ("12 0 obj") is a cross-reference stream.
+      if (/^\s*\d+\s+\d+\s+obj/.test(head)) return false;
+    }
+  }
+  return true;
 }
 
 export async function stampPdf(
