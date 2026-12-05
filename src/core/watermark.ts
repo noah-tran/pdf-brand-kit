@@ -1,6 +1,7 @@
 // The watermark (F18): a text or an image, centered on the visible page, rotated and see-through.
 // PURE: no Obsidian, Node or DOM APIs. Drawn by stamp.ts once per page, under header and footer.
 import { degrees, rgb, type PDFDocument, type PDFFont, type PDFImage, type PDFPage } from '@cantoo/pdf-lib';
+import { drawAsArtifact } from './artifact';
 import { hexToRgb01 } from './color';
 import { rotateVector, toUser, toUserAngle, type PageFrame } from './layout';
 import type { Kit, StampWarning } from './types';
@@ -70,14 +71,16 @@ export function drawWatermark({ page, frame, kit, image, text, font }: Watermark
     // turned image to leave its center on the page center.
     const corner = rotateVector(-width / 2, -height / 2, angle);
     const p = toUser(frame, cx + corner.x, cy + corner.y);
-    page.drawImage(image, {
-      x: p.x,
-      y: p.y,
-      width,
-      height,
-      rotate: degrees(toUserAngle(frame, angle)),
-      opacity,
-    });
+    drawAsArtifact(page, () =>
+      page.drawImage(image, {
+        x: p.x,
+        y: p.y,
+        width,
+        height,
+        rotate: degrees(toUserAngle(frame, angle)),
+        opacity,
+      }),
+    );
     return;
   }
 
@@ -87,13 +90,15 @@ export function drawWatermark({ page, frame, kit, image, text, font }: Watermark
   const off = rotateVector(-w / 2, -size * 0.35, angle);
   const p = toUser(frame, cx + off.x, cy + off.y);
   const { r, g, b } = hexToRgb01(kit['watermark-color']);
-  page.drawText(text, {
-    x: p.x,
-    y: p.y,
-    size,
-    font,
-    color: rgb(r, g, b),
-    rotate: degrees(toUserAngle(frame, angle)),
-    opacity,
-  });
+  drawAsArtifact(page, () =>
+    page.drawText(text, {
+      x: p.x,
+      y: p.y,
+      size,
+      font,
+      color: rgb(r, g, b),
+      rotate: degrees(toUserAngle(frame, angle)),
+      opacity,
+    }),
+  );
 }
