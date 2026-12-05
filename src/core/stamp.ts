@@ -7,7 +7,6 @@ import {
   PDFName,
   PDFNull,
   PDFNumber,
-  StandardFonts,
   degrees,
   rgb,
   type Color,
@@ -17,8 +16,10 @@ import {
   type PDFPage,
 } from '@cantoo/pdf-lib';
 import { drawAsArtifact } from './artifact';
+import { createCoverPage } from './cover';
 import { hexToRgb01 } from './color';
 import { inspectEncryption, lostEncryption, unsupportedEncryptionInfo } from './encryption';
+import { FONT_NAMES } from './fonts';
 import {
   MM,
   effectiveBox,
@@ -45,7 +46,6 @@ import { applyShrink, createShrinkState, planShrink, shrinkDestinations, shrinkR
 import { NO_SIGNATURES, detectSignatures, isSigned } from './signatures';
 import type {
   Kit,
-  KitFont,
   PreflightResult,
   SignatureInfo,
   StampAssets,
@@ -56,12 +56,6 @@ import type {
 } from './types';
 import { drawWatermark, embedWatermarkImage, usesWatermarkImage, watermarkShown } from './watermark';
 import { toWinAnsi } from './winansi';
-
-const FONT_NAMES: Record<KitFont, { regular: StandardFonts; bold: StandardFonts }> = {
-  helvetica: { regular: StandardFonts.Helvetica, bold: StandardFonts.HelveticaBold },
-  times: { regular: StandardFonts.TimesRoman, bold: StandardFonts.TimesRomanBold },
-  courier: { regular: StandardFonts.Courier, bold: StandardFonts.CourierBold },
-};
 
 const LOGO_GAP = 2 * MM;
 
@@ -455,6 +449,19 @@ export async function stampPdf(
         `The page scale (/UserUnit) is not 1 on ${formatPageList(userUnitPages)}. ` +
         'The stamp is sized in normal units, so it may look larger or smaller in viewers that apply the scale.',
       // No `page`: the message lists the pages, and the dialog would prefix "Page N:" to it.
+    });
+  }
+
+  // The cover goes in last (TRD §5.5.9): the pages above were planned, numbered and drawn as the PDF's
+  // own, so it takes no part in their numbering, bands, shrink or letterhead. It shares the embedded
+  // logo, fonts and watermark image, and has the watermark but no header, footer or page number.
+  if (kit.cover && pages.length > 0) {
+    const first = geometries[0]!.frame;
+    await createCoverPage(doc, kit, assets, ctx, {
+      size: { width: first.width, height: first.height },
+      index: 0,
+      warn: warnOnce,
+      shared: { font, boldFont, logo, watermarkImage },
     });
   }
 
