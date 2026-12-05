@@ -1,7 +1,25 @@
 import { debounce, Modal, Notice, Setting, TFile } from 'obsidian';
 import type { ButtonComponent, ToggleComponent } from 'obsidian';
-import { SIGNED_OVERWRITE_NOTE, preflight, splitPageListMessage } from '../core';
-import type { PreflightResult, StampResult, StampWarning } from '../core';
+import {
+  NEW_OPEN_PASSWORD_PROMPT,
+  PASSWORD_PROMPT,
+  ProtectPdfError,
+  SIGNED_OVERWRITE_NOTE,
+  checkPasswordInput,
+  featurePermissions,
+  featureState,
+  keepsProtection,
+  overwriteRule,
+  preflight,
+  protectionRow,
+  restrictKit,
+  splitPageListMessage,
+  stageAfterNewPassword,
+  stageAfterUnlock,
+  startStage,
+  unlockPdf,
+} from '../core';
+import type { PasswordStage, PreflightResult, StampResult, StampWarning } from '../core';
 import type { KitSummary } from '../ports/kit-store';
 import type BrandKitPlugin from './main';
 import { trackModal, untrackModal } from './modal-registry';
@@ -22,15 +40,17 @@ import {
   overwriteOutput,
   prepareStamp,
   preflightMessage,
+  preflightUnlocked,
+  protectStamped,
   readPdf,
   readTextBoxes,
-  runStamp,
   signedWarningText,
   scanNote,
+  stampUnlocked,
   withShrink,
   writeNewOutput,
 } from './stamp-service';
-import type { PreparedStamp } from './stamp-service';
+import type { PreparedStamp, ProtectedSource } from './stamp-service';
 import { baseNameOf, errorMessage, isVaultFile, sanitizeName, uniquePath } from './vault-utils';
 
 export type StampSource =
@@ -40,12 +60,33 @@ export type StampSource =
 const TIP =
   "Tip: the default kit fits Obsidian's built-in export with Default margins. If you add a logo or use Minimal or None margins, increase the export margins or expect an overlap warning. If your export plugin prints its own header and footer, turn them off.";
 
+/** One masked-field step of Flow 7: the password, or the new open password of D28. */
+interface SecretStep {
+  kind: 'password' | 'new-password';
+  input: HTMLInputElement;
+  messageEl: HTMLElement;
+  button: ButtonComponent;
+}
+
 /** Stamp dialog (F5, F6, F10, F13, F24): kit picker, output options, multi-page preview with a pager. */
 export class StampModal extends Modal {
   private kits: KitSummary[] = [];
   private kitId: string | null = null;
+  /** The bytes every step works on: the PDF, or the unlocked copy of a protected one. */
   private bytes: Uint8Array | null = null;
+  /** A protected PDF as read, until it is unlocked. Dropped with the password when the dialog closes. */
+  private original: Uint8Array | null = null;
   private pre: PreflightResult | null = null;
+  /** Set once a protected PDF is unlocked (Flow 7). Holds the typed password; memory only. */
+  private protectedSource: ProtectedSource | null = null;
+  /** The Protection row's toggle (on by default); `keepsProtection` applies the lock. */
+  private keepProtection = true;
+  /** True while `unlockPdf` runs, so a second click or Enter does nothing. */
+  private unlocking = false;
+  /** The password or new-open-password step that is on screen. */
+  private step: SecretStep | null = null;
+  /** The owner allows shrinking (D29); without it the toggle is off, disabled and noted. */
+  private shrinkAllowed = true;
   private info: NoteInfo = { note: null, properties: {}, title: null };
   private pdfBase: string;
   private prepared: PreparedStamp | null = null;
@@ -70,6 +111,7 @@ export class StampModal extends Modal {
   /** True while refresh() sets the toggle: Obsidian's setValue fires onChange, which must not count as a user choice. */
   private syncingShrink = false;
 
+  private stepEl!: HTMLElement;
   private sourceEl!: HTMLElement;
   private messageEl!: HTMLElement;
   private statusEl!: HTMLElement;
@@ -96,6 +138,7 @@ export class StampModal extends Modal {
     });
     this.messageEl = this.contentEl.createDiv();
     this.messageEl.setText('Checking the PDF…');
+    this.stepEl = this.contentEl.createDiv();
     void this.init();
   }
 
@@ -105,7 +148,21 @@ export class StampModal extends Modal {
     this.closed = true;
     this.gen++;
     this.preview?.dispose();
+    this.dropSecrets();
     this.contentEl.empty();
+  }
+
+  /** Closing the dialog forgets the password, any new open password and the unlocked bytes (Flow 7, step 9). */
+  private dropSecrets(): void {
+    if (this.step) this.step.input.value = '';
+    this.step = null;
+    this.protectedSource = null;
+    this.original = null;
+    this.bytes = null;
+    this.stamped = null;
+    this.prepared = null;
+    this.scan = undefined;
+    this.scanPromise = null;
   }
 
   private async init(): Promise<void> {
@@ -120,10 +177,11 @@ export class StampModal extends Modal {
       this.addButtons(false);
       return;
     }
+    let raw: Uint8Array;
     try {
       this.kits = await this.plugin.store.list();
-      this.bytes = this.source.kind === 'vault' ? await readPdf(this.app, this.source.file) : this.source.bytes;
-      this.pre = await preflight(this.bytes);
+      raw = this.source.kind === 'vault' ? await readPdf(this.app, this.source.file) : this.source.bytes;
+      this.pre = await preflight(raw);
       this.info = this.source.kind === 'vault' ? getNoteInfo(this.app, this.source.file) : this.info;
     } catch (e) {
       if (this.closed) return;
@@ -135,12 +193,180 @@ export class StampModal extends Modal {
 
     const problem = preflightMessage(this.pre);
     if (problem) {
-      this.messageEl.setText(problem);
-      this.messageEl.addClass('pdf-brand-kit-error');
-      this.addButtons(false);
+      this.showBlocked(problem);
       return;
     }
     this.messageEl.empty();
+
+    // A protected PDF shows only its password step until it is unlocked (Flow 7).
+    const start = startStage(this.pre);
+    if (start.stage === 'plain') {
+      this.bytes = raw;
+      await this.showForm();
+      return;
+    }
+    this.original = raw;
+    if (start.stage === 'auto-unlock') await this.unlock('');
+    else await this.applyStage(start);
+  }
+
+  /** A message with only Close; nothing is written. */
+  private showBlocked(message: string): void {
+    this.clearStep();
+    this.original = null;
+    this.bytes = null;
+    this.protectedSource = null;
+    this.messageEl.setText(message);
+    this.messageEl.addClass('pdf-brand-kit-error');
+    this.addButtons(false);
+  }
+
+  private clearStep(): void {
+    this.step = null;
+    this.stepEl.empty();
+  }
+
+  /** Puts the dialog into the step that `stage` names (see core/password-flow). */
+  private async applyStage(stage: PasswordStage | { stage: 'password'; error: null }): Promise<void> {
+    if (this.closed) return;
+    switch (stage.stage) {
+      case 'blocked':
+        this.showBlocked(stage.message);
+        return;
+      case 'password':
+      case 'new-password':
+        this.showSecretStep(stage.stage, stage.error);
+        return;
+      case 'ready':
+        await this.finishUnlock();
+        return;
+    }
+  }
+
+  /** Builds the masked-field step once; a retry only changes its message and selects the text again. */
+  private showSecretStep(kind: 'password' | 'new-password', error: string | null): void {
+    if (this.step?.kind === kind) {
+      this.setStepBusy(false);
+      this.setStepMessage(error, 'error');
+      this.step.input.focus();
+      this.step.input.select();
+      return;
+    }
+    this.clearStep();
+    const el = this.stepEl;
+    el.createEl('p', { text: kind === 'password' ? PASSWORD_PROMPT : NEW_OPEN_PASSWORD_PROMPT });
+    let input!: HTMLInputElement;
+    new Setting(el).setName(kind === 'password' ? 'Password' : 'New open password').addText((t) => {
+      input = t.inputEl;
+      input.type = 'password';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+    });
+    const messageEl = el.createDiv({ attr: { role: 'alert' } });
+    let button!: ButtonComponent;
+    const submit = () => {
+      if (kind === 'password') void this.submitPassword(input.value);
+      else void this.submitNewPassword(input.value);
+    };
+    new Setting(el)
+      .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+      .addButton((b) => {
+        button = b;
+        b.setButtonText(kind === 'password' ? 'Unlock' : 'Continue').setCta().onClick(submit);
+      });
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      submit();
+    });
+    this.step = { kind, input, messageEl, button };
+    this.setStepMessage(error, 'error');
+    input.focus();
+  }
+
+  private setStepMessage(text: string | null, tone: 'error' | 'busy'): void {
+    const el = this.step?.messageEl;
+    if (!el) return;
+    el.empty();
+    el.toggleClass('pdf-brand-kit-error', tone === 'error');
+    el.toggleClass('pdf-brand-kit-muted', tone === 'busy');
+    if (text) el.setText(text);
+  }
+
+  private setStepBusy(busy: boolean): void {
+    if (!this.step) return;
+    this.step.input.disabled = busy;
+    this.step.button.setDisabled(busy);
+  }
+
+  private async submitPassword(typed: string): Promise<void> {
+    if (this.unlocking) return;
+    const empty = checkPasswordInput(typed);
+    if (empty) {
+      this.setStepMessage(empty, 'error');
+      return;
+    }
+    await this.unlock(typed);
+  }
+
+  /** Flow 7, step 3: "Unlocking…", then the step that `unlockPdf`'s answer calls for. */
+  private async unlock(typed: string): Promise<void> {
+    const original = this.original;
+    const info = this.pre?.encryption;
+    if (!original || !info || this.unlocking) return;
+    this.unlocking = true;
+    this.setStepBusy(true);
+    this.setStepMessage('Unlocking…', 'busy');
+    let result;
+    try {
+      result = await unlockPdf(original, typed);
+    } finally {
+      this.unlocking = false;
+    }
+    if (this.closed) return;
+    const next = stageAfterUnlock(info, result);
+    if (result.ok) {
+      // Kept for the stamp and the write; `passwordKind` 'none' cannot happen for a protected file.
+      this.bytes = result.bytes;
+      this.protectedSource = {
+        info,
+        password: typed,
+        passwordKind: result.passwordKind === 'owner' ? 'owner' : 'user',
+        newOpenPassword: null,
+      };
+    }
+    await this.applyStage(next);
+  }
+
+  /** Flow 7, step 5 (D28): the plan is `outputProtectionFor`'s; the owner password is refused as the new one. */
+  private async submitNewPassword(value: string): Promise<void> {
+    const source = this.protectedSource;
+    if (!source) return;
+    const next = stageAfterNewPassword(source.info, source.password, source.passwordKind, value);
+    if (next.stage === 'ready') source.newOpenPassword = value;
+    await this.applyStage(next);
+  }
+
+  /** The PDF is unlocked: read the unlocked bytes again (signatures, page count, Title) and show the normal dialog. */
+  private async finishUnlock(): Promise<void> {
+    const source = this.protectedSource;
+    const unlocked = this.bytes;
+    if (!source || !unlocked) return;
+    this.original = null; // the retries are over
+    const pre = await preflightUnlocked(unlocked, source.info);
+    if (this.closed) return;
+    this.pre = pre;
+    if (pre.error !== null) {
+      this.showBlocked(pre.error);
+      return;
+    }
+    this.clearStep();
+    await this.showForm();
+  }
+
+  /** The normal dialog (Flow 2, step 3), once the bytes can be read. */
+  private async showForm(): Promise<void> {
+    if (this.closed) return;
 
     if (this.kits.length === 0) {
       this.messageEl.setText('No brand kits yet. Create a kit first, then stamp this PDF.');
@@ -200,8 +426,14 @@ export class StampModal extends Modal {
     });
 
     // Per stamp: the default is the kit value with the note override; it does not change the kit.
-    new Setting(el).setName('Shrink content to make room').addToggle((t) => {
+    // D29: without the owner's annotate permission it is off, disabled and says why.
+    const features = featureState(this.protectedSource?.info ?? null, { cover: false });
+    this.shrinkAllowed = features.shrinkAllowed;
+    const shrinkSetting = new Setting(el).setName('Shrink content to make room');
+    if (features.shrinkNote) shrinkSetting.setDesc(features.shrinkNote);
+    shrinkSetting.addToggle((t) => {
       this.shrinkToggle = t;
+      if (!features.shrinkAllowed) t.setDisabled(true);
       t.onChange((v) => {
         if (this.syncingShrink) return;
         this.shrinkChoice = v;
@@ -212,11 +444,12 @@ export class StampModal extends Modal {
     });
 
     if (this.plugin.settings.allowOverwrite && this.source.kind === 'vault' && isVaultFile(this.app, this.source.file)) {
-      if (this.isSigned()) {
-        // A signed PDF is never overwritten, so the signed original is kept (D13).
+      const rule = overwriteRule({ protectedSource: this.protectedSource !== null, signed: this.isSigned() }, SIGNED_OVERWRITE_NOTE);
+      if (rule.disabled) {
+        // A protected or signed PDF is never overwritten, so its original is kept (D13).
         new Setting(el)
           .setName('Overwrite original')
-          .setDesc(SIGNED_OVERWRITE_NOTE)
+          .setDesc(rule.note ?? '')
           .addToggle((t) => t.setValue(false).setDisabled(true));
       } else {
         const setting = new Setting(el)
@@ -229,6 +462,21 @@ export class StampModal extends Modal {
             }),
           );
       }
+    }
+
+    // Protection row (Flow 7, step 6): on by default; it cannot be turned off when the source restricts anything (D12).
+    const source = this.protectedSource;
+    if (source) {
+      const row = protectionRow(source.info, source.newOpenPassword !== null);
+      new Setting(el)
+        .setName('Keep password protection')
+        .setDesc(row.note ? `${row.text} ${row.note}` : row.text)
+        .addToggle((t) => {
+          t.setValue(true).onChange((v) => {
+            this.keepProtection = keepsProtection(source.info, v);
+          });
+          if (row.locked) t.setDisabled(true);
+        });
     }
 
     this.statusEl = el.createDiv({ cls: 'pdf-brand-kit-check-status pdf-brand-kit-muted' });
@@ -280,6 +528,7 @@ export class StampModal extends Modal {
 
   private async refresh(): Promise<void> {
     if (!this.ready || this.closed || !this.bytes || !this.kitId) return;
+    const bytes = this.bytes;
     const gen = ++this.gen;
     const stale = () => gen !== this.gen || this.closed;
     this.stamped = null;
@@ -303,7 +552,8 @@ export class StampModal extends Modal {
     }
     if (stale()) return;
     // The toggle starts at the kit value (with the note override) and keeps the user's choice after that.
-    const shrink = this.shrinkChoice ?? prepared.kit['shrink-content'];
+    // D29: when the owner forbids it, shrink is off whatever the kit, the note or the user says.
+    const shrink = this.shrinkAllowed ? (this.shrinkChoice ?? prepared.kit['shrink-content']) : false;
     this.syncingShrink = true;
     try {
       this.shrinkToggle?.setValue(shrink);
@@ -311,9 +561,15 @@ export class StampModal extends Modal {
       this.syncingShrink = false;
     }
     prepared = withShrink(prepared, shrink);
+    // Cover hook (task 9.3): `features.coverAllowed` / `restrictKit` already switch the kit's cover off for
+    // a source whose owner forbids inserting pages, and the note says so. 9.3 adds the cover itself.
+    const source = this.protectedSource;
+    const features = featureState(source?.info ?? null, prepared.kit);
+    if (source) prepared = { ...prepared, kit: restrictKit(prepared.kit, featurePermissions(source.info)) };
     this.prepared = prepared;
     this.sourceEl.setText(this.describeSource());
     for (const note of prepared.notes) this.addWarning(note, false);
+    if (features.coverNote) this.addWarning(features.coverNote, false);
 
     if (prepared.errors.length > 0) {
       this.preview.reset();
@@ -335,7 +591,7 @@ export class StampModal extends Modal {
     // The scan runs next to the stamp and the preview; Stamp stays disabled until it ends.
     const scanReady = this.ensureScan(prepared);
 
-    if (this.bytes.length > PREVIEW_MAX_BYTES) {
+    if (bytes.length > PREVIEW_MAX_BYTES) {
       this.preview.reset('Preview skipped: this PDF is larger than 10 MB.');
       await scanReady;
       if (stale()) return;
@@ -346,7 +602,8 @@ export class StampModal extends Modal {
 
     let result: StampResult;
     try {
-      result = await runStamp(this.bytes, prepared);
+      // The preview reads this unprotected stamp of the unlocked bytes: pdf.js never gets a password.
+      result = await stampUnlocked(bytes, prepared, source);
     } catch (e) {
       if (stale()) return;
       this.preview.reset();
@@ -402,8 +659,9 @@ export class StampModal extends Modal {
       isStale: () => this.closed,
       shouldStop: () => this.skipScan || this.closed,
     });
+    if (this.closed) return; // the dialog dropped the unlocked content; keep nothing derived from it
     this.scan = scan;
-    if (!this.closed) status.empty();
+    status.empty();
   }
 
   /** Lists the overlaps (one line per band, with its pages) and whether the check covered every page. */
@@ -466,25 +724,36 @@ export class StampModal extends Modal {
 
     let out: TFile | null = null;
     let warnings: string[] = [];
+    const source = this.protectedSource;
+    const keep = this.keepProtection;
+    let protectedCopy = false;
     let stage: 'stamp' | 'write' = 'stamp';
     try {
-      const result = this.stamped ?? (await runStamp(bytes, prepared));
+      const result = this.stamped ?? (await stampUnlocked(bytes, prepared, source));
+      // Stamped bytes, keep protection?, protectPdf, then the write. A ProtectPdfError leaves nothing written.
+      let outBytes = result.bytes;
+      if (source) {
+        outBytes = await protectStamped(result.bytes, source, keep);
+        protectedCopy = keepsProtection(source.info, keep);
+      }
       stage = 'write';
-      if (this.overwrite && !this.isSigned() && this.source.kind === 'vault') {
-        out = await overwriteOutput(this.plugin, this.source.file, result.bytes);
+      // A protected or signed PDF is never overwritten (D13), whatever the toggle says.
+      if (this.overwrite && !source && !this.isSigned() && this.source.kind === 'vault') {
+        out = await overwriteOutput(this.plugin, this.source.file, outBytes);
       } else {
         const folder = this.source.kind === 'vault' ? (this.source.file.parent?.path ?? '') : this.source.folder;
         const typed = sanitizeName(this.outputName.replace(/\.pdf$/i, ''));
         const base = typed === '' ? `${this.pdfBase}${this.plugin.settings.outputSuffix}`.trim() : typed;
         const path = await uniquePath(this.app, folder, base, '.pdf');
-        out = await writeNewOutput(this.plugin, path, result.bytes);
+        out = await writeNewOutput(this.plugin, path, outBytes);
       }
       warnings = [...prepared.notes, ...result.warnings.map((w) => w.message)];
     } catch (e) {
-      // OutputError messages already say what happened to the original. Other failures happen
-      // before anything is written over it, so "not changed" is true for them.
+      // OutputError messages already say what happened to the original. A ProtectPdfError carries its
+      // own fixed message (no password, no library text). Other failures happen before anything is
+      // written over the original, so "not changed" is true for them.
       const text =
-        e instanceof OutputError
+        e instanceof OutputError || e instanceof ProtectPdfError
           ? e.message
           : `${stage === 'stamp' ? 'Could not stamp this PDF' : 'Could not write the stamped PDF'}: ${errorMessage(e)}. The original was not changed.`;
       new Notice(text, 10000);
@@ -505,6 +774,6 @@ export class StampModal extends Modal {
       }
     }
     this.close();
-    announceResult(this.plugin, out, warnings);
+    announceResult(this.plugin, out, warnings, protectedCopy);
   }
 }
