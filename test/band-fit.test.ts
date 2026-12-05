@@ -2,6 +2,7 @@
 // overlap each other or run past the visible page. The drawing itself is not changed.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_KIT,
@@ -13,7 +14,8 @@ import {
   type StampContext,
   type StampWarning,
 } from '../src/core';
-import { A4, A5, makePdf } from './helpers/fixtures';
+import { MM } from '../src/core/layout';
+import { A4, A5, makePdf, type PageSpec } from './helpers/fixtures';
 import { makePng } from './helpers/png';
 
 const ctx: StampContext = { title: 'Sample Title', date: '2026-12-04', file: 'fixture', properties: {} };
@@ -147,7 +149,49 @@ describe('band-fit warning', () => {
     );
   });
 
-  it('does not change what is drawn: no band-fit key in the other warnings', async () => {
+  it('measures the text as drawn (no kerning): a footer title that only touches the logo side text without kerning', async () => {
+    const png = makePng(40, 20); // logo at footer-right: 16 mm wide, 2 mm gap before the right text
+    const k = kitWith({
+      'logo-position': 'footer-right',
+      'footer-left': 'Client A',
+      'footer-center': '{title}',
+      'footer-right': 'Page {page} of {pages}',
+    });
+    // 85 characters, full of kerning pairs: the kerned width ends the centered title at about 450.5 pt, before
+    // 'Page 1 of 1' (452.6 pt); the drawn (unkerned) text ends at about 480 pt, over it.
+    const title = `${'AVAVAVAV Tay Way To Yo '.repeat(3)}${'i'.repeat(16)}`;
+    expect(title).toHaveLength(85);
+    const [w] = await warningsOf([A4], k, { ...ctx, title }, { logo: png, logoType: 'png' as const });
+    expect(w?.message).toBe(
+      'Footer items overlap or run past the page edge on page 1. Shorten the text or use a smaller font size.',
+    );
+  });
+
+  it('measures a heavily kerned string next to another slot by its drawn width', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const size = 9;
+    const text = 'AV'.repeat(30);
+    const kerned = font.widthOfTextAtSize(text, size);
+    const drawn = [...text].reduce((sum, ch) => sum + font.widthOfTextAtSize(ch, size), 0);
+    expect(drawn - kerned).toBeGreaterThan(10); // the pairs really kern
+    const right = 'R';
+    const rightWidth = font.widthOfTextAtSize(right, size);
+    const centerStart = (A4[0] - kerned) / 2;
+    // The right text starts halfway between the kerned end and the drawn end of the centered text.
+    const rightStart = centerStart + kerned + (drawn - kerned) / 2;
+    const bandRightMm = (A4[0] - (rightStart + rightWidth)) / MM;
+    const k = kitWith({
+      'header-center': text,
+      'header-right': right,
+      'band-right-mm': bandRightMm,
+      'header-size': size,
+    });
+    const [w] = await warningsOf([A4], k);
+    expect(w?.pages).toEqual([1]);
+  });
+
+  it('a colliding header adds the band-fit warning and no other warning', async () => {
     const k = kitWith({ 'header-center': '{title}', 'header-right': 'R' });
     const out = await stampPdf(await makePdf([{ size: A4 }]), k, {}, { ...ctx, title: LONG_TITLE });
     expect(out.warnings.map((w) => w.code)).toEqual(['band-fit']);
@@ -162,6 +206,30 @@ describe('band-fit warning', () => {
     expect(split?.prefix).toBe('Header items overlap or run past the page edge on pages ');
     expect(split?.parts.filter((p) => p.page !== undefined).map((p) => p.page)).toEqual([1, 4]);
     expect(split?.suffix).toBe('. Shorten the text or use a smaller font size.');
+  });
+});
+
+describe('band-fit warning: page geometry', () => {
+  const k = kitWith({ 'header-left': 'Client A', 'header-right': '{title}', 'header-center': '' });
+  const wide = { ...ctx, title: 'W'.repeat(60) };
+  const pagesFor = async (spec: PageSpec) => {
+    const out = await stampPdf(await makePdf([spec]), k, {}, wide);
+    return out.warnings.filter((w) => w.code === 'band-fit').map((w) => w.pages);
+  };
+
+  it('warns on A4 portrait', async () => {
+    expect(await pagesFor({ size: A4 })).toEqual([[1]]);
+  });
+
+  it('does not warn when /Rotate 90 or 270 makes the visible page 842 pt wide', async () => {
+    expect(await pagesFor({ size: A4, rotate: 90 })).toEqual([]);
+    expect(await pagesFor({ size: A4, rotate: 270 })).toEqual([]);
+  });
+
+  it('measures against the crop box: a cropped 900 x 1100 page warns like plain A4', async () => {
+    const cropped = await pagesFor({ size: [900, 1100], cropBox: [150, 120, 595.28, 841.89] });
+    expect(cropped).toEqual(await pagesFor({ size: A4 }));
+    expect(cropped).toEqual([[1]]);
   });
 });
 

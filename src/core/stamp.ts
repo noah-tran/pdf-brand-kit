@@ -246,6 +246,20 @@ export async function stampPdf(
       throw new Error(`The logo could not be read as a PNG or JPG image: ${errorMessage(e)}`, { cause: e });
     }
   }
+  // Width of a string as drawText writes it: one plain Tj, so no kerning pairs. The font's
+  // widthOfTextAtSize applies pair kerning and reports less; slot positions keep using it (the
+  // layout must not move), the fit check uses this one. Memoized per string and size.
+  const drawnWidths = new Map<string, number>();
+  const drawnWidth = (t: string, size: number): number => {
+    const key = `${size}|${t}`;
+    let width = drawnWidths.get(key);
+    if (width === undefined) {
+      width = 0;
+      for (const ch of t) width += font.widthOfTextAtSize(ch, size);
+      drawnWidths.set(key, width);
+    }
+    return width;
+  };
   const logoH = (kit['logo-height-mm'] ?? 8) * MM;
   const logoW = logo ? (logo.width * logoH) / logo.height : 0;
 
@@ -420,7 +434,7 @@ export async function stampPdf(
         if (band.logo === 'left' && slot === 'left') x += logoW + LOGO_GAP;
         if (band.logo === 'right' && slot === 'right') x -= logoW + LOGO_GAP;
         text(t, x, baseline, band.size, font, c);
-        boxes.push({ x, y: baseline, width: w, height: ascent });
+        boxes.push({ x, y: baseline, width: drawnWidth(t, band.size), height: ascent });
         drew = true;
       }
       if (band.logo) {
