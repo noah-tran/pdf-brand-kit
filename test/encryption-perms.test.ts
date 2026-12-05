@@ -2,7 +2,7 @@
 // and the library never checks them, so an edited /P (granting modify, say) was believed. `unlockPdf`
 // decrypts /Perms and refuses a file whose block disagrees with /P or lacks the "adb" marker.
 import { createCipheriv } from 'node:crypto';
-import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber } from '@cantoo/pdf-lib';
+import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from '@cantoo/pdf-lib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { inspectEncryption, protectPdf, unlockPdf } from '../src/core';
 import { makeProtectedPdf, makeTitledPdf } from './helpers/fixtures';
@@ -45,6 +45,30 @@ describe('/Perms of an AES-256 file is checked against /P', () => {
     expect(await inspectEncryption(tampered)).toMatchObject({ permissions: { modify: true, print: 'high' } });
     expect(await unlockPdf(tampered, 'user-secret')).toEqual({ ok: false, reason: 'damaged' });
     expect(await unlockPdf(tampered, 'owner-secret')).toEqual({ ok: false, reason: 'damaged' });
+  });
+
+  it('an edited /P with a cut /O, /OE or /UE that the password does not use is refused', async () => {
+    // The library still opens these through the other entry, so only the key check refuses them.
+    const input = await makeProtectedPdf({ algorithm: 'AES-256', permissions });
+    const flags = await readFlags(input);
+    const cut = (dict: PDFDict, key: string, n: number): void => {
+      const value = dict.lookup(PDFName.of(key));
+      const bytes = value instanceof PDFHexString || value instanceof PDFString ? value.asBytes() : new Uint8Array(0);
+      dict.set(PDFName.of(key), PDFHexString.of(hex(bytes.subarray(0, n))));
+    };
+    const cases: Array<[string, number, string]> = [
+      ['O', 47, 'user-secret'],
+      ['O', 40, 'user-secret'],
+      ['OE', 31, 'user-secret'],
+      ['UE', 31, 'owner-secret'],
+    ];
+    for (const [key, n, password] of cases) {
+      const tampered = await withEncryptEdit(input, (dict) => {
+        dict.set(PDFName.of('P'), PDFNumber.of(flags | 0x8 | 0x4 | 0x800));
+        cut(dict, key, n);
+      });
+      expect(await unlockPdf(tampered, password), `${key} cut to ${n}`).toEqual({ ok: false, reason: 'damaged' });
+    }
   });
 
   it('a /P edited to deny something is refused too (the block no longer matches)', async () => {

@@ -700,7 +700,7 @@ async function fileKeyRevision6(subtle: SubtleCrypto, entry: PDFDict, password: 
  * metadata flag in one AES block under the file key (ISO 32000-2 Algorithm 13). The library never
  * looks at it, so an edited /P (granting modify, say) would be believed. The block must decrypt
  * to the same flags as /P (a little-endian 32-bit integer in its first four bytes) and carry the
- * marker. Files of other revisions have no /Perms ('ok'). A revision 6 file whose /Perms is missing
+ * marker. Other revisions are not checked ('ok'). A revision 6 file whose /Perms is missing
  * or not 16 bytes, whose password matches neither /U nor /O, or whose block disagrees with /P is
  * 'damaged'. The check does not degrade the way `classifyPassword` does: the library derives revision 6
  * keys without Web Crypto, so a file can unlock where this check cannot run (no Web Crypto, or a call
