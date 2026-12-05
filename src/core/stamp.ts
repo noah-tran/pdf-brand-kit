@@ -28,10 +28,12 @@ import {
 } from './layout';
 import { SLOTS, formatPageList, planPage, templateShown, type BandPlan } from './page-plan';
 import { fillPlaceholders } from './placeholders';
+import { NO_SIGNATURES, detectSignatures } from './signatures';
 import type {
   Kit,
   KitFont,
   PreflightResult,
+  SignatureInfo,
   StampAssets,
   StampContext,
   StampResult,
@@ -120,11 +122,26 @@ async function isEncryptedPdf(input: Uint8Array): Promise<boolean> {
 export const UNREADABLE_PDF_MESSAGE =
   'Could not read this PDF. Try re-saving or printing it to a new PDF, then stamp that file.';
 
+/** Detection never fails a preflight: an odd form structure just reads as unsigned. */
+function safeDetectSignatures(doc: PDFDocument): SignatureInfo {
+  try {
+    return detectSignatures(doc);
+  } catch {
+    return NO_SIGNATURES;
+  }
+}
+
 export async function preflight(input: Uint8Array): Promise<PreflightResult> {
   try {
     const doc = await PDFDocument.load(input, LOAD_OPTIONS);
     const title = doc.getTitle()?.trim();
-    return { encrypted: false, pageCount: doc.getPageCount(), title: title ? title : null, error: null };
+    return {
+      encrypted: false,
+      pageCount: doc.getPageCount(),
+      title: title ? title : null,
+      signatures: safeDetectSignatures(doc),
+      error: null,
+    };
   } catch (e) {
     if (e instanceof EncryptedPDFError || (await isEncryptedPdf(input))) {
       let pageCount = 0;
@@ -134,9 +151,9 @@ export async function preflight(input: Uint8Array): Promise<PreflightResult> {
       } catch {
         // page count stays 0: an encrypted file is rejected anyway
       }
-      return { encrypted: true, pageCount, title: null, error: null };
+      return { encrypted: true, pageCount, title: null, signatures: NO_SIGNATURES, error: null };
     }
-    return { encrypted: false, pageCount: 0, title: null, error: errorMessage(e) };
+    return { encrypted: false, pageCount: 0, title: null, signatures: NO_SIGNATURES, error: errorMessage(e) };
   }
 }
 

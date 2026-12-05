@@ -36,6 +36,11 @@ export { toWinAnsi } from './winansi';
 //   UNREADABLE_PDF_MESSAGE: user-facing text for a PDF the strict loader rejects
 export { stampPdf, preflight, UNREADABLE_PDF_MESSAGE } from './stamp';
 
+// signatures.ts
+//   detectSignatures(doc: PDFDocument): SignatureInfo   (raw walk of /AcroForm /Fields; never getForm())
+//   isSigned(info): boolean; signatureWarning(info, incremental): string | null; SIGNED_OVERWRITE_NOTE
+export { detectSignatures, isSigned, signatureWarning, SIGNED_OVERWRITE_NOTE, NO_SIGNATURES } from './signatures';
+
 // kit-package.ts
 //   packKit(kit: Record<string, unknown>, body: string, files: KitPackageFile[]): string   (JSON text)
 //   unpackKit(json: string): { pkg: KitPackage | null; error: string | null }

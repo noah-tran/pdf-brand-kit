@@ -140,11 +140,21 @@ export interface StampResult {
   warnings: StampWarning[];
 }
 
+/** Digital signatures found in a PDF (F20). */
+export interface SignatureInfo {
+  /** Signed signature fields (`/FT /Sig` with a `/V` that has `/ByteRange`). */
+  count: number;
+  /** The catalog's `/Perms` has `/DocMDP`: the document is certified. */
+  certified: boolean;
+}
+
 export interface PreflightResult {
   encrypted: boolean;
   pageCount: number;
   /** PDF Title metadata (trimmed); null when missing, empty, encrypted or unreadable. */
   title: string | null;
+  /** Zero signatures for an encrypted or unreadable file. */
+  signatures: SignatureInfo;
   /** null when the file could not be parsed */
   error: string | null;
 }

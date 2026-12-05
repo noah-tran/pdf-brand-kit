@@ -1,6 +1,6 @@
 import { debounce, Modal, Notice, Setting, TFile } from 'obsidian';
 import type { ButtonComponent } from 'obsidian';
-import { preflight } from '../core';
+import { SIGNED_OVERWRITE_NOTE, preflight } from '../core';
 import type { PageTextBoxes, PreflightResult, StampResult } from '../core';
 import type { KitSummary } from '../ports/kit-store';
 import type BrandKitPlugin from './main';
@@ -14,6 +14,7 @@ import {
   announceResult,
   confirmLargeOnMobile,
   defaultOutputName,
+  isSignedPdf,
   overlapWarnings,
   overwriteOutput,
   prepareStamp,
@@ -21,6 +22,7 @@ import {
   readPdf,
   readTextBoxes,
   runStamp,
+  signedWarningText,
   writeNewOutput,
 } from './stamp-service';
 import type { PreparedStamp } from './stamp-service';
@@ -179,15 +181,23 @@ export class StampModal extends Modal {
     });
 
     if (this.plugin.settings.allowOverwrite && this.source.kind === 'vault' && isVaultFile(this.app, this.source.file)) {
-      const setting = new Setting(el)
-        .setName('Overwrite original')
-        .setDesc('Replaces the original PDF with the stamped one. This cannot be undone.')
-        .addToggle((t) =>
-          t.setValue(false).onChange((v) => {
-            this.overwrite = v;
-            setting.settingEl.toggleClass('pdf-brand-kit-danger', v);
-          }),
-        );
+      if (this.isSigned()) {
+        // A signed PDF is never overwritten, so the signed original is kept (D13).
+        new Setting(el)
+          .setName('Overwrite original')
+          .setDesc(SIGNED_OVERWRITE_NOTE)
+          .addToggle((t) => t.setValue(false).setDisabled(true));
+      } else {
+        const setting = new Setting(el)
+          .setName('Overwrite original')
+          .setDesc('Replaces the original PDF with the stamped one. This cannot be undone.')
+          .addToggle((t) =>
+            t.setValue(false).onChange((v) => {
+              this.overwrite = v;
+              setting.settingEl.toggleClass('pdf-brand-kit-danger', v);
+            }),
+          );
+      }
     }
 
     this.warningsEl = el.createDiv({ cls: 'pdf-brand-kit-warnings' });
@@ -203,14 +213,21 @@ export class StampModal extends Modal {
     if (canStamp) {
       row.addButton((b) => {
         this.stampButton = b;
-        b.setButtonText('Stamp').setCta().setDisabled(true).onClick(() => void this.doStamp());
+        b.setButtonText(this.isSigned() ? 'Stamp anyway' : 'Stamp')
+          .setCta()
+          .setDisabled(true)
+          .onClick(() => void this.doStamp());
       });
     }
   }
 
+  private isSigned(): boolean {
+    return this.pre !== null && isSignedPdf(this.pre);
+  }
+
   private setStampEnabled(enabled: boolean): void {
     this.stampButton?.setDisabled(!enabled);
-    this.stampButton?.setButtonText(this.hasOverlap ? 'Stamp anyway' : 'Stamp');
+    this.stampButton?.setButtonText(this.hasOverlap || this.isSigned() ? 'Stamp anyway' : 'Stamp');
   }
 
   private describeSource(): string {
@@ -238,6 +255,8 @@ export class StampModal extends Modal {
     this.hasOverlap = false;
     this.setStampEnabled(false);
     this.warningsEl.empty();
+    const signedText = this.pre ? signedWarningText(this.pre) : null;
+    if (signedText) this.addWarning(signedText, false);
     this.previewEl.empty();
     this.previewEl.createDiv({ text: 'Rendering preview…', cls: 'pdf-brand-kit-muted' });
 
@@ -338,7 +357,7 @@ export class StampModal extends Modal {
     try {
       const result = this.stamped ?? (await runStamp(bytes, prepared));
       stage = 'write';
-      if (this.overwrite && this.source.kind === 'vault') {
+      if (this.overwrite && !this.isSigned() && this.source.kind === 'vault') {
         out = await overwriteOutput(this.plugin, this.source.file, result.bytes);
       } else {
         const folder = this.source.kind === 'vault' ? (this.source.file.parent?.path ?? '') : this.source.folder;
