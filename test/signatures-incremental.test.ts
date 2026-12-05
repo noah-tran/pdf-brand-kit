@@ -69,6 +69,19 @@ describe('usesClassicXref', () => {
     const stream = await signPdf(await makePdf([{ size: A4 }]), { useObjectStreams: true });
     expect(usesClassicXref(concatBytes(stream, junk))).toBe(false);
   });
+
+  it('reads a startxref that straddles a 64 KiB chunk border', async () => {
+    // Only the stream layout can catch a missed match: for a classic file the fallback is also true.
+    const signed = await signPdf(await makePdf([{ size: A4 }]), { useObjectStreams: true });
+    const at = new TextDecoder('latin1').decode(signed).lastIndexOf('startxref');
+    for (const border of [1, 2]) {
+      for (const shift of [-12, -9, -4, -1]) {
+        // The marker starts `shift` bytes after chunk border `border`, counted from the end.
+        const junk = at - signed.length + border * 64 * 1024 - shift;
+        expect(usesClassicXref(concatBytes(signed, new Uint8Array(junk).fill(0x20)))).toBe(false);
+      }
+    }
+  });
 });
 
 describe('incremental save with junk after %%EOF', () => {
