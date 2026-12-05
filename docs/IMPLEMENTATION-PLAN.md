@@ -381,8 +381,8 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.4
 - **Scope / files:** `src/core/signatures.ts` (new), `src/core/stamp.ts` (`preflight`), `src/obsidian/stamp-modal.ts`, `src/obsidian/stamp-service.ts`, tests
 - **Acceptance criteria:**
-  - [ ] Detects signed fields (with `/Kids`, an inherited `/FT` and reference cycles), ignores unsigned signature fields, and detects certification (`/Perms /DocMDP`).
-  - [ ] Detection on a PDF without an AcroForm adds none (the stamped output has no `/AcroForm`).
+  - [x] Detects signed fields (with `/Kids`, an inherited `/FT` and reference cycles), ignores unsigned signature fields, and detects certification (`/Perms /DocMDP`).
+  - [x] Detection on a PDF without an AcroForm adds none (the stamped output has no `/AcroForm`).
   - [ ] Dialog warning and "Stamp anyway"; overwrite disabled with its explanation; `quickStamp` opens the dialog.
 - **Verification:** `npm test -- signatures stamp` and manual S14
 
