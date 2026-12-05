@@ -348,8 +348,8 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.7
 - **Scope / files:** `src/core/shrink.ts`, `test/shrink.test.ts`
 - **Acceptance criteria:**
-  - [ ] Explicit destinations that point at shrunk pages are updated in bookmarks, link annotations, `/Dests`, the `/Names /Dests` tree (with `/Kids`) and `/OpenAction`; each array once; `null` kept; destinations to other pages untouched.
-  - [ ] On `fixtures/chromium-outline.pdf`, every bookmark's target lands on its heading within 2 pt after shrinking.
+  - [x] Explicit destinations that point at shrunk pages are updated in bookmarks, link annotations, `/Dests`, the `/Names /Dests` tree (with `/Kids`) and `/OpenAction`; each array once; `null` kept; destinations to other pages untouched.
+  - [x] On `fixtures/chromium-outline.pdf`, every bookmark's target lands on its heading within 2 pt after shrinking.
 - **Verification:** `npm test -- shrink`
 
 #### Task 8.9: Shrink in the dialog, editor and overlap check
