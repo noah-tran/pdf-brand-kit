@@ -56,7 +56,7 @@ export { isHexColor } from './color';
 
 // overlap.ts
 //   findBandOverlaps(kit: Kit, pages: PageTextBoxes[], options?: { totalPages?: number }): StampWarning[]   (one warning per band, page list in `pages`)
-//   kitDrawsBands(kit, pageCount): boolean; formatPageList(pages): string ("1–3, 9")
+//   kitDrawsBands(kit, pageCount): boolean
 //   readPagesWithBudget({ total, budgetMs, now, readPage, onProgress?, shouldStop? }): the page loop with a time budget (injected clock)
 //   incompleteCheckMessage(read): string | null; OVERLAP_BUDGET_MS (10 s, D20)
 //   Pure geometry: text boxes in visual page coordinates (origin bottom-left) vs. the header and footer bands.
@@ -64,7 +64,6 @@ export { isHexColor } from './color';
 export {
   OVERLAP_BUDGET_MS,
   findBandOverlaps,
-  formatPageList,
   incompleteCheckMessage,
   kitDrawsBands,
   readPagesWithBudget,

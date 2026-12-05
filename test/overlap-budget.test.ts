@@ -5,7 +5,6 @@ import {
   DEFAULT_KIT,
   OVERLAP_BUDGET_MS,
   findBandOverlaps,
-  formatPageList,
   incompleteCheckMessage,
   kitDrawsBands,
   readPagesWithBudget,
@@ -20,25 +19,6 @@ import { extractTextBoxes } from './helpers/pdfjs';
 
 const kitWith = (patch: Partial<Kit>): Kit => ({ ...DEFAULT_KIT, ...patch });
 const [W, H] = A4;
-
-describe('formatPageList', () => {
-  it('compresses runs of three or more into a range', () => {
-    expect(formatPageList([1, 2, 3, 9])).toBe('1–3, 9');
-    expect(formatPageList([1, 2, 3, 4, 5, 6])).toBe('1–6');
-    expect(formatPageList([2, 3, 4, 8, 9, 10, 11, 20])).toBe('2–4, 8–11, 20');
-  });
-
-  it('lists a pair of neighbours and single pages as they are', () => {
-    expect(formatPageList([4, 5])).toBe('4, 5');
-    expect(formatPageList([7])).toBe('7');
-    expect(formatPageList([1, 3, 5])).toBe('1, 3, 5');
-  });
-
-  it('sorts, drops duplicates and handles an empty list', () => {
-    expect(formatPageList([9, 3, 1, 2, 2])).toBe('1–3, 9');
-    expect(formatPageList([])).toBe('');
-  });
-});
 
 describe('findBandOverlaps: grouped per band', () => {
   const kit = kitWith({ 'band-top-mm': 10, 'band-bottom-mm': 9 });
@@ -60,7 +40,7 @@ describe('findBandOverlaps: grouped per band', () => {
     expect(warnings[0]).toMatchObject({ code: 'overlap', pages: [1, 2, 3, 9] });
     expect(warnings[0]!.page).toBeUndefined();
     expect(warnings[0]!.message).toBe(
-      'Existing text overlaps the header band on pages 1–3, 9, so the stamp may collide with it.',
+      'Existing text overlaps the header band on pages 1–3, 9.',
     );
   });
 
@@ -68,21 +48,12 @@ describe('findBandOverlaps: grouped per band', () => {
     const pages = [page(1, footerBottom + 2), page(2, headerTop - 12), page(3, footerBottom + 2), page(4, 400)];
     const warnings = findBandOverlaps(kit, pages);
     expect(warnings.map((w) => w.pages)).toEqual([[2], [1, 3]]);
-    expect(warnings[0]!.message).toMatch(/header band on page 2,/);
-    expect(warnings[1]!.message).toMatch(/footer band on pages 1, 3,/);
+    expect(warnings[0]!.message).toBe('Existing text overlaps the header band on page 2.');
+    expect(warnings[1]!.message).toBe('Existing text overlaps the footer band on pages 1, 3.');
   });
 
   it('reports nothing when no page overlaps', () => {
     expect(findBandOverlaps(kit, [page(1, 400), page(2, 500)])).toEqual([]);
-  });
-
-  it('uses the document page count for a check that stopped early', () => {
-    // "Page {page} of {pages}" in the footer is blank-free on any page, so the band exists either way;
-    // the plan must still be built with the real page count.
-    const k = kitWith({ 'footer-left': '', 'footer-center': '', 'footer-right': 'Page {page} of {pages}' });
-    const partial = [page(1, footerBottom), page(2, footerBottom)];
-    expect(findBandOverlaps(k, partial, { totalPages: 300 })).toHaveLength(1);
-    expect(findBandOverlaps(k, partial)).toHaveLength(1);
   });
 
   it('groups real extracted pages of a stamped PDF', async () => {

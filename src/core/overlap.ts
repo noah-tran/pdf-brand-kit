@@ -6,7 +6,7 @@
 // `textRunToBox`); this module only does the geometry, the grouping of the
 // warnings and the time-budget logic of the page loop.
 import { MM, pageFrame } from './layout';
-import { planPage, type BandName, type PagePlan } from './page-plan';
+import { formatPageList, planPage, type BandName, type PagePlan } from './page-plan';
 import type { Kit, StampWarning } from './types';
 
 export interface TextBox {
@@ -91,27 +91,6 @@ export function kitDrawsBands(kit: Kit, pageCount: number): boolean {
   return false;
 }
 
-/**
- * Compresses page numbers into a list: runs of three or more become a range, with an en dash.
- * `[1, 2, 3, 9]` gives "1–3, 9"; `[4, 5]` gives "4, 5". Input order and duplicates do not matter.
- */
-export function formatPageList(pages: readonly number[]): string {
-  const sorted = [...new Set(pages)].sort((a, b) => a - b);
-  const parts: string[] = [];
-  let i = 0;
-  while (i < sorted.length) {
-    let j = i;
-    while (j + 1 < sorted.length && sorted[j + 1] === (sorted[j] as number) + 1) j++;
-    if (j - i >= 2) {
-      parts.push(`${sorted[i] as number}–${sorted[j] as number}`);
-    } else {
-      for (let k = i; k <= j; k++) parts.push(String(sorted[k]));
-    }
-    i = j + 1;
-  }
-  return parts.join(', ');
-}
-
 export interface FindOverlapsOptions {
   /**
    * Page count of the whole document when `pages` holds only some of its pages (an incomplete
@@ -129,7 +108,7 @@ export interface FindOverlapsOptions {
  * the logo height when a logo sits there). Horizontally the whole width between
  * the side bands counts.
  * One warning per band (header first), with its pages in `pages` and in the message
- * ("Existing text overlaps the header band on pages 1–3, 9, so the stamp may collide with it.").
+ * ("Existing text overlaps the header band on pages 1–3, 9.").
  */
 export function findBandOverlaps(kit: Kit, pages: PageTextBoxes[], options: FindOverlapsOptions = {}): StampWarning[] {
   const pageCount = options.totalPages ?? pages.length;
@@ -157,10 +136,9 @@ export function findBandOverlaps(kit: Kit, pages: PageTextBoxes[], options: Find
   for (const name of ['header', 'footer'] as const) {
     const list = hit[name];
     if (list.length === 0) continue;
-    const label = list.length === 1 ? 'page' : 'pages';
     warnings.push({
       code: 'overlap',
-      message: `Existing text overlaps the ${name} band on ${label} ${formatPageList(list)}, so the stamp may collide with it.`,
+      message: `Existing text overlaps the ${name} band on ${formatPageList(list)}.`,
       pages: [...list],
     });
   }
