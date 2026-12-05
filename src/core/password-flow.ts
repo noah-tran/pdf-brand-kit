@@ -39,7 +39,7 @@ const PROTECTION_NEW_TEXT = "The branded copy opens with the new password you ch
 const PROTECTION_NONE_TEXT = "The branded copy opens without a password and keeps this PDF's restrictions.";
 // Not in APP-FLOW: the flow says only that the toggle "says why".
 const PROTECTION_LOCKED_NOTE = 'It cannot be turned off because this PDF restricts printing, copying or other uses.';
-// Not in APP-FLOW: the result notice's ending for an owner-only source, whose copy opens without a password.
+// The result notice's ending for an owner-only source, whose copy opens without a password (APP-FLOW Flow 7 step 8).
 export const RESTRICTIONS_KEPT_SUFFIX = ' (restrictions kept)';
 const PASSWORD_PROTECTED_SUFFIX = ' (password-protected)';
 
