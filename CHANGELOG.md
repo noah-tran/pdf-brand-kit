@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+Minor release: content shrink, password-protected PDFs, signed PDFs, image watermark, letterhead, cover page, multi-page preview and a full overlap check. Kit schema 2; schema 1 kits are migrated. Desktop only, Obsidian 1.13.0 or later.
+
 ### Added
 
 - Multi-page preview: the stamp dialog previews any page of the stamped PDF with Previous and Next buttons and "Page N of M". Page numbers in overlap warnings are links that show that page. The stamped file is opened once per result and closed when the result changes or the dialog closes; a preview failure shows "Preview unavailable" and never blocks Stamp.
