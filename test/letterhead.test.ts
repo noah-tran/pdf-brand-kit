@@ -40,7 +40,7 @@ const letterheadWarnings = (warnings: StampWarning[]) => warnings.filter((w) => 
  * depends on the matrix), so fragments that continue a known mark are joined; the position is the
  * first fragment's, the width the sum.
  */
-const KNOWN_MARKS = ['A', 'LATER', 'FIRST'].flatMap((label) => [marks(label).top, marks(label).bottom, `LH-${label}-PAGE-2`, `LH-${label}-PAGE-3`]);
+const KNOWN_MARKS = ['A', 'LATER', 'FIRST', 'RAW'].flatMap((label) => [marks(label).top, marks(label).bottom, `LH-${label}-PAGE-2`, `LH-${label}-PAGE-3`]);
 function lhItems(page: PageText): TextItem[] {
   const out: TextItem[] = [];
   let open = null as TextItem | null;
@@ -275,7 +275,7 @@ describe('layers', () => {
     expect(a.paintedInArtifact).toContain('Do');
   });
 
-  it('does not leak graphics state into the page content (a page that leaves a scaled CTM open)', async () => {
+  it('a page that itself leaves a scaled CTM open does not move the letterhead', async () => {
     const input = await makePdf([{ size: A4, leakCtm: true }]);
     const { bytes } = await stamp(input, kitWith({}), { letterhead: await makeTemplate() });
     const from = await templateMarks(await makeTemplate());
@@ -382,6 +382,7 @@ describe('letterhead-size warning', () => {
     expect(found[0]!.message).toContain('pages 2, 4–5');
     expect(found[0]!.page).toBeUndefined();
     expect(found[0]!.message).toContain('scaled to fit');
+    expect(found[0]!.message).toContain('different proportions from pages 2, 4–5');
   });
 
   it('words the warning for stretch differently, and counts a rotated page by what it shows', async () => {
@@ -410,9 +411,10 @@ describe('letterhead-size warning', () => {
 describe('a template that cannot be used is skipped, never a crash', () => {
   const input = () => makePdf([{ size: A4 }, { size: A4 }]);
   const cases: Array<[string, () => Promise<Uint8Array>, RegExp]> = [
-    ['password-protected', makeEncryptedPdf, /needs a password/],
-    ['empty (no drawing)', () => makeTemplate({ blank: true }), /first page is empty/],
+    ['password-protected', makeEncryptedPdf, /it is password-protected/],
+    ['empty (no drawing)', () => makeTemplate({ blank: true }), /its first page is empty/],
     ['empty (no /Contents)', () => makeTemplate({ noContents: true }), /first page is empty/],
+    ['without pages', async () => (await PDFDocument.create({ updateMetadata: false })).save({ addDefaultPage: false }), /it has no pages/],
     ['not a PDF', async () => new TextEncoder().encode('plain text, not a PDF'), /could not be read/],
     ['with resources the library cannot embed', makeTemplateWithBadResources, /could not be read/],
     ['cut off', async () => (await makeTemplate()).slice(0, 300), /could not be read/],
@@ -444,13 +446,38 @@ describe('a template that cannot be used is skipped, never a crash', () => {
       letterheadFirst: await makeEncryptedPdf(),
     });
     expect((await extractText(bytes))[1]!.items.some((t) => t.str === marks('LATER').top)).toBe(true);
-    expect(letterheadWarnings(warnings)[0]!.message).toContain('assets/first.pdf');
+    expect(letterheadWarnings(warnings)[0]!.message).toBe(
+      'The first-page letterhead was skipped because it is password-protected: assets/first.pdf',
+    );
   });
 
   it('a template with a damaged /Annots is used', async () => {
     const { bytes, warnings } = await stamp(await input(), kitWith({}), { letterhead: await makeTemplateWithBadAnnots() });
     expect(letterheadWarnings(warnings).filter((w) => w.code === 'letterhead')).toEqual([]);
     expect(lhItems((await extractText(bytes))[0]!)).toHaveLength(2);
+  });
+});
+
+describe('the same file for letterhead and letterhead-first', () => {
+  const input = () => makePdf([{ size: A4 }, { size: A4 }, { size: A4 }]);
+  const both = (patch: Partial<Kit> = {}) => kitWith({ 'letterhead-first': 'assets/letterhead.pdf', ...patch });
+
+  it('is embedded once and drawn on every page', async () => {
+    const { bytes } = await stamp(await input(), both(), { letterhead: await makeTemplate(), letterheadFirst: await makeTemplate() });
+    expect(await formXObjects(bytes)).toHaveLength(1);
+    for (const page of await extractText(bytes)) expect(lhItems(page)).toHaveLength(2);
+  });
+
+  it('says what is wrong with it once, as the letterhead', async () => {
+    const { warnings } = await stamp(await input(), both(), { letterhead: await makeEncryptedPdf(), letterheadFirst: await makeEncryptedPdf() });
+    expect(letterheadWarnings(warnings).map((w) => w.message)).toEqual([
+      'The letterhead was skipped because it is password-protected: assets/letterhead.pdf',
+    ]);
+  });
+
+  it('still embeds it once when only the first-page key is read (the later key has no bytes)', async () => {
+    const { bytes } = await stamp(await input(), both(), { letterheadFirst: await makeTemplate() });
+    expect(await formXObjects(bytes)).toHaveLength(1);
   });
 });
 
