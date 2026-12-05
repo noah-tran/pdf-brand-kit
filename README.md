@@ -290,7 +290,7 @@ The file menu of a PDF also has **Stamp with brand kit…**.
 
 ## Content blocks
 
-A content block is a Markdown note in a kit's `blocks/` folder, for example a disclaimer or a signature line. **Insert content block…** lists the blocks and inserts an embed such as `![[Brand kits/Client A/blocks/disclaimer]]` at the cursor. Choose **New block…** to create an empty block in the default kit. Blocks show in reading view, and editing a block updates every note that embeds it. Whether an export includes embedded content depends on the export tool.
+A content block is a Markdown note in a kit's `blocks/` folder, for example a disclaimer or a signature line. **Insert content block…** lists the blocks and inserts an embed such as `![[Brand kits/Client A/blocks/disclaimer]]` at the cursor. Choose **New block…** to create a block note with placeholder text in the default kit (or, without one, the first kit). Blocks show in reading view, and editing a block updates every note that embeds it. Whether an export includes embedded content depends on the export tool.
 
 ## Sharing kits
 
@@ -310,7 +310,7 @@ A package from 0.2.0 carries kit schema 2. Plugin versions before 0.2.0 refuse i
 - watermark text, color, opacity, size and rotation,
 - placeholders: `{fm.KEY}` becomes `{prop:KEY}` and `{filename}` becomes `{file}`.
 
-Fields without an equivalent, such as cover page, table of contents, body fonts and page margins, are not imported. A notice lists them after the import. Rhino PDF Export shows its header from page 2, so imported kits hide the header on page 1.
+Fields the importer does not convert, such as cover page, table of contents, body fonts and page margins, are not imported. A notice lists them after the import. Rhino PDF Export shows its header from page 2, so imported kits hide the header on page 1.
 
 ## Settings
 
