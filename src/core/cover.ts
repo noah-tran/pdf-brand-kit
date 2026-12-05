@@ -32,6 +32,15 @@ import type { Kit, StampAssets, StampContext, StampWarning } from './types';
 import { drawWatermark, embedWatermarkImage, usesWatermarkImage, watermarkShown } from './watermark';
 import { toWinAnsi } from './winansi';
 
+/**
+ * How many pages the stamp puts in front of a PDF of `inputPages` pages: 1 when the kit has a cover and
+ * the PDF has a page to take its size from, else 0. The one rule `stampPdf` and the stamp dialog share,
+ * so what the dialog announces and what the preview offsets match the stamped bytes.
+ */
+export function coverPageCount(kit: Pick<Kit, 'cover'>, inputPages: number): 0 | 1 {
+  return kit.cover && inputPages > 0 ? 1 : 0;
+}
+
 // --- Layout constants (TRD §5.5.9) ---------------------------------------------------------------
 
 /** Height of the logo on the cover. */

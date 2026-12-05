@@ -40,7 +40,8 @@ export { stampPdf, preflight, UNREADABLE_PDF_MESSAGE } from './stamp';
 // cover.ts
 //   createCoverPage(doc, kit, assets, ctx, { size, index, warn?, shared? }): Promise<PDFPage>   (TRD §5.5.9; the stamp calls it when kit.cover is on)
 //   addCoverPageLabels(doc, warn?): adds or shifts /PageLabels for a cover at index 0; a nested label tree gets a 'page-labels' warning
-export { createCoverPage, addCoverPageLabels, COVER_LABEL } from './cover';
+//   coverPageCount(kit, inputPages): 0 | 1, the one rule for whether the stamp adds a cover (kit.cover and at least one page)
+export { createCoverPage, addCoverPageLabels, coverPageCount, COVER_LABEL } from './cover';
 export type { CoverOptions } from './cover';
 
 // signatures.ts
@@ -89,10 +90,11 @@ export type {
 // password-flow.ts
 //   Pure decisions of the stamp dialog's password flow (APP-FLOW Flow 7): startStage(pre), checkPasswordInput(typed),
 //   stageAfterUnlock(info, result), stageAfterNewPassword(info, typed, kind, newPassword) (D28, through outputProtectionFor),
-//   protectionRow(info, usesNewPassword), keepsProtection(info, choice), featureState(info | null, kit) and restrictKit(kit, perms) (D29),
+//   protectionRow(info, usesNewPassword), keepsProtection(info, choice), featureState(info | null, kit), restrictKit(kit, perms) and coverState(info | null, kit, inputPages) (D29; the dialog cover line and pager offset),
 //   overwriteRule(flags, signedNote), resultNoticeText(fileName, protectedCopy), protectFailureMessage(error), SubmitGuard (one run of a
 //   step at a time), and the fixed user-facing strings.
 export {
+  COVER_ADDED_TEXT,
   COVER_DENIED_NOTE,
   ENTER_NEW_PASSWORD_MESSAGE,
   ENTER_PASSWORD_MESSAGE,
@@ -107,6 +109,7 @@ export {
   UNSUPPORTED_ENCRYPTION_MESSAGE,
   WRONG_PASSWORD_MESSAGE,
   checkPasswordInput,
+  coverState,
   featureState,
   keepsProtection,
   overwriteRule,
@@ -118,7 +121,7 @@ export {
   stageAfterUnlock,
   startStage,
 } from './password-flow';
-export type { FeatureState, PasswordStage, ProtectionRow, StartStage } from './password-flow';
+export type { CoverState, FeatureState, PasswordStage, ProtectionRow, StartStage } from './password-flow';
 
 // kit-package.ts
 //   packKit(kit: Record<string, unknown>, body: string, files: KitPackageFile[]): string   (JSON text)
