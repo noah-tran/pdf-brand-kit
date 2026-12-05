@@ -207,6 +207,13 @@ export async function prepareStamp(
   ] as const) {
     const path = kit[key];
     if (path === '') continue;
+    // Page 1 has no letterhead at all when `first-page-letterhead` is off, so its template is not read.
+    if (key === 'letterhead-first' && !kit['first-page-letterhead']) continue;
+    // The same file for both keys is read, and noted, once: the stamp embeds it once too.
+    if (key === 'letterhead-first' && path === kit.letterhead) {
+      assets.letterheadFirst = assets.letterhead;
+      continue;
+    }
     if (!path.toLowerCase().endsWith('.pdf')) {
       notes.push(`${label} is not a PDF file, so it was skipped: ${path}`);
       continue;

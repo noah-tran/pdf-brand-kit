@@ -281,14 +281,18 @@ export async function stampPdf(
   const letterheadLayer = kit['letterhead-layer'];
   const letterheads: Record<LetterheadKey, LetterheadTemplate | null> = { later: null, first: null };
   const needed = new Set([letterheadKey(kit, true), total > 1 ? letterheadKey(kit, false) : null]);
+  // The same file for both keys is one template: embedded once, and a problem with it is said once.
+  const sameFile = kit.letterhead !== '' && kit.letterhead === kit['letterhead-first'];
   for (const [key, path, bytes, name] of [
-    ['later', kit.letterhead, assets.letterhead, 'Letterhead'],
+    ['later', kit.letterhead, sameFile ? (assets.letterhead ?? assets.letterheadFirst) : assets.letterhead, 'Letterhead'],
     ['first', kit['letterhead-first'], assets.letterheadFirst, 'LetterheadFirst'],
   ] as const) {
-    if (!needed.has(key) || path === '' || bytes === undefined) continue;
+    if (path === '' || bytes === undefined || (sameFile && key === 'first')) continue;
+    if (!needed.has(key) && !(sameFile && needed.has('first'))) continue;
     const embedded = await embedLetterhead(doc, bytes, name);
     letterheads[key] = embedded.template;
-    if (embedded.error) warnings.push(skippedWarning(path, embedded.error));
+    if (sameFile) letterheads.first = embedded.template;
+    if (embedded.failed) warnings.push(skippedWarning(path, embedded.failed, key === 'first'));
   }
   const letterheadSizePages: number[] = [];
 

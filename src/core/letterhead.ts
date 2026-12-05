@@ -33,6 +33,7 @@ import { lostEncryption } from './encryption';
 import { toUser, type PageFrame } from './layout';
 import { readPageGeometry } from './page-geometry';
 import { formatPageList } from './page-plan';
+import { sanitizeTemplateContent } from './template-content';
 import type { LetterheadFit, StampWarning } from './types';
 
 /** Why a template cannot be used. A template that is not there at all is reported by the caller. */
@@ -50,12 +51,19 @@ export interface LetterheadInfo {
 /** Aspect ratios that differ by more than this share (1 %) get the `letterhead-size` warning. */
 export const ASPECT_TOLERANCE = 0.01;
 
-/** User-facing reason for a skipped template, for the stamp dialog. */
+/** User-facing reason for a skipped template, for the stamp dialog and the kit editor. */
 export const LETTERHEAD_ERROR_TEXT: Record<LetterheadError, string> = {
-  encrypted: 'it needs a password',
+  encrypted: 'it is password-protected',
   empty: 'its first page is empty',
   unreadable: 'it could not be read as a PDF',
 };
+
+/** The reason text for a template that cannot be used; a file without pages says so, not "empty page". */
+export function letterheadErrorText(info: Pick<LetterheadInfo, 'error' | 'pageCount'>): string {
+  if (info.error === null) return '';
+  if (info.error === 'empty' && info.pageCount === 0) return 'it has no pages';
+  return LETTERHEAD_ERROR_TEXT[info.error];
+}
 
 const TYPE = PDFName.of('Type');
 const PAGE = PDFName.of('Page');
@@ -138,9 +146,20 @@ async function openTemplate(bytes: Uint8Array): Promise<Opened> {
     const { frame } = readPageGeometry(page);
     const size = [pageCount, frame.width, frame.height] as const;
     isolate(page);
-    if (!decodedContents(page).some((chunk) => chunk.some((byte) => !WHITESPACE.has(byte)))) {
+    const chunks = decodedContents(page);
+    if (!chunks.some((chunk) => chunk.some((byte) => !WHITESPACE.has(byte)))) {
       return failure('empty', ...size);
     }
+    // One new content stream, without structure marks and with balanced q/Q and marked content
+    // (see template-content.ts): the form must not carry the template's tags into the page.
+    const joined = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length + 1, 0));
+    let at = 0;
+    for (const chunk of chunks) {
+      joined.set(chunk, at);
+      at += chunk.length;
+      joined[at++] = 10; // as the embedder joins streams: a newline between them
+    }
+    page.node.set(CONTENTS, doc.context.register(doc.context.stream(sanitizeTemplateContent(joined))));
     // Everything the embedder reads in `normalizedEntries()` is checked here, so a bad resource
     // dictionary is an error now and not a crash when the stamp is saved.
     page.node.normalize();
@@ -172,8 +191,8 @@ export interface LetterheadTemplate {
 
 export interface EmbeddedLetterhead {
   template: LetterheadTemplate | null;
-  /** Set when the template was skipped. */
-  error: LetterheadError | null;
+  /** Set when the template was skipped: why, with the page count and size that were read. */
+  failed: LetterheadInfo | null;
 }
 
 /**
@@ -182,14 +201,14 @@ export interface EmbeddedLetterhead {
  */
 export async function embedLetterhead(doc: PDFDocument, bytes: Uint8Array, name: string): Promise<EmbeddedLetterhead> {
   const opened = await openTemplate(bytes);
-  if (!opened.ok) return { template: null, error: opened.error };
+  if (!opened.ok) return { template: null, failed: opened.info };
   const { page, frame } = opened.template;
   const { x, y, width, height } = frame.box;
   try {
     const embedded = await doc.embedPage(page, { left: x, bottom: y, right: x + width, top: y + height });
-    return { template: { embedded, frame, name }, error: null };
+    return { template: { embedded, frame, name }, failed: null };
   } catch {
-    return { template: null, error: 'unreadable' };
+    return { template: null, failed: { pageCount: opened.template.pageCount, width: frame.width, height: frame.height, error: 'unreadable' } };
   }
 }
 
@@ -309,15 +328,15 @@ export function sizeWarning(pages: readonly number[], fit: LetterheadFit): Stamp
       : 'It is scaled to fit and centered, so there are gaps at the sides or at the top and bottom.';
   return {
     code: 'letterhead-size',
-    message: `The letterhead has different proportions than ${formatPageList(pages)}. ${how}`,
+    message: `The letterhead has different proportions from ${formatPageList(pages)}. ${how}`,
     pages: [...pages].sort((a, b) => a - b),
   };
 }
 
-/** The warning for a template that was skipped, naming the reason. */
-export function skippedWarning(path: string, error: LetterheadError): StampWarning {
+/** The warning for a template that was skipped, naming the reason. `first`: it is the first-page template alone. */
+export function skippedWarning(path: string, failed: LetterheadInfo, first: boolean): StampWarning {
   return {
     code: 'letterhead',
-    message: `The letterhead was skipped because ${LETTERHEAD_ERROR_TEXT[error]}: ${path}`,
+    message: `The ${first ? 'first-page letterhead' : 'letterhead'} was skipped because ${letterheadErrorText(failed)}: ${path}`,
   };
 }

@@ -17,6 +17,12 @@ A running try-and-fail log recorded during development and **Stage 7 (Post-relea
 
 <!-- Add newest entries at the top -->
 
+### 2026-12-05 — A template's marked content and graphics state travel into the form unchanged
+
+- **What we tried:** embed the template page and wrap the form's `Do` in our own `/Artifact BMC … EMC` and `q … Q`.
+- **What happened:** the form's content runs inside our sequence. A tagged template (office exports are tagged) puts `/P <</MCID n>> BDC` sequences inside our artifact; pdf.js gives them the page's own ids, so ids repeat and the page's structure tree resolves to the letterhead's hidden spans. A template that leaves a `BDC` open makes our `EMC` close the template's sequence, so our `/Artifact` stays open over the page's text. A stray `Q` in the form pops the state we pushed; an open `q` leaks a transform. pdf.js hides the last two (it restores state after a form), so a position test cannot see them: those need a check on the form's own operators.
+- **What we do now:** `template-content.ts` rewrites the template's content before embedding: it drops every BMC/BDC and its EMC (except `/OC … BDC`, optional content), drops an EMC and a `Q` that have no opener, and closes what is left open. The scan skips strings, hex strings, dictionaries, arrays, comments and inline image data (the `EI` is found the way pdf.js does, with a look at the bytes after it), so an "EMC" in any of them is not taken for an operator. Tests compare the form's operators with the template's, minus the marked-content operators. Pitfalls found on the way: the library wraps the page content in `q … Q` each time the page is normalized, so a form can hold the wrapper twice; and an optional-content group that the stamped document's catalog does not list is shown always, which is the accepted limit.
+
 ### 2026-12-05 — Embedding a template page copies everything the page points to, and fails late
 
 - **What we tried:** `embedPage(templatePage, box)` for the letterhead, the way the library's documentation shows it.
