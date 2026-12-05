@@ -422,7 +422,10 @@ export class KitEditorModal extends Modal {
     if (!file) return;
     const folder = this.plugin.store.folderPath(this.kitId);
     try {
-      if (file.path.startsWith(`${folder}/`)) {
+      // A kit package carries only assets/ and blocks/, so the watermark image is kept in place
+      // only under assets/; a file elsewhere is copied in. The logo keeps its v0.1 rule (anywhere in the kit folder).
+      const keepFrom = key === 'watermark-image' ? `${folder}/assets/` : `${folder}/`;
+      if (file.path.startsWith(keepFrom)) {
         this.setImage(key, file.path.slice(folder.length + 1));
         return;
       }
@@ -498,6 +501,11 @@ export class KitEditorModal extends Modal {
       if ((PLACEHOLDER_KEYS as string[]).includes(key)) {
         const unknown = fillPlaceholders(this.kit[key as TextKey], ctx).unknown;
         if (unknown.length > 0) warning = `Unknown placeholder: ${unknown.join(' ')}`;
+      } else if (key === 'watermark-image') {
+        const path = this.kit['watermark-image'];
+        if (path !== '' && !path.startsWith('assets/') && !path.startsWith('blocks/')) {
+          warning = 'This file is outside the assets folder, so a kit export will not include it.';
+        }
       }
       el.setText(warning);
     }
