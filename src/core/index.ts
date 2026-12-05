@@ -62,7 +62,7 @@ export { packKit, unpackKit, isPackageSchemaSupported, importErrorMessage, isAll
 export { isHexColor } from './color';
 
 // overlap.ts
-//   findBandOverlaps(kit: Kit, pages: PageTextBoxes[], options?: { totalPages?: number }): StampWarning[]   (one warning per band, page list in `pages`)
+//   findBandOverlaps(kit: Kit, pages: PageTextBoxes[], options?: { totalPages?: number; shrink?: boolean }): StampWarning[]   (one warning per band, page list in `pages`; with shrink, boxes are mapped with the shrink map)
 //   kitDrawsBands(kit, pageCount): boolean
 //   readPagesWithBudget({ total, budgetMs, now, readPage, onProgress?, shouldStop? }): the page loop with a time budget (injected clock)
 //   incompleteCheckMessage(read): string | null; OVERLAP_BUDGET_MS (10 s, D20)

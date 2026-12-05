@@ -1,5 +1,5 @@
 import { debounce, Modal, Notice, Setting, TFile } from 'obsidian';
-import type { ButtonComponent } from 'obsidian';
+import type { ButtonComponent, ToggleComponent } from 'obsidian';
 import { SIGNED_OVERWRITE_NOTE, preflight } from '../core';
 import type { PreflightResult, StampResult } from '../core';
 import type { KitSummary } from '../ports/kit-store';
@@ -26,6 +26,7 @@ import {
   runStamp,
   signedWarningText,
   scanNote,
+  withShrink,
   writeNewOutput,
 } from './stamp-service';
 import type { PreparedStamp } from './stamp-service';
@@ -62,6 +63,11 @@ export class StampModal extends Modal {
   private scanPromise: Promise<void> | null = null;
   /** The user chose Skip check. */
   private skipScan = false;
+  /** The state of the shrink toggle once the user touched it; null follows the kit and note value. */
+  private shrinkChoice: boolean | null = null;
+  private shrinkToggle: ToggleComponent | null = null;
+  /** True while refresh() sets the toggle: Obsidian's setValue fires onChange, which must not count as a user choice. */
+  private syncingShrink = false;
 
   private sourceEl!: HTMLElement;
   private messageEl!: HTMLElement;
@@ -93,6 +99,7 @@ export class StampModal extends Modal {
   }
 
   override onClose(): void {
+    this.scheduleRefresh.cancel();
     untrackModal(this);
     this.closed = true;
     this.gen++;
@@ -176,6 +183,8 @@ export class StampModal extends Modal {
       dd.onChange((value) => {
         this.kitId = value;
         this.missingBrand = null;
+        this.shrinkChoice = null; // a new kit brings its own default
+        this.gen++; // a refresh still running for the old kit must not touch the form
         this.scheduleRefresh();
         this.setStampEnabled(false);
       });
@@ -185,6 +194,18 @@ export class StampModal extends Modal {
     new Setting(el).setName('Output name').addText((t) => {
       t.setValue(this.outputName).onChange((v) => {
         this.outputName = v;
+      });
+    });
+
+    // Per stamp: the default is the kit value with the note override; it does not change the kit.
+    new Setting(el).setName('Shrink content to make room').addToggle((t) => {
+      this.shrinkToggle = t;
+      t.onChange((v) => {
+        if (this.syncingShrink) return;
+        this.shrinkChoice = v;
+        this.gen++; // a refresh still running for the old value must not enable Stamp
+        this.scheduleRefresh();
+        this.setStampEnabled(false);
       });
     });
 
@@ -279,6 +300,15 @@ export class StampModal extends Modal {
       return;
     }
     if (stale()) return;
+    // The toggle starts at the kit value (with the note override) and keeps the user's choice after that.
+    const shrink = this.shrinkChoice ?? prepared.kit['shrink-content'];
+    this.syncingShrink = true;
+    try {
+      this.shrinkToggle?.setValue(shrink);
+    } finally {
+      this.syncingShrink = false;
+    }
+    prepared = withShrink(prepared, shrink);
     this.prepared = prepared;
     this.sourceEl.setText(this.describeSource());
     for (const note of prepared.notes) this.addWarning(note, false);

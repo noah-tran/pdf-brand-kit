@@ -26,7 +26,17 @@ import {
   type PageBox,
   type PageFrame,
 } from './layout';
-import { SLOTS, formatPageList, planPage, templateShown, type BandPlan, type PagePlan } from './page-plan';
+import {
+  HEADER_RULE_DEPTH,
+  RULE_GAP,
+  RULE_THICKNESS,
+  SLOTS,
+  formatPageList,
+  planPage,
+  templateShown,
+  type BandPlan,
+  type PagePlan,
+} from './page-plan';
 import { fillPlaceholders } from './placeholders';
 import { applyShrink, createShrinkState, planShrink, shrinkDestinations, shrinkReserves } from './shrink';
 import { NO_SIGNATURES, detectSignatures } from './signatures';
@@ -50,8 +60,6 @@ const FONT_NAMES: Record<KitFont, { regular: StandardFonts; bold: StandardFonts 
 };
 
 const LOGO_GAP = 2 * MM;
-const RULE_GAP = 4; // points between the header row and its rule
-const RULE_THICKNESS = 0.6;
 
 function color(hex: string): Color {
   const { r, g, b } = hexToRgb01(hex);
@@ -239,7 +247,7 @@ export async function stampPdf(
   const shrink = kit['shrink-content']
     ? planShrink(
         geometries.map((g) => g.frame),
-        shrinkReserves(kit, pages.map((_, i) => planOf(i)), RULE_GAP + RULE_THICKNESS),
+        shrinkReserves(kit, pages.map((_, i) => planOf(i)), HEADER_RULE_DEPTH),
       )
     : null;
   const shrinkState = createShrinkState();

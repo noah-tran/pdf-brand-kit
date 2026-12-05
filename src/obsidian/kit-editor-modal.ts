@@ -30,7 +30,9 @@ type NumberKey =
   | 'band-bottom-mm'
   | 'band-left-mm'
   | 'band-right-mm'
-  | 'watermark-image-width-pct';
+  | 'watermark-image-width-pct'
+  | 'shrink-top-mm'
+  | 'shrink-bottom-mm';
 /** Kit keys that name an image file inside the kit folder. */
 type ImageKey = 'logo' | 'watermark-image';
 type BoolKey =
@@ -41,7 +43,8 @@ type BoolKey =
   | 'first-page-footer'
   | 'first-page-number'
   | 'first-page-watermark'
-  | 'mirror-even-pages';
+  | 'mirror-even-pages'
+  | 'shrink-content';
 type ColorKey = 'color-primary' | 'color-secondary' | 'watermark-color';
 
 /** Image keys with the name used in their error messages. */
@@ -221,6 +224,16 @@ export class KitEditorModal extends Modal {
       'Mirror left and right on even pages',
       'On even pages, the left and right text, the logo and the side bands swap sides. Center text does not change.',
     );
+
+    this.heading(el, 'Make room');
+    this.toggleField(
+      el,
+      'shrink-content',
+      'Shrink page content',
+      'Scales the existing page content down so the header and footer bands stay free. The stamp keeps its size. A note can turn this on or off with the brand-shrink-content property.',
+    );
+    this.numberField(el, 'shrink-top-mm', 'Space at the top (mm)', '0 = automatic');
+    this.numberField(el, 'shrink-bottom-mm', 'Space at the bottom (mm)', '0 = automatic');
 
     this.summaryEl = el.createDiv({ cls: 'pdf-brand-kit-error pdf-brand-kit-summary' });
     new Setting(el)
