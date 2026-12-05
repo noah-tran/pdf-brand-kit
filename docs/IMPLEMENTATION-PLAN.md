@@ -439,8 +439,8 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.5
 - **Scope / files:** `src/core/stamp.ts`, `src/core/watermark.ts`, tests
 - **Acceptance criteria:**
-  - [ ] All stamp drawing is wrapped in `/Artifact BMC … EMC`; text extraction with pdf.js is unchanged.
-  - [ ] The tagged fixture `chromium-outline.pdf` keeps its structure tree after stamping.
+  - [x] All stamp drawing is wrapped in `/Artifact BMC … EMC`; text extraction with pdf.js is unchanged.
+  - [x] The tagged fixture `chromium-outline.pdf` keeps its structure tree after stamping.
 - **Verification:** `npm test -- stamp`
 
 #### Task 8.17: Performance tests
