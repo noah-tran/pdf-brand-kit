@@ -61,6 +61,14 @@ export { packKit, unpackKit, isPackageSchemaSupported, importErrorMessage, isAll
 //   isHexColor(value: string): boolean
 export { isHexColor } from './color';
 
+// preview-pager.ts
+//   clampPage(page, total), pagerState(page, total): { page, total, label: "Page N of M", canPrevious, canNext }
+//   stepPage(page, total, delta), previewPageForInputPage(inputPage, inputPages, previewPages)
+//   splitPageListMessage(message, pages): prefix, clickable page numbers and suffix of a grouped overlap warning
+//   Pure page-index logic for the stamp dialog's preview pager.
+export { clampPage, pagerState, previewPageForInputPage, splitPageListMessage, stepPage } from './preview-pager';
+export type { MessagePart, PageListMessage, PagerState } from './preview-pager';
+
 // overlap.ts
 //   findBandOverlaps(kit: Kit, pages: PageTextBoxes[], options?: { totalPages?: number; shrink?: boolean }): StampWarning[]   (one warning per band, page list in `pages`; with shrink, boxes are mapped with the shrink map)
 //   kitDrawsBands(kit, pageCount): boolean
