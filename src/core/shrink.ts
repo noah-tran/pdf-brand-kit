@@ -6,13 +6,15 @@
 //   V(v) = s·v + (dx, dy),  s = (H − T − B) / H,  dx = (1 − s)·W / 2,  dy = B,
 // and the user-space matrix U = [s 0 0 s e f] that does the same to the page content, with
 //   (e, f) = toUser(dx, dy) − s·toUser(0, 0).
-// U has no rotation part, even on a rotated page, so x and y transform independently.
+// U has no rotation part, even on a rotated page, so x and y transform independently. That also
+// keeps annotations and explicit destinations simple: each coordinate takes U on its own axis.
 import {
   PDFArray,
   PDFContentStream,
   PDFDict,
   PDFName,
   PDFNumber,
+  PDFRef,
   clip,
   concatTransformationMatrix,
   endPath,
@@ -159,10 +161,12 @@ export function planShrink(frames: readonly PageFrame[], reserves: ShrinkReserve
 export interface ShrinkState {
   annotations: Set<PDFDict>;
   arrays: Set<PDFArray>;
+  /** The map of every shrunk page, by page reference (`ref.toString()`); destinations read it. */
+  pages: Map<string, ShrinkMap>;
 }
 
 export function createShrinkState(): ShrinkState {
-  return { annotations: new Set(), arrays: new Set() };
+  return { annotations: new Set(), arrays: new Set(), pages: new Map() };
 }
 
 /** Annotation keys that hold coordinates: flat x,y pairs, or (InkList, Path) arrays of such. */
@@ -263,5 +267,149 @@ export function applyShrink(doc: PDFDocument, page: PDFPage, frame: PageFrame, m
     contents.insert(1, start);
     contents.insert(contents.size() - 1, end);
   }
+  state.pages.set(page.ref.toString(), map);
   shrinkAnnotations(page, map, state);
+}
+
+// --- destinations (ADR-0007) ---------------------------------------------------------------------
+
+const XYZ = PDFName.of('XYZ');
+const FIT_H = PDFName.of('FitH');
+const FIT_BH = PDFName.of('FitBH');
+const FIT_V = PDFName.of('FitV');
+const FIT_BV = PDFName.of('FitBV');
+const FIT_R = PDFName.of('FitR');
+const GO_TO = PDFName.of('GoTo');
+
+/** Which entries of an explicit destination array (after the page and the name) are x or y values. */
+function destinationAxes(kind: PDFObject | undefined): ('x' | 'y' | null)[] | null {
+  if (kind === XYZ) return ['x', 'y', null]; // left top zoom
+  if (kind === FIT_H || kind === FIT_BH) return ['y'];
+  if (kind === FIT_V || kind === FIT_BV) return ['x'];
+  if (kind === FIT_R) return ['x', 'y', 'x', 'y']; // left bottom right top
+  return null; // /Fit, /FitB and anything unknown
+}
+
+/**
+ * `U` on one explicit destination `[page /Kind …]` when its page was shrunk. A null or non-number
+ * coordinate stays as it is; so does a destination to another page. Once per array.
+ */
+function updateDestination(dest: PDFObject | undefined, state: ShrinkState): void {
+  if (!(dest instanceof PDFArray) || dest.size() < 2 || state.arrays.has(dest)) return;
+  const target = dest.get(0); // the page reference, not resolved
+  const map = target instanceof PDFRef ? state.pages.get(target.toString()) : undefined;
+  if (!map) return;
+  state.arrays.add(dest);
+  const axes = destinationAxes(dest.lookup(1));
+  if (!axes) return;
+  axes.forEach((axis, i) => {
+    const index = i + 2;
+    if (!axis || index >= dest.size()) return;
+    const value = dest.lookup(index);
+    if (!(value instanceof PDFNumber)) return;
+    const mapped = axis === 'x' ? map.scale * value.asNumber() + map.e : map.scale * value.asNumber() + map.f;
+    dest.set(index, PDFNumber.of(mapped));
+  });
+}
+
+const DESTINATION_ACTIONS_LIMIT = 64;
+
+/** A destination value: an array, or a dictionary holding it as `/D` (the legacy and name-tree forms). */
+function updateDestinationValue(value: PDFObject | undefined, state: ShrinkState): void {
+  if (value instanceof PDFArray) updateDestination(value, state);
+  else if (value instanceof PDFDict) updateDestination(value.lookup(PDFName.of('D')), state);
+}
+
+/** `/Dest` and, for a GoTo action (and the actions chained with `/Next`), `/A /D`. */
+function updateDestinationsOf(owner: PDFDict, state: ShrinkState): void {
+  updateDestination(owner.lookup(PDFName.of('Dest')), state);
+  updateAction(owner.lookup(PDFName.of('A')), state);
+}
+
+/** A GoTo action and the actions chained after it with `/Next` (one action or an array of them). */
+function updateAction(action: PDFObject | undefined, state: ShrinkState): void {
+  const seen = new Set<PDFDict>();
+  const queue: (PDFObject | undefined)[] = [action];
+  while (queue.length > 0 && seen.size < DESTINATION_ACTIONS_LIMIT) {
+    const current = queue.shift();
+    if (!(current instanceof PDFDict) || seen.has(current)) continue;
+    seen.add(current);
+    if (current.lookup(PDFName.of('S')) === GO_TO) updateDestination(current.lookup(PDFName.of('D')), state);
+    const next = current.lookup(PDFName.of('Next'));
+    if (next instanceof PDFArray) {
+      for (let i = 0; i < next.size(); i++) queue.push(next.lookup(i));
+    } else {
+      queue.push(next);
+    }
+  }
+}
+
+/** Every `/Dest` and GoTo action in the annotations of all pages (links, and any other annotation). */
+function updateAnnotationDestinations(doc: PDFDocument, state: ShrinkState): void {
+  for (const page of doc.getPages()) {
+    const annots: PDFObject | undefined = page.node.lookup(PDFName.of('Annots')); // untyped: never throws
+    if (!(annots instanceof PDFArray)) continue;
+    for (let i = 0; i < annots.size(); i++) {
+      const annotation: PDFObject | undefined = annots.lookup(i);
+      if (annotation instanceof PDFDict) updateDestinationsOf(annotation, state);
+    }
+  }
+}
+
+/** The outline tree, depth first, with a guard against loops in a damaged file. */
+function updateOutlineDestinations(root: PDFObject | undefined, state: ShrinkState): void {
+  if (!(root instanceof PDFDict)) return;
+  const seen = new Set<PDFDict>([root]);
+  const stack: (PDFObject | undefined)[] = [root.lookup(PDFName.of('First'))];
+  while (stack.length > 0) {
+    const item = stack.pop();
+    if (!(item instanceof PDFDict) || seen.has(item)) continue;
+    seen.add(item);
+    updateDestinationsOf(item, state);
+    stack.push(item.lookup(PDFName.of('Next')), item.lookup(PDFName.of('First')));
+  }
+}
+
+/** The `/Names /Dests` name tree: `/Names` pairs at the leaves, `/Kids` in between. */
+function updateNameTreeDestinations(root: PDFObject | undefined, state: ShrinkState): void {
+  const seen = new Set<PDFDict>();
+  const stack: (PDFObject | undefined)[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (!(node instanceof PDFDict) || seen.has(node)) continue;
+    seen.add(node);
+    const names = node.lookup(PDFName.of('Names'));
+    if (names instanceof PDFArray) {
+      for (let i = 1; i < names.size(); i += 2) updateDestinationValue(names.lookup(i), state);
+    }
+    const kids = node.lookup(PDFName.of('Kids'));
+    if (kids instanceof PDFArray) {
+      for (let i = 0; i < kids.size(); i++) stack.push(kids.lookup(i));
+    }
+  }
+}
+
+/** The legacy catalog `/Dests` dictionary: name → destination. */
+function updateLegacyDestinations(doc: PDFDocument, dests: PDFObject | undefined, state: ShrinkState): void {
+  if (!(dests instanceof PDFDict)) return;
+  for (const [, value] of dests.entries()) updateDestinationValue(doc.context.lookup(value), state);
+}
+
+/**
+ * Moves the explicit destinations that point at a shrunk page: bookmarks (`/Dest`, GoTo `/A`), link
+ * and other annotations, the catalog `/Dests` dictionary, the `/Names /Dests` tree and
+ * `/OpenAction`. Call it once, after `applyShrink` has run for every page. Never throws on a
+ * malformed structure: anything that is not of the expected type is skipped.
+ */
+export function shrinkDestinations(doc: PDFDocument, state: ShrinkState): void {
+  if (state.pages.size === 0) return;
+  const catalog = doc.catalog;
+  updateOutlineDestinations(catalog.lookup(PDFName.of('Outlines')), state);
+  updateAnnotationDestinations(doc, state);
+  updateLegacyDestinations(doc, catalog.lookup(PDFName.of('Dests')), state);
+  const names = catalog.lookup(PDFName.of('Names'));
+  if (names instanceof PDFDict) updateNameTreeDestinations(names.lookup(PDFName.of('Dests')), state);
+  const open = catalog.lookup(PDFName.of('OpenAction'));
+  if (open instanceof PDFArray) updateDestination(open, state);
+  else updateAction(open, state);
 }

@@ -27,7 +27,7 @@ import {
 } from './layout';
 import { SLOTS, formatPageList, planPage, templateShown, type BandPlan, type PagePlan } from './page-plan';
 import { fillPlaceholders } from './placeholders';
-import { applyShrink, createShrinkState, planShrink, shrinkReserves } from './shrink';
+import { applyShrink, createShrinkState, planShrink, shrinkDestinations, shrinkReserves } from './shrink';
 import { NO_SIGNATURES, detectSignatures } from './signatures';
 import type {
   Kit,
@@ -339,6 +339,9 @@ export async function stampPdf(
 
     if (plan.footer) drawRow(plan.footer, secondary);
   });
+
+  // Destinations point at pages that moved their content; they need every page's map.
+  shrinkDestinations(doc, shrinkState);
 
   if (userUnitPages.length > 0) {
     warnings.push({

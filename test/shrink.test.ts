@@ -2,11 +2,15 @@
 // formulas, independently of src/core/shrink.ts, and read back with pdf.js (the reference viewer).
 import {
   PDFArray,
+  PDFDict,
   PDFDocument,
   PDFName,
   PDFNumber,
   PDFRawStream,
+  PDFRef,
+  PDFString,
   decodePDFRawStream,
+  type PDFObject,
 } from '@cantoo/pdf-lib';
 import { readFileSync } from 'node:fs';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -667,5 +671,529 @@ describe('tagged export with outline', () => {
     expect(now.internalLinks).toEqual(was.internalLinks);
     const doc = await PDFDocument.load(bytes, { updateMetadata: false });
     expect(doc.catalog.has(PDFName.of('StructTreeRoot'))).toBe(true);
+  });
+});
+
+// --- destinations (task 8.8) ---------------------------------------------------------------------
+
+type DestValue = number | string | null;
+/** Pages 0 and 1 (A4, /Rotate 0 and 90) shrink; page 2 is so small that it is left alone. */
+const DEST_SPECS: PageSpec[] = [{ size: A4 }, { size: A4, rotate: 90 }, { size: [100, 100] }];
+const DEST_BOXES = [
+  { rotate: 0 as const, box: { x: 0, y: 0, width: A4[0], height: A4[1] } },
+  { rotate: 90 as const, box: { x: 0, y: 0, width: A4[0], height: A4[1] } },
+];
+
+/** U of page `index`: x and y as plain functions, worked out from the shrink map. */
+function destMap(index: number) {
+  const { rotate, box } = DEST_BOXES[index]!;
+  const m = shrinkMap(pageFrame(box, rotate), { top: TOP_MM * MM, bottom: BOTTOM_MM * MM });
+  return { x: (v: number) => m.scale * v + m.e, y: (v: number) => m.scale * v + m.f };
+}
+
+/** A destination array as plain values: the page reference as 'page', names as strings, null as null. */
+function plain(array: PDFObject | undefined): DestValue[] {
+  if (!(array instanceof PDFArray)) throw new Error(`not an array: ${String(array)}`);
+  return Array.from({ length: array.size() }, (_, i): DestValue => {
+    const v = array.get(i);
+    if (v instanceof PDFRef) return 'page';
+    if (v instanceof PDFNumber) return v.asNumber();
+    if (v instanceof PDFName) return v.decodeText();
+    return null;
+  });
+}
+
+const closeTo = (what: string, actual: DestValue[], expected: DestValue[], tol = 1e-6) => {
+  expect(actual, what).toHaveLength(expected.length);
+  expected.forEach((want, i) => {
+    if (typeof want === 'number') near(`${what}[${i}]`, actual[i] as number, want, tol);
+    else expect(actual[i], `${what}[${i}]`).toBe(want);
+  });
+};
+
+/** Loads `input`, lets `build` add destinations (it gets the page references), saves. */
+async function withDestinations(
+  input: Uint8Array,
+  build: (doc: PDFDocument, pages: PDFRef[]) => void,
+): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(input, { updateMetadata: false });
+  build(doc, doc.getPages().map((p) => p.ref));
+  return doc.save();
+}
+
+/** The destination with the page reference swapped in; `'XYZ'`-style strings become names. */
+const destArray = (doc: PDFDocument, page: PDFRef, kind: string, ...values: (number | null)[]) =>
+  doc.context.obj([page, kind, ...values]);
+
+describe('destinations: explicit forms', () => {
+  // [kind, values, axis of each value]: x and y take U, anything else stays.
+  const forms: { kind: string; values: (number | null)[]; axes: ('x' | 'y' | null)[] }[] = [
+    { kind: 'XYZ', values: [100, 700, 1.5], axes: ['x', 'y', null] },
+    { kind: 'XYZ', values: [null, 700, null], axes: ['x', 'y', null] },
+    { kind: 'XYZ', values: [100, null, 0], axes: ['x', 'y', null] },
+    { kind: 'FitH', values: [700], axes: ['y'] },
+    { kind: 'FitH', values: [null], axes: ['y'] },
+    { kind: 'FitBH', values: [650], axes: ['y'] },
+    { kind: 'FitV', values: [120], axes: ['x'] },
+    { kind: 'FitBV', values: [130], axes: ['x'] },
+    { kind: 'FitR', values: [50, 60, 300, 400], axes: ['x', 'y', 'x', 'y'] },
+    { kind: 'Fit', values: [], axes: [] },
+    { kind: 'FitB', values: [], axes: [] },
+  ];
+
+  for (const target of [0, 1]) {
+    it(`maps the coordinates of every form with U (page ${target + 1}, /Rotate ${DEST_BOXES[target]!.rotate})`, async () => {
+      const input = await withDestinations(await makePdf(DEST_SPECS), (doc, pages) => {
+        const dests = doc.context.obj({});
+        forms.forEach((f, i) => dests.set(PDFName.of(`f${i}`), destArray(doc, pages[target]!, f.kind, ...f.values)));
+        doc.catalog.set(PDFName.of('Dests'), dests);
+      });
+      const { bytes } = await stampPdf(input, manual, NO_ASSETS, ctx);
+      const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+      const dests = doc.catalog.lookup(PDFName.of('Dests'), PDFDict);
+      const U = destMap(target);
+      forms.forEach((f, i) => {
+        const expected: DestValue[] = ['page', f.kind, ...f.values.map((v, j) => {
+          const axis = f.axes[j];
+          if (v === null || !axis) return v;
+          return axis === 'x' ? U.x(v) : U.y(v);
+        })];
+        closeTo(`${f.kind} #${i}`, plain(dests.lookup(PDFName.of(`f${i}`))), expected);
+      });
+    });
+  }
+});
+
+describe('destinations: sources', () => {
+  const XYZ = [100, 700, null] as const;
+
+  for (const target of [0, 1]) {
+    it(`updates bookmarks, links, /Dests, the name tree and /OpenAction (page ${target + 1})`, async () => {
+      const input = await withDestinations(await makePdf(DEST_SPECS), (doc, pages) => {
+        const ctxo = doc.context;
+        const to = pages[target]!;
+        const other = pages[2]!; // a page that is not shrunk
+        const goTo = (page: PDFRef, next?: PDFObject) =>
+          ctxo.obj({ S: 'GoTo', D: destArray(doc, page, 'XYZ', ...XYZ), ...(next ? { Next: next } : {}) });
+        const link = (entries: Record<string, unknown>) =>
+          ctxo.register(ctxo.obj({ Type: 'Annot', Subtype: 'Link', Rect: [10, 10, 50, 50], Border: [0, 0, 0], ...entries } as never));
+
+        // Links sit on the page that is not shrunk: their targets still move.
+        const annots = [
+          link({ Dest: destArray(doc, to, 'XYZ', ...XYZ) }),
+          link({ A: goTo(to) }),
+          link({ A: ctxo.obj({ S: 'URI', URI: PDFString.of('https://example.invalid'), Next: goTo(to) }) }),
+          link({ A: goTo(to, ctxo.obj([goTo(to)])) }),
+          link({ Dest: destArray(doc, other, 'XYZ', ...XYZ) }), // a destination to the unshrunk page
+        ];
+        annots.forEach((a) => doc.getPages()[2]!.node.addAnnot(a));
+
+        // Outline: item 1 (/Dest) -> item 2 (/A) with a child (/Dest) -> item 5 to the unshrunk page.
+        const item = (entries: Record<string, unknown>) => ctxo.register(ctxo.obj({ Title: PDFString.of('t'), ...entries } as never));
+        const child = item({ Dest: destArray(doc, to, 'XYZ', ...XYZ) });
+        const item3 = item({ Dest: destArray(doc, other, 'XYZ', ...XYZ) });
+        const item2 = item({ A: goTo(to), First: child, Next: item3 });
+        const item1 = item({ Dest: destArray(doc, to, 'XYZ', ...XYZ), Next: item2 });
+        doc.catalog.set(PDFName.of('Outlines'), ctxo.obj({ Type: 'Outlines', First: item1 }));
+
+        // Legacy /Dests: an array and a dictionary with /D.
+        doc.catalog.set(
+          PDFName.of('Dests'),
+          ctxo.obj({ arr: destArray(doc, to, 'XYZ', ...XYZ), dict: { D: destArray(doc, to, 'XYZ', ...XYZ) }, away: destArray(doc, other, 'XYZ', ...XYZ) } as never),
+        );
+        // The name tree: /Kids with a leaf that holds an array and a dictionary, and a nested kid.
+        const leaf2 = ctxo.register(ctxo.obj({ Names: [PDFString.of('n3'), destArray(doc, to, 'XYZ', ...XYZ)] } as never));
+        const leaf1 = ctxo.register(
+          ctxo.obj({
+            Names: [
+              PDFString.of('n1'), destArray(doc, to, 'XYZ', ...XYZ),
+              PDFString.of('n2'), { D: destArray(doc, to, 'XYZ', ...XYZ) },
+              PDFString.of('n4'), destArray(doc, other, 'XYZ', ...XYZ),
+            ],
+          } as never),
+        );
+        const middle = ctxo.register(ctxo.obj({ Kids: [leaf2] } as never));
+        doc.catalog.set(
+          PDFName.of('Names'),
+          ctxo.obj({ Dests: { Kids: [leaf1, middle] } } as never),
+        );
+        doc.catalog.set(PDFName.of('OpenAction'), destArray(doc, to, 'XYZ', ...XYZ));
+      });
+
+      const { bytes } = await stampPdf(input, manual, NO_ASSETS, ctx);
+      const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+      const U = destMap(target);
+      const moved: DestValue[] = ['page', 'XYZ', U.x(100), U.y(700), null];
+      const same: DestValue[] = ['page', 'XYZ', 100, 700, null];
+      const dictOf = (o: PDFObject | undefined) => {
+        expect(o).toBeInstanceOf(PDFDict);
+        return o as PDFDict;
+      };
+      const destOf = (d: PDFDict) => plain(d.lookup(PDFName.of('Dest')));
+      const actionDest = (action: PDFObject | undefined) => plain(dictOf(action).lookup(PDFName.of('D')));
+
+      // Links on page 3.
+      const annots = doc.getPages()[2]!.node.Annots()!;
+      const at = (i: number) => dictOf(annots.lookup(i));
+      closeTo('link /Dest', destOf(at(0)), moved);
+      closeTo('link GoTo', actionDest(at(1).lookup(PDFName.of('A'))), moved);
+      const uri = dictOf(at(2).lookup(PDFName.of('A')));
+      closeTo('GoTo after a URI action (Next)', actionDest(uri.lookup(PDFName.of('Next'))), moved);
+      const chain = dictOf(at(3).lookup(PDFName.of('A')));
+      closeTo('GoTo with Next array', actionDest(chain), moved);
+      const next = chain.lookup(PDFName.of('Next')) as PDFArray;
+      closeTo('GoTo inside the Next array', actionDest(next.lookup(0)), moved);
+      closeTo('link to the unshrunk page', destOf(at(4)), same);
+
+      // Outline.
+      const item1 = dictOf(dictOf(doc.catalog.lookup(PDFName.of('Outlines'))).lookup(PDFName.of('First')));
+      closeTo('bookmark /Dest', destOf(item1), moved);
+      const item2 = dictOf(item1.lookup(PDFName.of('Next')));
+      closeTo('bookmark /A', actionDest(item2.lookup(PDFName.of('A'))), moved);
+      closeTo('child bookmark', destOf(dictOf(item2.lookup(PDFName.of('First')))), moved);
+      closeTo('bookmark to the unshrunk page', destOf(dictOf(item2.lookup(PDFName.of('Next')))), same);
+
+      // Legacy /Dests.
+      const legacy = dictOf(doc.catalog.lookup(PDFName.of('Dests')));
+      closeTo('/Dests array', plain(legacy.lookup(PDFName.of('arr'))), moved);
+      closeTo('/Dests dictionary', actionDest(legacy.lookup(PDFName.of('dict'))), moved);
+      closeTo('/Dests unshrunk page', plain(legacy.lookup(PDFName.of('away'))), same);
+
+      // Name tree.
+      const tree = dictOf(dictOf(doc.catalog.lookup(PDFName.of('Names'))).lookup(PDFName.of('Dests')));
+      const kids = tree.lookup(PDFName.of('Kids')) as PDFArray;
+      const names1 = dictOf(kids.lookup(0)).lookup(PDFName.of('Names')) as PDFArray;
+      closeTo('name tree array', plain(names1.lookup(1)), moved);
+      closeTo('name tree dictionary', actionDest(names1.lookup(3)), moved);
+      closeTo('name tree unshrunk page', plain(names1.lookup(5)), same);
+      const nested = (dictOf(kids.lookup(1)).lookup(PDFName.of('Kids')) as PDFArray).lookup(0);
+      closeTo('nested kid', plain((dictOf(nested).lookup(PDFName.of('Names')) as PDFArray).lookup(1)), moved);
+
+      closeTo('/OpenAction', plain(doc.catalog.lookup(PDFName.of('OpenAction'))), moved);
+    });
+  }
+});
+
+describe('destinations: sharing, other targets, shrink off', () => {
+  const XYZ = [100, 700, 2] as const;
+
+  it('updates one array shared by several sources once', async () => {
+    const input = await withDestinations(await makePdf(DEST_SPECS), (doc, pages) => {
+      const c = doc.context;
+      const shared = c.register(destArray(doc, pages[0]!, 'XYZ', ...XYZ));
+      const inline = () => destArray(doc, pages[0]!, 'XYZ', ...XYZ); // equal values, a different object each time
+      doc.getPages()[2]!.node.addAnnot(
+        c.register(c.obj({ Type: 'Annot', Subtype: 'Link', Rect: [1, 1, 2, 2], Dest: shared, A: { S: 'GoTo', D: shared } } as never)),
+      );
+      doc.catalog.set(PDFName.of('Dests'), c.obj({ a: shared, b: { D: shared }, c: inline() } as never));
+      doc.catalog.set(PDFName.of('Names'), c.obj({ Dests: { Names: [PDFString.of('n'), shared] } } as never));
+      doc.catalog.set(PDFName.of('OpenAction'), shared);
+      doc.catalog.set(
+        PDFName.of('Outlines'),
+        c.obj({ First: c.register(c.obj({ Title: PDFString.of('t'), Dest: shared, Next: c.register(c.obj({ Title: PDFString.of('u'), A: { S: 'GoTo', D: shared } } as never)) } as never)) } as never),
+      );
+    });
+    const { bytes } = await stampPdf(input, manual, NO_ASSETS, ctx);
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    const U = destMap(0);
+    const moved: DestValue[] = ['page', 'XYZ', U.x(100), U.y(700), 2];
+    const dests = doc.catalog.lookup(PDFName.of('Dests'), PDFDict);
+    closeTo('shared via /Dests', plain(dests.lookup(PDFName.of('a'))), moved);
+    closeTo('equal inline array', plain(dests.lookup(PDFName.of('c'))), moved);
+    closeTo('/OpenAction', plain(doc.catalog.lookup(PDFName.of('OpenAction'))), moved);
+    const link = doc.getPages()[2]!.node.Annots()!.lookup(0, PDFDict);
+    closeTo('shared via the link', plain(link.lookup(PDFName.of('Dest'))), moved);
+  });
+
+  it('updates a GoTo action in /OpenAction', async () => {
+    const input = await withDestinations(await makePdf(DEST_SPECS), (doc, pages) => {
+      doc.catalog.set(PDFName.of('OpenAction'), doc.context.obj({ S: 'GoTo', D: destArray(doc, pages[1]!, 'FitH', 700) }));
+    });
+    const { bytes } = await stampPdf(input, manual, NO_ASSETS, ctx);
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    const action = doc.catalog.lookup(PDFName.of('OpenAction'), PDFDict);
+    closeTo('FitH in /OpenAction', plain(action.lookup(PDFName.of('D'))), ['page', 'FitH', destMap(1).y(700)]);
+  });
+
+  it('leaves destinations that are not explicit page destinations alone', async () => {
+    const input = await withDestinations(await makePdf(DEST_SPECS), (doc, pages) => {
+      const c = doc.context;
+      doc.getPages()[0]!.node.addAnnot(
+        c.register(
+          c.obj({
+            Type: 'Annot',
+            Subtype: 'Link',
+            Rect: [1, 1, 2, 2],
+            // Another file: the first entry is a page number, and the target is not this document.
+            A: { S: 'GoToR', F: PDFString.of('other.pdf'), D: [0, 'XYZ', 100, 700, null] },
+          } as never),
+        ),
+      );
+      doc.getPages()[0]!.node.addAnnot(
+        c.register(c.obj({ Type: 'Annot', Subtype: 'Link', Rect: [1, 1, 2, 2], Dest: PDFString.of('named') } as never)),
+      );
+    });
+    const { bytes } = await stampPdf(input, manual, NO_ASSETS, ctx);
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    const annots = doc.getPages()[0]!.node.Annots()!;
+    const remote = annots.lookup(0, PDFDict).lookup(PDFName.of('A'), PDFDict);
+    closeTo('remote destination', plain(remote.lookup(PDFName.of('D'))), [0, 'XYZ', 100, 700, null]);
+    expect(annots.lookup(1, PDFDict).lookup(PDFName.of('Dest'))).toBeInstanceOf(PDFString);
+  });
+
+  it('leaves every destination alone with shrink off', async () => {
+    const input = await withDestinations(await makePdf(DEST_SPECS), (doc, pages) => {
+      doc.catalog.set(PDFName.of('Dests'), doc.context.obj({ a: destArray(doc, pages[0]!, 'XYZ', ...XYZ) } as never));
+      doc.catalog.set(PDFName.of('OpenAction'), destArray(doc, pages[1]!, 'FitR', 1, 2, 3, 4));
+    });
+    const { bytes } = await stampPdf(input, base, NO_ASSETS, ctx);
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    closeTo('/Dests', plain(doc.catalog.lookup(PDFName.of('Dests'), PDFDict).lookup(PDFName.of('a'))), ['page', 'XYZ', 100, 700, 2]);
+    closeTo('/OpenAction', plain(doc.catalog.lookup(PDFName.of('OpenAction'))), ['page', 'FitR', 1, 2, 3, 4]);
+  });
+});
+
+describe('destinations: malformed input', () => {
+  it('skips what it cannot read, never throws, and still moves the valid destinations', async () => {
+    const input = await withDestinations(await makePdf(DEST_SPECS), (doc, pages) => {
+      const c = doc.context;
+      const good = () => destArray(doc, pages[0]!, 'XYZ', 100, 700, null);
+      const page = pages[0]!;
+      // Destination arrays that are too short, hold the wrong types or point nowhere.
+      doc.catalog.set(
+        PDFName.of('Dests'),
+        c.obj({
+          empty: [],
+          onlyPage: [page],
+          noCoordinates: [page, 'XYZ'],
+          partial: [page, 'XYZ', 10],
+          nameInPlace: [page, 'XYZ', 'left', 700, null],
+          kindIsNumber: [page, 5, 100],
+          shortRect: [page, 'FitR', 1, 2],
+          remote: [7, 'XYZ', 1, 2, null],
+          dangling: [PDFRef.of(9999), 'XYZ', 1, 2, null],
+          unknownKind: [page, 'Weird', 1, 2],
+          notADestination: 42,
+          dictWithoutD: { Type: 'Whatever' },
+          good: good(),
+        } as never),
+      );
+      const annot = (entries: Record<string, unknown>) =>
+        c.register(c.obj({ Type: 'Annot', Subtype: 'Link', Rect: [1, 1, 2, 2], ...entries } as never));
+      const node = doc.getPages()[2]!.node;
+      node.addAnnot(annot({ Dest: 42 }));
+      node.addAnnot(annot({ A: 42 }));
+      node.addAnnot(annot({ A: { S: 'GoTo' } }));
+      node.addAnnot(annot({ A: { S: 'GoTo', D: 'someName' } }));
+      node.addAnnot(annot({ A: { S: 'GoTo', D: 7, Next: 'x' } }));
+      node.addAnnot(annot({ A: { S: 'GoTo', Next: [1, null, { S: 'GoTo', D: good() }] } }));
+      node.addAnnot(annot({ Dest: PDFRef.of(8888) }));
+      // Annotations that are not dictionaries.
+      (node.lookup(PDFName.of('Annots')) as PDFArray).push(c.obj(5));
+      (node.lookup(PDFName.of('Annots')) as PDFArray).push(PDFRef.of(7777));
+      doc.catalog.set(
+        PDFName.of('Outlines'),
+        c.obj({ First: c.register(c.obj({ Title: PDFString.of('x'), Dest: good(), First: 3, Next: 4 } as never)) } as never),
+      );
+      doc.catalog.set(
+        PDFName.of('Names'),
+        c.obj({
+          Dests: {
+            Names: [PDFString.of('a'), 3, PDFString.of('b'), good(), PDFString.of('odd')],
+            Kids: [7, null, 'x', { Names: [PDFString.of('c'), good()] }],
+          },
+        } as never),
+      );
+    });
+    const { bytes } = await stampPdf(input, manual, NO_ASSETS, ctx);
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    const U = destMap(0);
+    const moved: DestValue[] = ['page', 'XYZ', U.x(100), U.y(700), null];
+    const dests = doc.catalog.lookup(PDFName.of('Dests'), PDFDict);
+    const get = (key: string) => plain(dests.lookup(PDFName.of(key)));
+    closeTo('good', get('good'), moved);
+    // A partial array maps the entries that exist; entries that are not numbers stay.
+    closeTo('partial', get('partial'), ['page', 'XYZ', U.x(10)]);
+    closeTo('name in a coordinate slot', get('nameInPlace'), ['page', 'XYZ', 'left', U.y(700), null]);
+    closeTo('FitR with two values', get('shortRect'), ['page', 'FitR', U.x(1), U.y(2)]);
+    closeTo('empty', get('empty'), []);
+    closeTo('only a page', get('onlyPage'), ['page']);
+    closeTo('no coordinates', get('noCoordinates'), ['page', 'XYZ']);
+    closeTo('kind is a number', get('kindIsNumber'), ['page', 5, 100]);
+    closeTo('another document', get('remote'), [7, 'XYZ', 1, 2, null]);
+    closeTo('dangling page', get('dangling'), ['page', 'XYZ', 1, 2, null]);
+    closeTo('unknown kind', get('unknownKind'), ['page', 'Weird', 1, 2]);
+
+    const annots = doc.getPages()[2]!.node.Annots()!;
+    const chain = annots.lookup(5, PDFDict).lookup(PDFName.of('A'), PDFDict).lookup(PDFName.of('Next'), PDFArray);
+    closeTo('action reached through a damaged Next array', plain(chain.lookup(2, PDFDict).lookup(PDFName.of('D'))), moved);
+    const first = doc.catalog.lookup(PDFName.of('Outlines'), PDFDict).lookup(PDFName.of('First'), PDFDict);
+    closeTo('bookmark with a damaged child and sibling', plain(first.lookup(PDFName.of('Dest'))), moved);
+    const tree = doc.catalog.lookup(PDFName.of('Names'), PDFDict).lookup(PDFName.of('Dests'), PDFDict);
+    closeTo('name tree leaf after a bad pair', plain(tree.lookup(PDFName.of('Names'), PDFArray).lookup(3)), moved);
+    const kid = tree.lookup(PDFName.of('Kids'), PDFArray).lookup(3, PDFDict);
+    closeTo('name tree kid after bad kids', plain(kid.lookup(PDFName.of('Names'), PDFArray).lookup(1)), moved);
+  });
+
+  it('survives wrong types for the containers themselves', async () => {
+    const input = await withDestinations(await makePdf(DEST_SPECS), (doc, pages) => {
+      const c = doc.context;
+      doc.catalog.set(PDFName.of('Dests'), c.obj([1, 2]));
+      doc.catalog.set(PDFName.of('Outlines'), c.obj(5));
+      doc.catalog.set(PDFName.of('OpenAction'), c.obj(7));
+      doc.catalog.set(PDFName.of('Names'), c.obj({ Dests: 9 }));
+      void pages;
+    });
+    await expect(stampPdf(input, manual, NO_ASSETS, ctx)).resolves.toBeDefined();
+    const second = await withDestinations(await makePdf(DEST_SPECS), (doc) => {
+      doc.catalog.set(PDFName.of('Names'), doc.context.obj('nope'));
+      doc.catalog.set(PDFName.of('Outlines'), doc.context.obj({ First: 4 }));
+    });
+    await expect(stampPdf(second, manual, NO_ASSETS, ctx)).resolves.toBeDefined();
+  });
+
+  it('terminates on loops in the outline, the name tree and the action chain', async () => {
+    const input = await withDestinations(await makePdf(DEST_SPECS), (doc, pages) => {
+      const c = doc.context;
+      const good = () => destArray(doc, pages[0]!, 'XYZ', 100, 700, null);
+      const outlines = c.register(c.obj({ Type: 'Outlines' }));
+      const a = c.register(c.obj({ Title: PDFString.of('a'), Dest: good() }));
+      const b = c.register(c.obj({ Title: PDFString.of('b'), Dest: good(), Parent: outlines }));
+      const aDict = c.lookup(a, PDFDict);
+      aDict.set(PDFName.of('Next'), b);
+      aDict.set(PDFName.of('First'), outlines); // a child that is the root
+      c.lookup(b, PDFDict).set(PDFName.of('Next'), a); // a sibling loop
+      c.lookup(outlines, PDFDict).set(PDFName.of('First'), a);
+      doc.catalog.set(PDFName.of('Outlines'), outlines);
+
+      const leaf = c.register(c.obj({ Names: [PDFString.of('n'), good()] }));
+      const root = c.register(c.obj({ Kids: [leaf] }));
+      c.lookup(root, PDFDict).set(PDFName.of('Kids'), c.obj([leaf, root])); // the root is its own kid
+      doc.catalog.set(PDFName.of('Names'), c.obj({ Dests: root }));
+
+      const action = c.register(c.obj({ S: 'GoTo', D: good() }));
+      c.lookup(action, PDFDict).set(PDFName.of('Next'), action);
+      doc.catalog.set(PDFName.of('OpenAction'), action);
+    });
+    const { bytes } = await stampPdf(input, manual, NO_ASSETS, ctx);
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    const U = destMap(0);
+    const moved: DestValue[] = ['page', 'XYZ', U.x(100), U.y(700), null];
+    const a = doc.catalog.lookup(PDFName.of('Outlines'), PDFDict).lookup(PDFName.of('First'), PDFDict);
+    closeTo('first bookmark', plain(a.lookup(PDFName.of('Dest'))), moved);
+    closeTo('second bookmark', plain(a.lookup(PDFName.of('Next'), PDFDict).lookup(PDFName.of('Dest'))), moved);
+    closeTo('/OpenAction', plain(doc.catalog.lookup(PDFName.of('OpenAction'), PDFDict).lookup(PDFName.of('D'))), moved);
+    const tree = doc.catalog.lookup(PDFName.of('Names'), PDFDict).lookup(PDFName.of('Dests'), PDFDict);
+    const leaf = tree.lookup(PDFName.of('Kids'), PDFArray).lookup(0, PDFDict);
+    closeTo('name tree leaf', plain(leaf.lookup(PDFName.of('Names'), PDFArray).lookup(1)), moved);
+  });
+});
+
+// --- destinations read back with pdf.js ------------------------------------------------------------
+
+/** Destinations of one pdf.js document as viewport (top-left, y down) points, by page index. */
+async function viewportDestinations(bytes: Uint8Array, key: 'outline' | 'named') {
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
+  const out: { page: number; width: number; height: number; x: number; y: number; title?: string }[] = [];
+  const flat: { title: string; dest: unknown }[] = [];
+  if (key === 'outline') {
+    const walk = (items: { title: string; dest: unknown; items?: unknown[] }[]) => {
+      for (const item of items ?? []) {
+        flat.push({ title: item.title, dest: item.dest });
+        walk((item.items ?? []) as never);
+      }
+    };
+    walk(await pdf.getOutline());
+  } else {
+    const all = (await pdf.getDestinations()) as Record<string, unknown>;
+    for (const [name, dest] of Object.entries(all)) flat.push({ title: name, dest });
+  }
+  for (const { title, dest: raw } of flat) {
+    const dest = (typeof raw === 'string' ? await pdf.getDestination(raw) : raw) as [{ num: number; gen: number }, { name: string }, number, number, number];
+    const pageIndex = await pdf.getPageIndex(dest[0]);
+    const page = await pdf.getPage(pageIndex + 1);
+    const viewport = page.getViewport({ scale: 1 });
+    const [x, y] = viewport.convertToViewportPoint(dest[2], dest[3]) as [number, number];
+    out.push({ page: pageIndex, width: viewport.width, height: viewport.height, x, y, title });
+    page.cleanup();
+  }
+  await pdf.destroy();
+  return out;
+}
+
+describe('destinations read back with pdf.js', () => {
+  const specs: PageSpec[] = [
+    { size: A4 },
+    { size: A4, rotate: 90 },
+    { size: A4, rotate: 180 },
+    { size: A4, rotate: 270 },
+    { size: LETTER, cropBox: [50, 70, 480, 640], rotate: 90 },
+  ];
+
+  for (const key of ['outline', 'named'] as const) {
+    it(`a ${key} destination lands where V puts the original point (within 0.5 pt)`, async () => {
+      const input = await withDestinations(await makePdf(specs), (doc, pages) => {
+        const c = doc.context;
+        const items = pages.map((page, i) => ({ page, name: `dest${i}`, p: doc.getPages()[i]! }));
+        const box = (i: number) => {
+          const crop = doc.getPages()[i]!.getCropBox();
+          return { x: crop.x + 120, y: crop.y + 300 };
+        };
+        const dests = c.obj({});
+        const entries = items.map((it, i) => {
+          const point = box(i);
+          const array = destArray(doc, it.page, 'XYZ', point.x, point.y, null);
+          dests.set(PDFName.of(it.name), array);
+          return c.register(c.obj({ Title: PDFString.of(it.name), Dest: key === 'outline' ? array : PDFString.of(it.name) } as never));
+        });
+        // Link the siblings with /Next (the outline needs no /Parent, /Last or /Count for pdf.js).
+        entries.forEach((ref, i) => {
+          if (i + 1 < entries.length) c.lookup(ref, PDFDict).set(PDFName.of('Next'), entries[i + 1]!);
+        });
+        doc.catalog.set(PDFName.of('Dests'), dests);
+        doc.catalog.set(PDFName.of('Outlines'), c.obj({ Type: 'Outlines', First: entries[0]!, Last: entries.at(-1)!, Count: entries.length } as never));
+      });
+      const { bytes } = await stampPdf(input, manual, NO_ASSETS, ctx);
+      const before = await viewportDestinations(input, key);
+      const after = await viewportDestinations(bytes, key);
+      expect(after).toHaveLength(specs.length);
+      for (const original of before) {
+        const moved = after.find((a) => a.title === original.title)!;
+        expect(moved.page).toBe(original.page);
+        const v = expectedViewport(original.width, original.height, TOP_MM * MM, BOTTOM_MM * MM);
+        near(`${original.title} x`, moved.x, v.x(original.x));
+        near(`${original.title} y`, moved.y, v.y(original.y));
+      }
+    });
+  }
+
+  it('lands every bookmark of the tagged export on its heading (within 2 pt of the scaled offset)', async () => {
+    const input = new Uint8Array(readFileSync(new URL('./fixtures/chromium-outline.pdf', import.meta.url)));
+    const { bytes } = await stampPdf(input, { ...base, 'shrink-content': true }, NO_ASSETS, ctx);
+    const top = 4 * MM + ASCENT(9) + RULE_DEPTH + 2 * MM;
+    const bottom = 5 * MM + ASCENT(8) + 2 * MM;
+    const before = await viewportDestinations(input, 'outline');
+    const after = await viewportDestinations(bytes, 'outline');
+    const textBefore = await extractText(input);
+    const textAfter = await extractText(bytes);
+    expect(after.length).toBeGreaterThanOrEqual(5);
+    expect(after).toHaveLength(before.length);
+    const headingOf = (pages: PageText[], page: number, title: string) => {
+      const found = pages[page]!.items.find((t) => title.startsWith(t.str) || t.str.startsWith(title));
+      expect(found, `heading "${title}" on page ${page + 1}`).toBeDefined();
+      return found!;
+    };
+    for (const original of before) {
+      const moved = after.find((a) => a.title === original.title)!;
+      const v = expectedViewport(original.width, original.height, top, bottom);
+      // The bookmark moved with V ...
+      near(`${original.title}: x`, moved.x, v.x(original.x));
+      near(`${original.title}: y`, moved.y, v.y(original.y));
+      // ... and still sits on its heading: the offset between them only scaled.
+      const offsetBefore = original.y - headingOf(textBefore, original.page, original.title!).y;
+      const offsetAfter = moved.y - headingOf(textAfter, moved.page, original.title!).y;
+      expect(Math.abs(offsetBefore), `${original.title}: the original target is on the heading`).toBeLessThan(25);
+      near(`${original.title}: offset to the heading`, offsetAfter, v.s * offsetBefore, 2);
+    }
   });
 });
