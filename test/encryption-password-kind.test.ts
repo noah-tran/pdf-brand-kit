@@ -328,22 +328,22 @@ describe('unlockPdf: the password kind check keeps the password to itself', () =
     });
   }
 
-  it('AES-256 without Web Crypto: the unlock still works and the kind is the cautious one (owner)', async () => {
+  it('AES-256 without Web Crypto: the file is refused as unsupported (its /Perms cannot be checked), and it unlocks again with it', async () => {
     const input = await makeProtectedPdf({ algorithm: 'AES-256', userPassword: 'user-secret', ownerPassword: 'owner-secret' });
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
-    expect(await kindOf(input, 'user-secret')).toBe('owner');
-    expect(await kindOf(input, 'owner-secret')).toBe('owner');
+    expect(await unlockPdf(input, 'user-secret')).toEqual({ ok: false, reason: 'unsupported' });
+    expect(await unlockPdf(input, 'owner-secret')).toEqual({ ok: false, reason: 'unsupported' });
     vi.unstubAllGlobals();
     expect(await kindOf(input, 'user-secret')).toBe('user');
   });
 
-  it('AES-256 with a Web Crypto that throws: the unlock still works and the kind is owner, with no message kept', async () => {
+  it('AES-256 with a Web Crypto that throws: the file is refused as unsupported, with no message kept', async () => {
     const input = await makeProtectedPdf({ algorithm: 'AES-256', userPassword: SECRET, ownerPassword: 'owner-secret' });
     const broken = { getRandomValues: crypto.getRandomValues.bind(crypto), subtle: { digest: () => Promise.reject(new Error(`boom ${SECRET}`)) } };
     vi.stubGlobal('crypto', broken);
     const result = await unlockPdf(input, SECRET);
-    expect(result).toMatchObject({ ok: true, passwordKind: 'owner' });
-    expect(inspect({ ...result, bytes: undefined }, { depth: 8 })).not.toContain(SECRET);
+    expect(result).toEqual({ ok: false, reason: 'unsupported' });
+    expect(inspect(result, { depth: 8 })).not.toContain(SECRET);
     expect(calls).toEqual([]);
   });
 });

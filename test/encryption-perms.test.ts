@@ -3,7 +3,7 @@
 // decrypts /Perms and refuses a file whose block disagrees with /P or lacks the "adb" marker.
 import { createCipheriv } from 'node:crypto';
 import { PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber } from '@cantoo/pdf-lib';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { inspectEncryption, protectPdf, unlockPdf } from '../src/core';
 import { makeProtectedPdf, makeTitledPdf } from './helpers/fixtures';
 
@@ -19,6 +19,7 @@ async function withEncryptEdit(input: Uint8Array, edit: (dict: PDFDict) => void)
 describe('/Perms of an AES-256 file is checked against /P', () => {
   // Modify (bit 4) and printing are denied by the owner.
   const permissions = { modifying: false, printing: false } as const;
+  afterEach(() => vi.unstubAllGlobals());
 
   it('an untouched file unlocks with the user password and with the owner password', async () => {
     for (const objectStreams of [false, true]) {
@@ -65,6 +66,44 @@ describe('/Perms of an AES-256 file is checked against /P', () => {
     expect(await unlockPdf(removed, 'user-secret')).toEqual({ ok: false, reason: 'damaged' });
     const short = await withEncryptEdit(input, (dict) => dict.set(PDFName.of('Perms'), PDFHexString.of('00'.repeat(15))));
     expect(await unlockPdf(short, 'user-secret')).toEqual({ ok: false, reason: 'damaged' });
+  });
+
+  it('a /Perms of 17 or 32 bytes is damaged, with Web Crypto and without it', async () => {
+    const input = await makeProtectedPdf({ algorithm: 'AES-256', permissions });
+    const resized = (size: number): Promise<Uint8Array> =>
+      withEncryptEdit(input, (dict) => {
+        const perms = (dict.lookup(PDFName.of('Perms')) as PDFHexString).asBytes();
+        const grown = new Uint8Array(size);
+        grown.set(perms);
+        dict.set(PDFName.of('Perms'), PDFHexString.of(hex(grown)));
+      });
+    for (const size of [17, 32]) {
+      const file = await resized(size);
+      expect(await unlockPdf(file, 'user-secret'), `${size} bytes`).toEqual({ ok: false, reason: 'damaged' });
+      vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+      expect(await unlockPdf(file, 'user-secret'), `${size} bytes, no Web Crypto`).toEqual({ ok: false, reason: 'damaged' });
+      vi.unstubAllGlobals();
+    }
+  });
+
+  describe('when the check cannot run, the file is refused rather than believed', () => {
+    const subtleMissing = { getRandomValues: crypto.getRandomValues.bind(crypto) };
+    const subtleThrows = {
+      getRandomValues: crypto.getRandomValues.bind(crypto),
+      subtle: { digest: () => Promise.reject(new Error('boom')), importKey: () => Promise.reject(new Error('boom')) },
+    };
+    for (const [label, stub] of [['subtle missing', subtleMissing], ['subtle throwing', subtleThrows]] as const) {
+      it(`an edited /P does not unlock (${label}), with either password`, async () => {
+        const input = await makeProtectedPdf({ algorithm: 'AES-256', permissions });
+        const flags = await readFlags(input);
+        const tampered = await withEncryptEdit(input, (dict) => dict.set(PDFName.of('P'), PDFNumber.of(flags | 0x8 | 0x4 | 0x800)));
+        vi.stubGlobal('crypto', stub);
+        expect(await unlockPdf(tampered, 'user-secret')).toEqual({ ok: false, reason: 'unsupported' });
+        expect(await unlockPdf(tampered, 'owner-secret')).toEqual({ ok: false, reason: 'unsupported' });
+        // An untouched file is refused as well: the check cannot tell the two apart.
+        expect(await unlockPdf(input, 'user-secret')).toEqual({ ok: false, reason: 'unsupported' });
+      });
+    }
   });
 
   it('a block that matches /P but lacks the marker "adb" is refused', async () => {

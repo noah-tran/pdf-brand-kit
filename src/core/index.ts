@@ -45,7 +45,8 @@ export { detectSignatures, isSigned, signatureWarning, SIGNED_OVERWRITE_NOTE, NO
 // encryption.ts
 //   inspectEncryption(input: Uint8Array): Promise<EncryptionInfo | null>   (null: not encrypted; never needs a password)
 //   unlockPdf(input: Uint8Array, password: string): Promise<UnlockResult>   (never throws; the result never holds the password;
-//     on success `passwordKind` is 'user' | 'owner' (which password was typed) or 'none' for an unencrypted file)
+//     on success `passwordKind` is 'user' | 'owner' (which password was typed) or 'none' for an unencrypted file;
+//     an AES-256 file whose /Perms disagrees with /P is 'damaged', and 'unsupported' when /Perms cannot be checked (no Web Crypto))
 //   unsupportedEncryptionInfo(): EncryptionInfo   (nothing known, nothing allowed)
 //   protectPdf(plain: Uint8Array, protection: OutputProtection): Promise<Uint8Array>   (AES-256, always a full rewrite, read back before it returns;
 //     throws ProtectPdfError with a fixed message and a reason, never the password or a library message)

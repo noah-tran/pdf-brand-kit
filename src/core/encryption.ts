@@ -700,26 +700,28 @@ async function fileKeyRevision6(subtle: SubtleCrypto, entry: PDFDict, password: 
  * metadata flag in one AES block under the file key (ISO 32000-2 Algorithm 13). The library never
  * looks at it, so an edited /P (granting modify, say) would be believed. The block must decrypt
  * to the same flags as /P (a little-endian 32-bit integer in its first four bytes) and carry the
- * marker. Files of other revisions have no /Perms. A revision 6 file whose /Perms is missing, whose
- * password matches neither /U nor /O, or whose block disagrees with /P fails the check. An environment
- * where Web Crypto is missing or throws cannot run it, and then the check is skipped (the same
- * environment degrades `classifyPassword` the same way); no file content can cause that.
+ * marker. Files of other revisions have no /Perms ('ok'). A revision 6 file whose /Perms is missing
+ * or not 16 bytes, whose password matches neither /U nor /O, or whose block disagrees with /P is
+ * 'damaged'. The check does not degrade the way `classifyPassword` does: the library derives revision 6
+ * keys without Web Crypto, so a file can unlock where this check cannot run (no Web Crypto, or a call
+ * throws), and believing /P then would be the very hole it closes. That case is 'unsupported', never 'ok'.
+ * The length checks come before any Web Crypto call, so bad /Perms content is 'damaged' in every environment.
  */
-async function permissionsAreAuthentic(entry: PDFDict, password: string): Promise<boolean> {
-  if (entryNumber(entry, 'V') !== 5 || entryNumber(entry, 'R') !== 6) return true;
-  const subtle = typeof crypto === 'undefined' ? undefined : crypto.subtle;
-  if (!subtle) return true;
+async function checkPermissions(entry: PDFDict, password: string): Promise<'ok' | 'damaged' | 'unsupported'> {
+  if (entryNumber(entry, 'V') !== 5 || entryNumber(entry, 'R') !== 6) return 'ok';
   const flags = entryNumber(entry, 'P');
   const perms = entryBytes(entry, 'Perms');
-  if (flags === undefined || !perms || perms.length !== 16) return false;
+  if (flags === undefined || !perms || perms.length !== 16) return 'damaged';
+  const subtle = typeof crypto === 'undefined' ? undefined : crypto.subtle;
+  if (!subtle) return 'unsupported';
   try {
     const key = await fileKeyRevision6(subtle, entry, utf8Bytes(password));
-    if (!key || key.length !== 32) return false;
+    if (!key || key.length !== 32) return 'damaged';
     const block = await aesCbcDecryptNoPadding(subtle, key, new Uint8Array(16), perms);
     const stored = new DataView(block.buffer, block.byteOffset, 16).getInt32(0, true);
-    return stored === (flags | 0) && block[9] === 0x61 && block[10] === 0x64 && block[11] === 0x62; // "adb"
+    return stored === (flags | 0) && block[9] === 0x61 && block[10] === 0x64 && block[11] === 0x62 ? 'ok' : 'damaged'; // "adb"
   } catch {
-    return true;
+    return 'unsupported';
   }
 }
 
@@ -841,7 +843,8 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
   if (hasCryptFilterStream(doc)) return { ok: false, reason: 'unsupported' };
   repairDecryptedLiterals(doc, raw);
   // An edited /P on a revision 6 file would otherwise be believed: the library does not check /Perms.
-  if (!(await permissionsAreAuthentic(entry, password))) return { ok: false, reason: 'damaged' };
+  const permissions = await checkPermissions(entry, password);
+  if (permissions !== 'ok') return { ok: false, reason: permissions };
   const passwordKind = await classifyPassword(entry, raw, password);
 
   // /EncryptMetadata only exists from V 4; below that the library's decryption of the XMP is right.
@@ -866,8 +869,10 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
  * destinations and /ID. A file that is not encrypted comes back unchanged. Never throws; the
  * result names only a reason, never the password or a library message.
  *
- * Permissions are not checked here: the caller decides from `inspectEncryption` (TRD §5.5.4,
- * policy D12). `passwordKind` says which password was typed (user or owner), found by checking it
+ * What the permissions allow is not decided here: the caller decides from `inspectEncryption` (TRD §5.5.4,
+ * policy D12). The one check made is that of a revision 6 file, whose /Perms must agree with /P; a
+ * file where it does not is 'damaged', and one where it cannot run (no Web Crypto) is 'unsupported'.
+ * `passwordKind` says which password was typed (user or owner), found by checking it
  * against /U only (what the library accepted and /U does not match is the owner password); the
  * library does not report that.
  */
