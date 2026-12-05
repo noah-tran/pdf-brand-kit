@@ -359,7 +359,7 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Scope / files:** `src/core/overlap.ts`, `src/obsidian/stamp-modal.ts`, `src/obsidian/stamp-service.ts`, `src/obsidian/kit-editor-modal.ts` (Make room section)
 - **Acceptance criteria:**
   - [ ] Dialog toggle "Shrink content to make room", defaulting to the kit and note value; toggling refreshes preview and overlap without reading text boxes again.
-  - [ ] The overlap check maps boxes with the shrink map: a fixture with text 3 mm from the top warns without shrink and not with it.
+  - [x] The overlap check maps boxes with the shrink map: a fixture with text 3 mm from the top warns without shrink and not with it.
   - [ ] Editor fields for the three shrink keys with the help text "0 = automatic".
 - **Verification:** `npm test -- overlap` and manual S15, S16
 
