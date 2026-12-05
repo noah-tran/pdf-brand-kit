@@ -222,34 +222,6 @@ export async function openPreviewDocument(
   return new PdfPreviewDocument(opened.task, opened.doc);
 }
 
-/**
- * Renders page 1 of a PDF into a canvas inside `host`.
- * Throws on any failure; callers show "Preview unavailable" and carry on.
- * `isStale` lets the caller drop a render that was superseded.
- */
-export function renderFirstPage(bytes: Uint8Array, host: HTMLElement, isStale: () => boolean): Promise<void> {
-  return withPdfTimeout((open) => renderFirstPageWork(bytes, host, isStale, open), isStale);
-}
-
-async function renderFirstPageWork(
-  bytes: Uint8Array,
-  host: HTMLElement,
-  isStale: () => boolean,
-  open: OpenJob,
-): Promise<void> {
-  const pdfjs = await loadPdfJsLib();
-  const task = pdfjs.getDocument({ data: bytes.slice() });
-  open.task = task;
-  const doc = await task.promise;
-  try {
-    if (isStale()) return;
-    const page = await doc.getPage(1);
-    await drawPage(page, host, isStale, () => undefined);
-  } finally {
-    void task.destroy();
-  }
-}
-
 export interface TextBoxScan {
   pages: PageTextBoxes[];
   /** Pages read. */

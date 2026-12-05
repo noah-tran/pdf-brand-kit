@@ -1,14 +1,15 @@
 import { debounce, Modal, Notice, Setting, TFile } from 'obsidian';
 import type { ButtonComponent, ToggleComponent } from 'obsidian';
-import { SIGNED_OVERWRITE_NOTE, preflight } from '../core';
-import type { PreflightResult, StampResult } from '../core';
+import { SIGNED_OVERWRITE_NOTE, preflight, splitPageListMessage } from '../core';
+import type { PreflightResult, StampResult, StampWarning } from '../core';
 import type { KitSummary } from '../ports/kit-store';
 import type BrandKitPlugin from './main';
 import { trackModal, untrackModal } from './modal-registry';
 import { brandProperty, getNoteInfo, matchKit, pickInitialKit } from './note-context';
 import type { NoteInfo } from './note-context';
-import { PREVIEW_MAX_BYTES, renderFirstPage } from './pdf-preview';
+import { PREVIEW_MAX_BYTES } from './pdf-preview';
 import type { TextBoxScan } from './pdf-preview';
+import { StampPreview } from './stamp-preview';
 import {
   OutputError,
   PROGRESS_NOTICE_BYTES,
@@ -73,7 +74,7 @@ export class StampModal extends Modal {
   private messageEl!: HTMLElement;
   private statusEl!: HTMLElement;
   private warningsEl!: HTMLElement;
-  private previewEl!: HTMLElement;
+  private preview!: StampPreview;
   private stampButton: ButtonComponent | null = null;
   private readonly scheduleRefresh = debounce(() => void this.refresh(), 250, true);
 
@@ -103,6 +104,7 @@ export class StampModal extends Modal {
     untrackModal(this);
     this.closed = true;
     this.gen++;
+    this.preview?.dispose();
     this.contentEl.empty();
   }
 
@@ -231,7 +233,7 @@ export class StampModal extends Modal {
 
     this.statusEl = el.createDiv({ cls: 'pdf-brand-kit-check-status pdf-brand-kit-muted' });
     this.warningsEl = el.createDiv({ cls: 'pdf-brand-kit-warnings' });
-    this.previewEl = el.createDiv({ cls: 'pdf-brand-kit-preview' });
+    this.preview = new StampPreview(el);
     if (!this.plugin.settings.tipDismissed) {
       el.createEl('p', { text: TIP, cls: 'pdf-brand-kit-muted' });
     }
@@ -287,15 +289,15 @@ export class StampModal extends Modal {
     this.warningsEl.empty();
     const signedText = this.pre ? signedWarningText(this.pre) : null;
     if (signedText) this.addWarning(signedText, false);
-    this.previewEl.empty();
-    this.previewEl.createDiv({ text: 'Rendering preview…', cls: 'pdf-brand-kit-muted' });
+    // The stamped result changes with this refresh: the open preview document goes away now.
+    this.preview.reset('Rendering preview…');
 
     let prepared: PreparedStamp;
     try {
       prepared = await prepareStamp(this.plugin, this.kitId, this.info, this.pdfBase, this.pre?.title ?? null);
     } catch (e) {
       if (stale()) return;
-      this.previewEl.empty();
+      this.preview.reset();
       this.addWarning(`Could not load this kit: ${errorMessage(e)}`, true);
       return;
     }
@@ -314,7 +316,7 @@ export class StampModal extends Modal {
     for (const note of prepared.notes) this.addWarning(note, false);
 
     if (prepared.errors.length > 0) {
-      this.previewEl.empty();
+      this.preview.reset();
       for (const err of prepared.errors) this.addWarning(`${err.key}: ${err.message}`, true);
       const row = this.warningsEl.createDiv();
       const id = this.kitId;
@@ -334,11 +336,7 @@ export class StampModal extends Modal {
     const scanReady = this.ensureScan(prepared);
 
     if (this.bytes.length > PREVIEW_MAX_BYTES) {
-      this.previewEl.empty();
-      this.previewEl.createDiv({
-        text: 'Preview skipped: this PDF is larger than 10 MB.',
-        cls: 'pdf-brand-kit-muted',
-      });
+      this.preview.reset('Preview skipped: this PDF is larger than 10 MB.');
       await scanReady;
       if (stale()) return;
       this.showOverlap(prepared);
@@ -351,7 +349,7 @@ export class StampModal extends Modal {
       result = await runStamp(this.bytes, prepared);
     } catch (e) {
       if (stale()) return;
-      this.previewEl.empty();
+      this.preview.reset();
       this.addWarning(`Could not stamp this PDF: ${errorMessage(e)}`, true);
       return;
     }
@@ -361,26 +359,13 @@ export class StampModal extends Modal {
       this.addWarning(w.page !== undefined ? `Page ${w.page}: ${w.message}` : w.message, false);
     }
 
-    const previewDone = this.renderPreview(result, stale);
+    // Opens the stamped bytes once; any page is drawn on request. Never rejects and never blocks Stamp.
+    const previewDone = this.preview.show(result.bytes, this.pre?.pageCount ?? 0, stale);
     await scanReady;
     if (stale()) return;
     this.showOverlap(prepared);
     this.setStampEnabled(true);
     await previewDone;
-  }
-
-  private async renderPreview(result: StampResult, stale: () => boolean): Promise<void> {
-    try {
-      await renderFirstPage(result.bytes, this.previewEl, stale);
-      if (!stale() && this.previewEl.querySelector('canvas') === null) {
-        this.previewEl.empty();
-        this.previewEl.createDiv({ text: 'Preview unavailable', cls: 'pdf-brand-kit-muted' });
-      }
-    } catch {
-      if (stale()) return;
-      this.previewEl.empty();
-      this.previewEl.createDiv({ text: 'Preview unavailable', cls: 'pdf-brand-kit-muted' });
-    }
   }
 
   /**
@@ -429,9 +414,38 @@ export class StampModal extends Modal {
     const scan = this.scan ?? null;
     const overlaps = overlapWarnings(prepared, scan);
     this.hasOverlap = overlaps.length > 0;
-    for (const w of overlaps) this.addWarning(w.page !== undefined ? `Page ${w.page}: ${w.message}` : w.message, false);
+    for (const w of overlaps) {
+      if (w.page !== undefined) this.addWarning(`Page ${w.page}: ${w.message}`, false);
+      else this.addOverlapWarning(w);
+    }
     const note = scanNote(scan);
     if (note) this.addWarning(note, false);
+  }
+
+  /** A grouped overlap warning; its page numbers are buttons that show that page in the preview. */
+  private addOverlapWarning(w: StampWarning): void {
+    // Without a stamped result there is no preview (a PDF over 10 MB), so the numbers stay plain text.
+    const split = this.stamped && w.pages ? splitPageListMessage(w.message, w.pages) : null;
+    if (!split) {
+      this.addWarning(w.message, false);
+      return;
+    }
+    const line = this.warningsEl.createDiv({ cls: 'pdf-brand-kit-warning' });
+    line.appendText(split.prefix);
+    for (const part of split.parts) {
+      if (part.page === undefined) {
+        line.appendText(part.text);
+        continue;
+      }
+      const page = part.page;
+      const link = line.createEl('button', {
+        text: part.text,
+        cls: 'pdf-brand-kit-page-link',
+        attr: { type: 'button', 'aria-label': `Show page ${page} in the preview` },
+      });
+      link.addEventListener('click', () => this.preview.showInputPage(page));
+    }
+    line.appendText(split.suffix);
   }
 
   private addWarning(text: string, isError: boolean): void {

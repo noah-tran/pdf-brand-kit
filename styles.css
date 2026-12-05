@@ -67,6 +67,49 @@
   border-radius: var(--radius-m);
 }
 
+/* A page is being drawn; the previous page stays until the new one is ready. */
+.pdf-brand-kit-preview-busy {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.pdf-brand-kit-pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.pdf-brand-kit-pager.pdf-brand-kit-hidden {
+  display: none;
+}
+
+.pdf-brand-kit-pager-label {
+  min-width: 8em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Page numbers in an overlap warning: Obsidian styles every button, so the extra specificity wins. */
+.pdf-brand-kit-warnings button.pdf-brand-kit-page-link,
+.pdf-brand-kit-warnings button.pdf-brand-kit-page-link:hover {
+  height: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--link-color);
+  font-size: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pdf-brand-kit-warnings button.pdf-brand-kit-page-link:hover {
+  color: var(--link-color-hover);
+}
+
 .pdf-brand-kit-preview-canvas {
   width: var(--pdf-brand-kit-preview-width, 380px);
   /* Height follows the bitmap's aspect ratio, so a narrow dialog (max-width) never stretches the page. */
