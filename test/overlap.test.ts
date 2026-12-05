@@ -66,7 +66,7 @@ describe('findBandOverlaps (synthetic boxes)', () => {
   });
 
   it('treats a page-number-only footer as empty when page numbers are off, or hidden on page 1', () => {
-    const items = [box(footerBottom)];
+    const items = [box(DEFAULT_KIT['band-bottom-mm'] * MM)]; // the default kit's footer row
     const base = { 'footer-left': '', 'footer-center': '', 'footer-right': 'Page {page} of {pages}' } as const;
     expect(findBandOverlaps(kitWith({ ...base, 'page-numbers': false }), [page(2, items)])).toEqual([]);
     const noFirst = kitWith({ ...base, 'first-page-number': false });
@@ -184,8 +184,9 @@ describe('overlap check on a real built-in Obsidian export (Letter, Default marg
     expect(bottomMm(p2!)).toBeGreaterThan(15);
   });
 
-  it('old default bands (10 / 9 mm) collide: page 1 footer, page 2 and 3 header', async () => {
-    const warnings = findBandOverlaps(sample({ 'band-top-mm': 10, 'band-bottom-mm': 9 }), await load());
+  it('tight bands (10 / 10 mm) collide: page 1 footer, page 2 and 3 header', async () => {
+    // The footer row is measured by the font's ascent (as drawn); at 9 mm it ends 0.06 pt short of the text.
+    const warnings = findBandOverlaps(sample({ 'band-top-mm': 10, 'band-bottom-mm': 10 }), await load());
     expect(which(warnings)).toEqual(['1:footer', '2:header', '3:header']);
   });
 
@@ -195,7 +196,7 @@ describe('overlap check on a real built-in Obsidian export (Letter, Default marg
       expect(findBandOverlaps(sample({ 'band-top-mm': top, 'band-bottom-mm': bottom }), pages)).toEqual([]);
     }
     // same input, same kit except the bands: the answer must change
-    const tight = which(findBandOverlaps(sample({ 'band-top-mm': 10, 'band-bottom-mm': 9 }), pages));
+    const tight = which(findBandOverlaps(sample({ 'band-top-mm': 10, 'band-bottom-mm': 10 }), pages));
     const clear = which(findBandOverlaps(sample({ 'band-top-mm': 4, 'band-bottom-mm': 5 }), pages));
     expect(tight).not.toEqual(clear);
   });

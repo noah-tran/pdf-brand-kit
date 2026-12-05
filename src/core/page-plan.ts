@@ -8,9 +8,28 @@
 // extents; the watermark and letterhead read `frame`, `isFirst` and `pageNumber`.
 import { MM, type PageFrame, type Slot } from './layout';
 import { hasPageNumberPlaceholder } from './placeholders';
-import type { Kit, LogoPosition } from './types';
+import type { Kit, KitFont, LogoPosition } from './types';
 
 export type BandName = 'header' | 'footer';
+
+/** Points between the header row and its rule. Drawing, shrink and the overlap check share it. */
+export const RULE_GAP = 4;
+/** Thickness of the header rule, in points. */
+export const RULE_THICKNESS = 0.6;
+/** Points the header rule adds below the header row (gap + thickness). */
+export const HEADER_RULE_DEPTH = RULE_GAP + RULE_THICKNESS;
+
+/** Ascender of the standard PDF fonts in 1/1000 em (their AFM metrics). */
+const FONT_ASCENT: Record<KitFont, number> = { helvetica: 718, times: 683, courier: 629 };
+
+/**
+ * Height of a text row of `size` points in the kit's font without its descender: the value the
+ * stamp gets from the embedded font (`heightAtSize(size, { descender: false })`). The overlap
+ * check uses it so its bands match the drawn rows.
+ */
+export function fontAscent(font: KitFont, size: number): number {
+  return ((FONT_ASCENT[font] ?? FONT_ASCENT.helvetica) / 1000) * size;
+}
 
 export const SLOTS: readonly Slot[] = ['left', 'center', 'right'];
 

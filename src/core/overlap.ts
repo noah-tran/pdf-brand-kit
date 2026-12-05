@@ -6,7 +6,8 @@
 // `textRunToBox`); this module only does the geometry, the grouping of the
 // warnings and the time-budget logic of the page loop.
 import { MM, pageFrame } from './layout';
-import { formatPageList, planPage, type BandName, type PagePlan } from './page-plan';
+import { HEADER_RULE_DEPTH, fontAscent, formatPageList, planPage, type BandName, type PagePlan } from './page-plan';
+import { mapVisualPoint, planShrink, shrinkReserves, type ShrinkMap } from './shrink';
 import type { Kit, StampWarning } from './types';
 
 export interface TextBox {
@@ -74,8 +75,31 @@ function planOverlapPage(kit: Kit, pageNumber: number, pageCount: number, width:
     pageCount,
     hasLogo: kit.logo !== '',
     logoHeight: (kit['logo-height-mm'] ?? 8) * MM,
-    textHeight: (size) => size,
+    // The stamp measures a row by the font's ascent; the overlap check uses the same height.
+    textHeight: (size) => fontAscent(kit.font, size),
   });
+}
+
+/** The visible size used when no page was read; the shrink reserves do not depend on it. */
+const REFERENCE_PAGE = { width: 595, height: 842 };
+
+/**
+ * The reserves the stamp uses when shrink is on (same function, same page plans). Header and
+ * footer depth depend only on whether the page is the first one, so pages 1 and 2 stand for all.
+ */
+function overlapReserves(kit: Kit, pageCount: number, size: { width: number; height: number }) {
+  const last = Math.max(1, Math.min(pageCount, 2));
+  const plans: PagePlan[] = [];
+  for (let pageNumber = 1; pageNumber <= last; pageNumber++) {
+    plans.push(planOverlapPage(kit, pageNumber, pageCount, size.width, size.height));
+  }
+  return shrinkReserves(kit, plans, HEADER_RULE_DEPTH);
+}
+
+/** A box where the shrink puts it: `V(v) = scale·v + (dx, dy)`. */
+function mapBox(map: ShrinkMap, box: TextBox): TextBox {
+  const origin = mapVisualPoint(map, box.x, box.y);
+  return { x: origin.x, y: origin.y, width: box.width * map.scale, height: box.height * map.scale };
 }
 
 /**
@@ -97,6 +121,12 @@ export interface FindOverlapsOptions {
    * check). Defaults to `pages.length`.
    */
   totalPages?: number;
+  /**
+   * Whether the stamp shrinks the page content (the dialog's per-stamp toggle). Boxes are then
+   * mapped with the shrink map before they are compared with the bands; a page the shrink leaves
+   * unchanged (scale below 0.5) is compared as it is. Defaults to the kit's `shrink-content`.
+   */
+  shrink?: boolean;
 }
 
 /**
@@ -105,7 +135,7 @@ export interface FindOverlapsOptions {
  * Band geometry comes from the page plan, the same plan the stamp draws from:
  * the header row hangs `band-top-mm` below the top edge, the footer row stands
  * `band-bottom-mm` above the bottom edge; the row height is the text size (or
- * the logo height when a logo sits there). Horizontally the whole width between
+ * the logo height when a logo sits there; the text height is the font's ascent, as in the stamp). Horizontally the whole width between
  * the side bands counts.
  * One warning per band (header first), with its pages in `pages` and in the message
  * ("Existing text overlaps the header band on pages 1–3, 9.").
@@ -114,7 +144,16 @@ export function findBandOverlaps(kit: Kit, pages: PageTextBoxes[], options: Find
   const pageCount = options.totalPages ?? pages.length;
   const hit: Record<BandName, number[]> = { header: [], footer: [] };
 
-  for (const page of pages) {
+  // Shrink: one map per page from the same reserves the stamp uses; null leaves a page as it is.
+  const shrinkOn = options.shrink ?? kit['shrink-content'];
+  const maps: (ShrinkMap | null)[] = shrinkOn
+    ? planShrink(
+        pages.map((page) => pageFrame({ x: 0, y: 0, width: page.width, height: page.height }, 0)),
+        overlapReserves(kit, pageCount, pages[0] ?? REFERENCE_PAGE),
+      ).maps
+    : [];
+
+  for (const [index, page] of pages.entries()) {
     const plan = planOverlapPage(kit, page.pageNumber, pageCount, page.width, page.height);
 
     const bands: { name: BandName; bottom: number; top: number }[] = [];
@@ -125,8 +164,10 @@ export function findBandOverlaps(kit: Kit, pages: PageTextBoxes[], options: Find
       bands.push({ name: 'footer', bottom: plan.footer.rowBottom - PAD / 2, top: plan.footer.rowTop + PAD });
     }
 
+    const map = maps[index] ?? null;
+    const items = map ? page.items.map((item) => mapBox(map, item)) : page.items;
     for (const band of bands) {
-      if (page.items.some((item) => intersects(item, plan.left, plan.right, band.bottom, band.top))) {
+      if (items.some((item) => intersects(item, plan.left, plan.right, band.bottom, band.top))) {
         hit[band.name].push(page.pageNumber);
       }
     }
