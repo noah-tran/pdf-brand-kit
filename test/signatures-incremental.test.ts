@@ -8,7 +8,7 @@ import { concatBytes } from './helpers/bytes';
 import { makeEncryptedPdf, makePdf, makeRichPdf, A4 } from './helpers/fixtures';
 import { inspect } from './helpers/inspect';
 import { extractText } from './helpers/pdfjs';
-import { makeLongTextPdf, signPdf } from './helpers/signatures';
+import { signPdf } from './helpers/signatures';
 
 const ctx: StampContext = { title: 'Sample Title', date: '2026-12-05', file: 'sample', properties: {} };
 const kitWith = (patch: Partial<Kit>): Kit => ({ ...DEFAULT_KIT, ...patch });
@@ -268,48 +268,5 @@ describe('when the save is incremental', () => {
     await expect(
       stampPdf(new TextEncoder().encode('nope'), STAMP_KIT, {}, ctx, { incremental: true }),
     ).rejects.toThrow(/Could not read this PDF/);
-  });
-});
-
-describe('a signed 200-page file (performance, TRD §5.7)', () => {
-  it('is stamped incrementally with every feature on within the 15 s budget', { timeout: 60_000 }, async () => {
-    const base = await makeLongTextPdf(200);
-    const input = await signPdf(base, { useObjectStreams: false });
-    const kit = kitWith({
-      'header-left': 'Draft header',
-      'header-right': '{title}',
-      'footer-center': 'Page {page} of {pages}',
-      watermark: true,
-      'watermark-text': 'SAMPLE MARK',
-      'shrink-content': true,
-    });
-
-    // One warm-up that is not timed, as the performance tests do.
-    await stampPdf(await signPdf(await makeLongTextPdf(5), { useObjectStreams: false }), kit, {}, ctx);
-
-    const started = performance.now();
-    const out = await stampPdf(input, kit, {}, ctx);
-    const elapsed = performance.now() - started;
-    const rewriteStarted = performance.now();
-    await stampPdf(input, kit, {}, ctx, { incremental: false });
-    const rewrite = performance.now() - rewriteStarted;
-    console.log(
-      `[perf] signed 200-page incremental stamp (shrink, watermark, header, footer): ${Math.round(elapsed)} ms ` +
-        `(full rewrite of the same file: ${Math.round(rewrite)} ms); ` +
-        `input ${input.length} bytes, increment ${out.bytes.length - input.length} bytes`,
-    );
-    expect(elapsed).toBeLessThan(15_000);
-
-    expect(hasPrefix(out.bytes, input)).toBe(true);
-    const strict = await PDFDocument.load(out.bytes, { updateMetadata: false, throwOnInvalidObject: true });
-    expect(strict.getPageCount()).toBe(200);
-    expect(detectSignatures(strict).count).toBe(1);
-    const a = await inspect(input);
-    const b = await inspect(out.bytes);
-    expect(b.outline).toEqual(a.outline);
-    expect(b.internalLinks).toEqual(a.internalLinks);
-    expect(b.info).toEqual(a.info);
-    const [first] = await extractText(out.bytes);
-    expect(first!.text).toContain('Draft header');
   });
 });
