@@ -18,7 +18,10 @@ type TextKey =
   | 'footer-center'
   | 'footer-right'
   | 'date-format'
-  | 'watermark-text';
+  | 'watermark-text'
+  | 'cover-title'
+  | 'cover-subtitle'
+  | 'cover-date';
 type NumberKey =
   | 'logo-height-mm'
   | 'header-size'
@@ -44,7 +47,8 @@ type BoolKey =
   | 'first-page-number'
   | 'first-page-watermark'
   | 'mirror-even-pages'
-  | 'shrink-content';
+  | 'shrink-content'
+  | 'cover';
 type ColorKey = 'color-primary' | 'color-secondary' | 'watermark-color';
 
 /** Image keys with the name used in their error messages. */
@@ -76,6 +80,9 @@ const PLACEHOLDER_KEYS: TextKey[] = [
   'footer-center',
   'footer-right',
   'watermark-text',
+  'cover-title',
+  'cover-subtitle',
+  'cover-date',
 ];
 
 /** Form editor for one kit (F3). Writes `kit.md` through the kit store. */
@@ -235,6 +242,8 @@ export class KitEditorModal extends Modal {
     this.numberField(el, 'shrink-top-mm', 'Space at the top (mm)', '0 = automatic');
     this.numberField(el, 'shrink-bottom-mm', 'Space at the bottom (mm)', '0 = automatic');
 
+    this.coverSection(el);
+
     this.summaryEl = el.createDiv({ cls: 'pdf-brand-kit-error pdf-brand-kit-summary' });
     new Setting(el)
       .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
@@ -243,6 +252,24 @@ export class KitEditorModal extends Modal {
         b.setButtonText('Save').setCta().onClick(() => void this.save());
       });
     this.revalidate();
+  }
+
+  /** Cover (F23, schema 2): one added page in front of the PDF. A note can override each field with brand-cover-* properties. */
+  private coverSection(el: HTMLElement): void {
+    this.heading(el, 'Cover');
+    this.toggleField(
+      el,
+      'cover',
+      'Add a cover page',
+      'Adds one page in front of the PDF, with the logo, a title, a subtitle and a date. It has no header, footer or page number, and the PDF\'s own page numbers do not count it. A note can turn it on or off with the brand-cover property.',
+    );
+    this.textField(el, 'cover-title', 'Title', 'Default {title}. A note can set it with brand-cover-title.');
+    this.textField(el, 'cover-subtitle', 'Subtitle', 'Optional. A note can set it with brand-cover-subtitle.');
+    this.textField(el, 'cover-date', 'Date', 'Default {date}, in the date format above. A note can set it with brand-cover-date.');
+    el.createDiv({
+      cls: 'pdf-brand-kit-help',
+      text: 'Cover text accepts the same placeholders as the header: {title} {date} {file} {prop:key}. {pages} is the PDF\'s page count; {page} is empty on the cover.',
+    });
   }
 
   private heading(parent: HTMLElement, name: string): void {
