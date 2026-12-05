@@ -5,8 +5,10 @@ import {
   UNREADABLE_PDF_MESSAGE,
   applyNoteOverrides,
   findBandOverlaps,
+  isSigned,
   preflight,
   resolveTitle,
+  signatureWarning,
   stampPdf,
   validateKit,
 } from '../core';
@@ -77,6 +79,22 @@ export function preflightMessage(pre: PreflightResult): string | null {
   if (pre.encrypted) return 'This PDF is password-protected.';
   if (pre.error !== null) return UNREADABLE_PDF_MESSAGE;
   return null;
+}
+
+/**
+ * Until the incremental save for signed PDFs lands (task 8.12, D14), a stamped signed PDF is fully
+ * rewritten and its signature becomes invalid. 8.12 turns this on, and the warning changes with it.
+ */
+const SIGNED_SAVE_IS_INCREMENTAL = false;
+
+/** True when the PDF carries a digital signature or a certification. */
+export function isSignedPdf(pre: PreflightResult): boolean {
+  return isSigned(pre.signatures);
+}
+
+/** The signature warning for the stamp dialog, or null for an unsigned PDF. */
+export function signedWarningText(pre: PreflightResult): string | null {
+  return signatureWarning(pre.signatures, SIGNED_SAVE_IS_INCREMENTAL);
 }
 
 /**
@@ -284,6 +302,12 @@ export async function quickStamp(plugin: BrandKitPlugin, pdf: TFile, kitId: stri
     const problem = preflightMessage(pre);
     if (problem) {
       new Notice(problem);
+      return;
+    }
+    // A signed PDF always goes through the dialog: the user must confirm "Stamp anyway".
+    if (isSignedPdf(pre)) {
+      progress.hide();
+      plugin.stampPdfFile(pdf);
       return;
     }
     const info = getNoteInfo(plugin.app, pdf);
