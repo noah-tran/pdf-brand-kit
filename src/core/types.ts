@@ -134,7 +134,8 @@ export type StampWarningCode =
   | 'overlap' // existing content found inside a band (from preflight)
   | 'user-unit' // a page has /UserUnit other than 1; sizes in mm may look scaled in some viewers
   | 'shrink' // shrink left a page unchanged (scale below 0.5) or scaled it below 0.8
-  | 'watermark-image'; // the watermark image could not be read; no watermark was drawn
+  | 'watermark-image' // the watermark image could not be read; no watermark was drawn
+  | 'annots'; // a page's /Annots was not an array; the unreadable value was removed
 
 export interface StampWarning {
   code: StampWarningCode;

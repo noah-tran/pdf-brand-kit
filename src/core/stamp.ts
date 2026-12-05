@@ -3,7 +3,9 @@
 import {
   EncryptedPDFError,
   PDFDocument,
+  PDFArray,
   PDFName,
+  PDFNull,
   PDFNumber,
   StandardFonts,
   degrees,
@@ -98,6 +100,22 @@ function readPageGeometry(page: PDFPage): { frame: PageFrame; userUnit: number }
     frame: pageFrame(box, rotate),
     userUnit: unit !== undefined && unit > 0 ? unit : 1,
   };
+}
+
+/**
+ * Deletes a page's `/Annots` when it is neither an array nor null and returns true. The library's
+ * `PDFPageLeaf.normalize()` (every draw call, and the shrink) reads the key with a type check that
+ * throws on anything else. pdf.js counts such a value as no annotations, so nothing a reader shows is
+ * lost. A missing key, null, an array and a dangling reference are left alone (the library copes).
+ */
+function dropUnreadableAnnots(page: PDFPage): boolean {
+  const key = PDFName.of('Annots');
+  const raw = page.node.get(key);
+  if (raw === undefined) return false;
+  const value = page.doc.context.lookup(raw);
+  if (value === undefined || value instanceof PDFArray || value === PDFNull) return false;
+  page.node.delete(key);
+  return true;
 }
 
 /** Detect a PNG or JPEG by magic bytes; null when neither. */
@@ -284,6 +302,17 @@ export async function stampPdf(
   const total = pages.length;
 
   const userUnitPages: number[] = [];
+
+  // Before anything is drawn or shrunk: both reach `normalize()`, which throws on a non-array /Annots.
+  const annotPages = pages.flatMap((page, i) => (dropUnreadableAnnots(page) ? [i + 1] : []));
+  if (annotPages.length > 0) {
+    const list = formatPageList(annotPages);
+    warnings.push({
+      code: 'annots',
+      message: `${list.charAt(0).toUpperCase()}${list.slice(1)}: an unreadable annotation list was removed.`,
+      pages: annotPages,
+    });
+  }
 
   const geometries = pages.map(readPageGeometry);
   // One plan per page: the frame, the numbering and the band extents all drawing below reads.
