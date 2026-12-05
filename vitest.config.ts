@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 // Two projects in one `vitest run`, so `npm test` and `npm test -- <filter>` stay a single command.
 // The performance tests (task 8.17, TRD §5.7, D21) time wall-clock work, so they run alone: the
@@ -13,7 +13,7 @@ export default defineConfig({
         test: {
           name: 'unit',
           include: ['test/**/*.test.ts'],
-          exclude: ['test/perf.test.ts'],
+          exclude: [...configDefaults.exclude, 'test/perf.test.ts'],
           environment: 'node',
           sequence: { groupOrder: 1 },
         },

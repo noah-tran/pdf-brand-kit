@@ -90,7 +90,7 @@ export async function buildPerfDoc(pageCount: number, options: PerfPdfOptions = 
   return doc;
 }
 
-/** A plain generated document, saved without object streams (like the existing long fixture). */
+/** A plain generated document, saved without object streams. */
 export async function makePerfPdf(pageCount: number, options: PerfPdfOptions = {}): Promise<Uint8Array> {
   return (await buildPerfDoc(pageCount, options)).save({ useObjectStreams: false });
 }

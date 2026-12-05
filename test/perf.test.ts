@@ -91,9 +91,14 @@ describe('performance (TRD §5.7)', () => {
       console.log(perfLine(`stamp ${pages} pages (shrink, image watermark, mirror, logo, bands)`, timing, budget, `input ${input.length} bytes`));
       expect(timing.median).toBeLessThan(budget);
 
-      expect(result.warnings.filter((w) => w.code === 'watermark-image')).toEqual([]);
+      // Outside the timed part: the stamp landed on the first and the last page, with no warning.
+      expect(result.warnings).toEqual([]);
       const doc = await PDFDocument.load(result.bytes, { updateMetadata: false, throwOnInvalidObject: true });
       expect(doc.getPageCount()).toBe(pages);
+      const stamped = await extractText(result.bytes);
+      expect(stamped).toHaveLength(pages);
+      expect(stamped[0]!.text).toContain('Draft header');
+      expect(stamped[pages - 1]!.text).toContain(`Page ${pages} of ${pages}`);
     });
   }
 
@@ -112,17 +117,17 @@ describe('performance (TRD §5.7)', () => {
   // The incremental save tracks changes per object, which grows faster than linearly with the
   // object count. /XYZ destinations (the common form) make every link and outline entry an array
   // that holds a page reference, so this case uses them; /Fit alone hides most of that cost.
-  describe.each<{ destinations: DestinationKind; runs: number }>([
-    { destinations: 'XYZ', runs: TIMED_RUNS },
-    { destinations: 'Fit', runs: 1 },
-  ])('a signed 200-page PDF with /$destinations destinations (incremental save)', ({ destinations, runs }) => {
+  describe.each<{ destinations: DestinationKind }>([
+    { destinations: 'XYZ' },
+    { destinations: 'Fit' },
+  ])('a signed 200-page PDF with /$destinations destinations (incremental save)', ({ destinations }) => {
     it(`is stamped incrementally with every feature on within ${BUDGET.signed200} ms`, { timeout: 180_000 }, async () => {
       const input = await makeSignedPerfPdf(200, { destinations, useObjectStreams: false });
       // Warm-up on a small file: a warm-up on the full file would cost as much as a timed run.
       const small = await makeSignedPerfPdf(20, { destinations, useObjectStreams: false });
       const { timing, result: out } = await timeCase(
         () => stampPdf(input, FULL_KIT, ASSETS, ctx),
-        runs,
+        TIMED_RUNS,
         () => stampPdf(small, FULL_KIT, ASSETS, ctx),
       );
       console.log(
@@ -171,6 +176,9 @@ describe('performance (TRD §5.7)', () => {
       const reopened = await unlockPdf(result, PERF_USER_PASSWORD);
       expect(reopened.ok).toBe(true);
       if (!reopened.ok) return;
+      // A plain file also unlocks ok (with passwordKind 'none'), so check that the output asks for a password.
+      expect(reopened.passwordKind).toBe('user');
+      expect((await inspectEncryption(result))?.needsPassword).toBe(true);
       const pages = await extractText(reopened.bytes);
       expect(pages).toHaveLength(200);
       expect(pages[0]!.text).toContain('Draft header');
