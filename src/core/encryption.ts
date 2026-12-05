@@ -740,6 +740,28 @@ export class ProtectPdfError extends Error {
 /** D12: the owner of the original forbids changes, so the PDF is never stamped. */
 export const MODIFY_DENIED_MESSAGE = 'The owner of this PDF does not allow changes, so it cannot be stamped.';
 
+/** Which features the source's owner allows (D12): each needs more than the stamp's own permission. */
+export interface FeaturePermissions {
+  /** Draw the stamp: the page content changes, so it needs modify (bit 4). */
+  stamp: boolean;
+  /** Shrink the page to make room for the bands: it also moves annotations, so it needs annotate (bit 6) too. */
+  shrink: boolean;
+  /** The cover feature: it needs assemble (bit 11) on top of modify (owner decision). */
+  cover: boolean;
+}
+
+/**
+ * What each feature may do to `source`, from its permission flags. `null` (a file that is not
+ * encrypted) allows everything; a handler this plugin cannot read allows nothing, whatever /P says.
+ * The stamp needs modify; shrinking also needs annotate, and covering also needs assemble.
+ */
+export function featurePermissions(source: EncryptionInfo | null): FeaturePermissions {
+  if (source === null) return { stamp: true, shrink: true, cover: true };
+  if (!source.supported) return { stamp: false, shrink: false, cover: false };
+  const { modify, annotate, assemble } = source.permissions;
+  return { stamp: modify, shrink: modify && annotate, cover: modify && assemble };
+}
+
 export type ProtectionPlan =
   | { ok: true; protection: OutputProtection }
   | { ok: false; reason: 'unsupported' | 'modify-denied' | 'needs-password' | 'needs-open-password' };
@@ -766,7 +788,7 @@ export function outputProtectionFor(
   newOpenPassword?: string,
 ): ProtectionPlan {
   if (!source.supported) return { ok: false, reason: 'unsupported' };
-  if (!source.permissions.modify) return { ok: false, reason: 'modify-denied' };
+  if (!featurePermissions(source).stamp) return { ok: false, reason: 'modify-denied' };
   if (source.needsPassword && typedPassword === '') return { ok: false, reason: 'needs-password' };
   let userPassword = '';
   if (source.needsPassword) {

@@ -9,6 +9,7 @@ import {
   MODIFY_DENIED_MESSAGE,
   PDFA_PROTECT_MESSAGE,
   ProtectPdfError,
+  featurePermissions,
   inspectEncryption,
   mayDropProtection,
   outputProtectionFor,
@@ -828,6 +829,80 @@ describe('outputProtectionFor and mayDropProtection (D12, D13)', () => {
     expect(mayDropProtection(open)).toBe(true);
     expect(mayDropProtection({ ...open, restricted: true, permissions: { ...ALLOWED, copy: false } })).toBe(false);
     expect(mayDropProtection(unsupportedEncryptionInfo())).toBe(false);
+  });
+});
+
+describe('featurePermissions (D12: each feature needs more than modify)', () => {
+  const source = (permissions: Partial<PdfPermissions>): EncryptionInfo => ({ supported: true, needsPassword: true, permissions: { ...ALLOWED, ...permissions }, restricted: true });
+
+  it('a file that is not encrypted allows everything', () => {
+    expect(featurePermissions(null)).toEqual({ stamp: true, shrink: true, cover: true });
+  });
+
+  it('a source with every permission allows everything', () => {
+    expect(featurePermissions(source({}))).toEqual({ stamp: true, shrink: true, cover: true });
+  });
+
+  for (const modify of [true, false]) {
+    for (const annotate of [true, false]) {
+      for (const assemble of [true, false]) {
+        it(`modify ${modify}, annotate ${annotate}, assemble ${assemble}`, () => {
+          expect(featurePermissions(source({ modify, annotate, assemble }))).toEqual({
+            stamp: modify,
+            shrink: modify && annotate,
+            cover: modify && assemble,
+          });
+        });
+      }
+    }
+  }
+
+  it('the other permissions do not matter', () => {
+    expect(featurePermissions(source({ print: 'none', copy: false, fillForms: false, accessibility: false }))).toEqual({ stamp: true, shrink: true, cover: true });
+  });
+
+  it('a handler this plugin cannot read allows nothing, even when its /P allows everything', () => {
+    const nothing = { stamp: false, shrink: false, cover: false };
+    expect(featurePermissions(unsupportedEncryptionInfo())).toEqual(nothing);
+    expect(featurePermissions({ ...source({}), supported: false })).toEqual(nothing);
+  });
+
+  it('does not change what it is given', () => {
+    const info = source({ annotate: false });
+    const copy = structuredClone(info);
+    featurePermissions(info);
+    expect(info).toEqual(copy);
+  });
+
+  it('stamp is exactly what outputProtectionFor needs (modify-denied is the stamp being denied)', () => {
+    for (const modify of [true, false]) {
+      const info = source({ modify });
+      expect(outputProtectionFor(info, 'pw', 'user').ok).toBe(featurePermissions(info).stamp);
+    }
+  });
+
+  describe('read from real files', () => {
+    const cases: Array<[string, ProtectedAlgorithm, ProtectedPdfOptions['permissions'], { stamp: boolean; shrink: boolean; cover: boolean }]> = [
+      ['AES-256, nothing denied', 'AES-256', undefined, { stamp: true, shrink: true, cover: true }],
+      ['AES-256, modifying denied', 'AES-256', { modifying: false }, { stamp: false, shrink: false, cover: false }],
+      ['AES-256, annotating denied', 'AES-256', { annotating: false }, { stamp: true, shrink: false, cover: true }],
+      ['AES-256, document assembly denied', 'AES-256', { documentAssembly: false }, { stamp: true, shrink: true, cover: false }],
+      ['AES-128, annotating and assembly denied', 'AES-128', { annotating: false, documentAssembly: false }, { stamp: true, shrink: false, cover: false }],
+      ['RC4-128, copying and printing denied (not relevant)', 'RC4-128', { copying: false, printing: false }, { stamp: true, shrink: true, cover: true }],
+      // Revision 2 has no assemble bit of its own: assembling follows modifying.
+      ['RC4-40, annotating denied', 'RC4-40', { annotating: false }, { stamp: true, shrink: false, cover: true }],
+      ['RC4-40, modifying denied', 'RC4-40', { modifying: false }, { stamp: false, shrink: false, cover: false }],
+    ];
+    for (const [label, algorithm, permissions, expected] of cases) {
+      it(label, async () => {
+        const info = await inspectEncryption(await makeProtectedPdf({ algorithm, permissions }));
+        expect(featurePermissions(info)).toEqual(expected);
+      });
+    }
+
+    it('a plain PDF: inspectEncryption says null and everything is allowed', async () => {
+      expect(featurePermissions(await inspectEncryption(await makeTitledPdf('Plain')))).toEqual({ stamp: true, shrink: true, cover: true });
+    });
   });
 });
 
