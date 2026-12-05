@@ -20,6 +20,7 @@ import type {
   PreflightResult,
   StampAssets,
   StampContext,
+  StampOptions,
   StampResult,
   StampWarning,
 } from '../core';
@@ -84,10 +85,16 @@ export function preflightMessage(pre: PreflightResult): string | null {
 }
 
 /**
- * Until the incremental save for signed PDFs lands (task 8.12, D14), a stamped signed PDF is fully
- * rewritten and its signature becomes invalid. 8.12 turns this on, and the warning changes with it.
+ * D14: a signed, unprotected PDF is saved as an incremental update, so the signed revision stays an
+ * exact prefix of the output. A protected PDF is not: it is unlocked, stamped and protected again,
+ * which rewrites the whole file and invalidates the signature (the warning says so).
+ *
+ * Hook for the password flow (tasks 8.13 and 8.15): once a protected PDF can be stamped, this must
+ * return false for it, and its stamp call must pass `{ incremental: false }` to `stampPdf`.
  */
-const SIGNED_SAVE_IS_INCREMENTAL = false;
+export function signedSaveIsIncremental(pre: PreflightResult): boolean {
+  return !pre.encrypted;
+}
 
 /** True when the PDF carries a digital signature or a certification. */
 export function isSignedPdf(pre: PreflightResult): boolean {
@@ -96,7 +103,7 @@ export function isSignedPdf(pre: PreflightResult): boolean {
 
 /** The signature warning for the stamp dialog, or null for an unsigned PDF. */
 export function signedWarningText(pre: PreflightResult): string | null {
-  return signatureWarning(pre.signatures, SIGNED_SAVE_IS_INCREMENTAL);
+  return signatureWarning(pre.signatures, signedSaveIsIncremental(pre));
 }
 
 /**
@@ -212,8 +219,9 @@ export function scanNote(scan: TextBoxScan | null): string | null {
   return scan ? incompleteCheckMessage(scan) : null;
 }
 
-export function runStamp(input: Uint8Array, prepared: PreparedStamp): Promise<StampResult> {
-  return stampPdf(input, prepared.kit, prepared.assets, prepared.ctx);
+/** `options.incremental` is left to `stampPdf`, which saves a signed or certified input incrementally. */
+export function runStamp(input: Uint8Array, prepared: PreparedStamp, options?: StampOptions): Promise<StampResult> {
+  return stampPdf(input, prepared.kit, prepared.assets, prepared.ctx, options);
 }
 
 export async function readPdf(app: App, file: TFile): Promise<Uint8Array> {

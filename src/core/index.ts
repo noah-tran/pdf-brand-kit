@@ -31,7 +31,8 @@ export { fillPlaceholders, resolveTitle } from './placeholders';
 export { toWinAnsi } from './winansi';
 
 // stamp.ts
-//   stampPdf(input: Uint8Array, kit: Kit, assets: StampAssets, ctx: StampContext): Promise<StampResult>
+//   stampPdf(input: Uint8Array, kit: Kit, assets: StampAssets, ctx: StampContext, options?: StampOptions): Promise<StampResult>
+//   (a signed or certified input is saved as an incremental update unless options.incremental is false; D14)
 //   preflight(input: Uint8Array): Promise<PreflightResult>   (encrypted?, page count, PDF Title metadata)
 //   UNREADABLE_PDF_MESSAGE: user-facing text for a PDF the strict loader rejects
 export { stampPdf, preflight, UNREADABLE_PDF_MESSAGE } from './stamp';

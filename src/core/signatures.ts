@@ -107,8 +107,8 @@ export function isSigned(info: SignatureInfo): boolean {
 /**
  * The warning the stamp dialog shows for a signed PDF; null for an unsigned one.
  * `incremental`: the stamp is saved as an incremental update after the signed revision (task 8.12,
- * D14), so the signed bytes stay a prefix of the output. Without it (a protected PDF, or any signed
- * PDF until 8.12 lands) the file is fully rewritten and the signature becomes invalid.
+ * D14), so the signed bytes stay a prefix of the output. Without it (a protected PDF) the file is
+ * fully rewritten and the signature becomes invalid.
  */
 export function signatureWarning(info: SignatureInfo, incremental: boolean): string | null {
   if (!isSigned(info)) return null;

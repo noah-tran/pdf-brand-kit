@@ -40,7 +40,7 @@ import {
 } from './page-plan';
 import { fillPlaceholders } from './placeholders';
 import { applyShrink, createShrinkState, planShrink, shrinkDestinations, shrinkReserves } from './shrink';
-import { NO_SIGNATURES, detectSignatures } from './signatures';
+import { NO_SIGNATURES, detectSignatures, isSigned } from './signatures';
 import type {
   Kit,
   KitFont,
@@ -48,6 +48,7 @@ import type {
   SignatureInfo,
   StampAssets,
   StampContext,
+  StampOptions,
   StampResult,
   StampWarning,
 } from './types';
@@ -173,22 +174,58 @@ export async function preflight(input: Uint8Array): Promise<PreflightResult> {
   }
 }
 
-export async function stampPdf(
-  input: Uint8Array,
-  kit: Kit,
-  assets: StampAssets,
-  ctx: StampContext,
-): Promise<StampResult> {
+/**
+ * Strict load, with the error mapping the dialog shows. `incremental` loads with change tracking
+ * (`forIncrementalUpdate`), so `save()` appends the changes and keeps the input bytes as a prefix.
+ */
+async function loadForStamp(input: Uint8Array, incremental: boolean): Promise<PDFDocument> {
   let doc: PDFDocument;
   try {
-    doc = await PDFDocument.load(input, LOAD_OPTIONS);
+    doc = await PDFDocument.load(input, incremental ? { ...LOAD_OPTIONS, forIncrementalUpdate: true } : LOAD_OPTIONS);
   } catch (e) {
     if (e instanceof EncryptedPDFError || (await isEncryptedPdf(input))) {
       throw new Error('This PDF is encrypted. Remove the password protection and try again.', { cause: e });
     }
     throw new Error(UNREADABLE_PDF_MESSAGE, { cause: e });
   }
+  // Checked on every load, so it covers the document that is actually stamped (also the reload with
+  // change tracking for signed inputs).
   if (lostEncryption(doc, input)) throw new Error(UNREADABLE_PDF_MESSAGE);
+  return doc;
+}
+
+/**
+ * True when the newest cross-reference section of the file is a classic `xref` table, false when it
+ * is a cross-reference stream (or cannot be told). The incremental update is written in the same
+ * form, so a file stays as readable for old tools as it was.
+ */
+export function usesClassicXref(input: Uint8Array): boolean {
+  const start = Math.max(0, input.length - 1024);
+  const tail = new TextDecoder('latin1').decode(input.subarray(start));
+  const at = tail.lastIndexOf('startxref');
+  if (at < 0) return false;
+  const offset = Number.parseInt(/^\s*(\d+)/.exec(tail.slice(at + 'startxref'.length))?.[1] ?? '', 10);
+  if (!Number.isFinite(offset) || offset >= input.length) return false;
+  return /^\s*xref/.test(new TextDecoder('latin1').decode(input.subarray(offset, offset + 16)));
+}
+
+export async function stampPdf(
+  input: Uint8Array,
+  kit: Kit,
+  assets: StampAssets,
+  ctx: StampContext,
+  options: StampOptions = {},
+): Promise<StampResult> {
+  // Incremental save (D14, TRD §5.5.5): `true` forces it, `false` forbids it (a protected input that
+  // was unlocked is rewritten, so its caller passes false) and undefined means "when the input is
+  // signed or certified". Unsigned inputs keep the full rewrite, byte for byte.
+  let incremental = options.incremental === true;
+  let doc = await loadForStamp(input, incremental);
+  if (options.incremental === undefined && isSigned(safeDetectSignatures(doc))) {
+    // The signed revision must stay an exact prefix of the output: parse again with change tracking.
+    incremental = true;
+    doc = await loadForStamp(input, true);
+  }
 
   const warnings: StampWarning[] = [];
   const warned = new Set<string>();
@@ -373,7 +410,9 @@ export async function stampPdf(
     });
   }
 
-  const bytes = await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
+  const bytes = incremental
+    ? await doc.save({ updateFieldAppearances: false, addDefaultPage: false, useObjectStreams: !usesClassicXref(input) })
+    : await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
   return { bytes, warnings };
 }
 
