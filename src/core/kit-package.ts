@@ -1,5 +1,5 @@
 // Single-file kit package (F8): pure (de)serialization. PURE.
-import { KIT_SCHEMA_VERSION, type KitPackage, type KitPackageFile } from './types';
+import { KIT_SCHEMA_VERSION, type Kit, type KitPackage, type KitPackageFile } from './types';
 
 export const MAX_PACKAGE_BYTES = 20 * 1024 * 1024;
 
@@ -175,4 +175,109 @@ export function importErrorMessage(error: string | null): string {
 /** Only files under `assets/` and `blocks/` may be written from a package. */
 export function isAllowedPackagePath(path: string): boolean {
   return path.startsWith('assets/') || path.startsWith('blocks/');
+}
+
+/** True for a file that is stored as text in a package (note blocks); everything else travels as base64. */
+export function isTextPackagePath(path: string): boolean {
+  return path.startsWith('blocks/') && /\.(md|txt)$/i.test(path);
+}
+
+type KitFileRefs = Pick<Kit, 'logo' | 'watermark-image' | 'letterhead' | 'letterhead-first'>;
+
+/** The files a kit refers to (logo, watermark image, letterheads), as paths relative to the kit folder. */
+export function kitFilePaths(kit: KitFileRefs): string[] {
+  const paths = [kit.logo, kit['watermark-image'], kit.letterhead, kit['letterhead-first']].filter((p) => p !== '');
+  return [...new Set(paths)];
+}
+
+/**
+ * The files the kit refers to that are not among `packaged` (paths relative to the kit folder).
+ * On export `packaged` is what goes into the package: a file outside `assets/` is left out, so the
+ * imported kit would not find it. On import it is the package's own file list.
+ */
+export function kitFilesNotPackaged(kit: KitFileRefs, packaged: Iterable<string>): string[] {
+  const have = new Set(packaged);
+  return kitFilePaths(kit).filter((p) => !have.has(p));
+}
+
+/** Files a kit refers to that an export leaves out, with the reason. */
+export interface LeftOutFiles {
+  /** Not under `assets/` or `blocks/`: an export never carries them. */
+  outside: string[];
+  /** Under `assets/` or `blocks/`, but not in the kit folder. */
+  missing: string[];
+}
+
+/** Splits the referenced files that are not among `packaged` by why they are not: wrong place, or not there. */
+export function kitFilesLeftOut(kit: KitFileRefs, packaged: Iterable<string>): LeftOutFiles {
+  const notPackaged = kitFilesNotPackaged(kit, packaged);
+  return {
+    outside: notPackaged.filter((p) => !isAllowedPackagePath(p)),
+    missing: notPackaged.filter((p) => isAllowedPackagePath(p)),
+  };
+}
+
+/** A file of a kit folder: its path relative to the kit folder and its bytes. */
+export interface KitFileBytes {
+  path: string;
+  data: Uint8Array;
+}
+
+/**
+ * The files of a kit folder as package entries: only what `isAllowedPackagePath` allows. Note blocks
+ * (`isTextPackagePath`) are stored as text, every other file, letterhead PDFs included, as base64.
+ * `encode` is the base64 encoder (the Obsidian layer passes the native one).
+ */
+export function filesToPackage(files: KitFileBytes[], encode: (data: Uint8Array) => string = bytesToBase64): KitPackageFile[] {
+  return files
+    .filter((f) => isAllowedPackagePath(f.path))
+    .map((f) =>
+      isTextPackagePath(f.path)
+        ? { path: f.path, text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(f.data) }
+        : { path: f.path, base64: encode(f.data) },
+    );
+}
+
+/** The files of a package that may be written into a kit folder, and how many were skipped. `decode` is the base64 decoder. */
+export function filesFromPackage(
+  files: KitPackageFile[],
+  decode: (base64: string) => Uint8Array = (b64) => {
+    const bytes = base64ToBytes(b64);
+    if (bytes === null) throw new Error('Invalid base64 data.');
+    return bytes;
+  },
+): { files: KitFileBytes[]; skipped: number } {
+  const allowed = files.filter((f) => isAllowedPackagePath(f.path));
+  return {
+    skipped: files.length - allowed.length,
+    files: allowed.map((f) => ({
+      path: f.path,
+      data: 'base64' in f ? decode(f.base64) : new TextEncoder().encode(f.text),
+    })),
+  };
+}
+
+const EXPORT_TOO_LARGE = 'This kit is too large to export (limit 20 MB).';
+
+/**
+ * The export of a kit: the package text, or why it cannot be exported. The package is checked with
+ * `unpackKit`, the importer's own check, so an export is refused exactly when its import would be:
+ * nothing is written that cannot be imported again.
+ */
+export function buildKitPackage(
+  kit: KitFileRefs,
+  frontmatter: Record<string, unknown>,
+  body: string,
+  files: KitFileBytes[],
+  encode?: (data: Uint8Array) => string,
+): { json: string | null; error: string | null; packaged: string[]; leftOut: LeftOutFiles } {
+  const entries = filesToPackage(files, encode);
+  const packaged = entries.map((f) => f.path);
+  const leftOut = kitFilesLeftOut(kit, packaged);
+  const json = packKit(frontmatter, body, entries);
+  const { error } = unpackKit(json);
+  if (error !== null) {
+    return { json: null, error: /too large/i.test(error) ? EXPORT_TOO_LARGE : `This kit cannot be exported: ${error}`, packaged, leftOut };
+  }
+  return { json, error: null, packaged, leftOut };
 }

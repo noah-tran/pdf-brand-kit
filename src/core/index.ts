@@ -130,7 +130,28 @@ export type { CoverState, FeatureState, PasswordStage, ProtectionRow, StartStage
 //   importErrorMessage(error): string   ("Not a brand kit file." for format errors; size/path errors stay specific)
 //   isAllowedPackagePath(path): boolean   (only assets/ and blocks/)
 //   isPackageSchemaSupported(kitSchema): boolean   (false for a schema newer than this plugin's)
-export { packKit, unpackKit, isPackageSchemaSupported, importErrorMessage, isAllowedPackagePath, MAX_PACKAGE_BYTES } from './kit-package';
+//   isTextPackagePath(path): boolean   (blocks/*.md and *.txt travel as text; every other file as base64, letterhead PDFs included)
+//   kitFilePaths(kit): string[]   (logo, watermark image and letterheads the kit refers to)
+//   kitFilesNotPackaged(kit, packaged): string[]   (referenced files missing from an export or an import)
+//   kitFilesLeftOut(kit, packaged): { outside, missing }   (why an export leaves a referenced file out)
+//   filesToPackage(files, encode?) / filesFromPackage(files, decode?): the file entries of an export and the files an import writes
+//   buildKitPackage(kit, frontmatter, body, files, encode?): { json, error, packaged, leftOut }   (an export is refused exactly when its import would be)
+export {
+  packKit,
+  unpackKit,
+  isPackageSchemaSupported,
+  importErrorMessage,
+  isAllowedPackagePath,
+  isTextPackagePath,
+  kitFilePaths,
+  kitFilesNotPackaged,
+  kitFilesLeftOut,
+  filesToPackage,
+  filesFromPackage,
+  buildKitPackage,
+  MAX_PACKAGE_BYTES,
+} from './kit-package';
+export type { KitFileBytes, LeftOutFiles } from './kit-package';
 
 // color.ts
 //   isHexColor(value: string): boolean
@@ -175,3 +196,9 @@ export type {
 //   The stamp embeds each template once (one Form XObject) and draws it on every page, under (default) or over the content.
 export { LETTERHEAD_ERROR_TEXT, inspectLetterhead, letterheadErrorText } from './letterhead';
 export type { LetterheadError, LetterheadInfo } from './letterhead';
+
+// letterhead-field.ts
+//   letterheadFieldState({ slot, path, fileFound, info }): { kind: 'empty' | 'reading' | 'ok' | 'error'; text }   (what a picker in the kit editor shows)
+//   formatLetterheadInfo(info): string   ("A4 portrait (210 × 297 mm), 1 page"); formatPageSize(widthPt, heightPt): string
+export { formatLetterheadInfo, formatPageSize, letterheadFieldState } from './letterhead-field';
+export type { LetterheadFieldInput, LetterheadFieldState, LetterheadSlot } from './letterhead-field';
