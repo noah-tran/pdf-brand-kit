@@ -203,6 +203,7 @@ export class StampModal extends Modal {
       t.onChange((v) => {
         if (this.syncingShrink) return;
         this.shrinkChoice = v;
+        this.gen++; // a refresh still running for the old value must not enable Stamp
         this.scheduleRefresh();
         this.setStampEnabled(false);
       });
