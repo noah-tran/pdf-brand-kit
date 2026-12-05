@@ -1,15 +1,13 @@
-import { FuzzySuggestModal, Modal, Setting, requireApiVersion } from 'obsidian';
+import { FuzzySuggestModal, Modal, Setting } from 'obsidian';
 import type { App, ButtonComponent } from 'obsidian';
 import { trackModal, untrackModal } from './modal-registry';
 
 /**
- * Styles a button as destructive. `setDestructive()` exists from Obsidian 1.13.0; there the deprecated
- * `setWarning()` equals `setDestructive().setCta()`, so both are called to keep the solid red look.
- * Older versions style such a button with the `mod-warning` class.
+ * Styles a button as destructive. The deprecated `setWarning()` equals `setDestructive().setCta()`,
+ * so both are called to keep the solid red look.
  */
 function markDestructive(button: ButtonComponent): void {
-  if (requireApiVersion('1.13.0')) button.setDestructive().setCta();
-  else button.buttonEl.addClass('mod-warning');
+  button.setDestructive().setCta();
 }
 
 class ListPickerModal<T> extends FuzzySuggestModal<T> {

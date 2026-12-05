@@ -22,6 +22,7 @@ How the plugin will be built: stack, architecture, kit schema, contracts, depend
 | Preview rendering | Obsidian's public `loadPdfJs()`; `pdfjs-dist` as **dev** dependency for types only | No second copy of pdf.js in the bundle. |
 | Tests | Vitest for the core (Node); fixture PDFs; `pdfjs-dist` for text-position checks (dev only, no page rendering) | Core is pure JS, testable outside Obsidian. |
 | Runtime | Obsidian desktop only for v0.1.0: `isDesktopOnly: true` (D10, decided by owner 2026-12-04, [ADR-0003](decisions/0003-desktop-only-first-release.md)). The code keeps its `Platform` guards and has no Node API, so mobile can be enabled later. | Core has no Node API. |
+| Minimum Obsidian | 1.13.0 (`minAppVersion`, [ADR-0005](decisions/0005-min-app-version-1-13.md)). The settings tab is declarative (`getSettingDefinitions()`) with no `display()` fallback, and destructive buttons use `setDestructive()`. | Both APIs are new in 1.13.0; no version checks needed. |
 | Storage | Vault files only | No network, no account. |
 
 ### 2.2 Architecture
@@ -242,7 +243,7 @@ Stamping behaviour (from the prototype):
 | Local core | Unit tests on the core | `npm test` (Node 22) |
 | Dev vault | Manual tests in Obsidian desktop | A test vault with the plugin symlinked into `.obsidian/plugins/<id>/` |
 | Mobile | Deferred until mobile support (D10) | Same vault synced to an iOS or Android device |
-| Release | Community directory | GitHub release with `main.js`, `manifest.json`, `styles.css` |
+| Release | Community directory | GitHub release with `main.js`, `manifest.json`, `styles.css`, built and attested by a GitHub Actions workflow on a tag push ([ADR-0006](decisions/0006-release-via-github-actions.md)) |
 
 ## 3. Dependencies
 

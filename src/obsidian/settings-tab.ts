@@ -6,7 +6,7 @@ import { confirm } from './pickers';
 import { DEFAULT_SETTINGS } from './settings';
 import { ensureFolder, errorMessage } from './vault-utils';
 
-/** Where the kits section draws its rows: a container (Obsidian before 1.13) or hosted inside the declarative list. */
+/** Where the kits section draws its rows: hosted inside the declarative list. */
 interface KitRows {
   /** Removes everything drawn so far. */
   reset(): void;
@@ -15,8 +15,7 @@ interface KitRows {
 }
 
 export class BrandKitSettingTab extends PluginSettingTab {
-  private kitsEl?: HTMLElement;
-  /** Set while the declarative kits section (Obsidian 1.13 and later) is on screen. */
+  /** Set while the kits section is on screen. */
   private hostedRows: KitRows | null = null;
   private renderToken = 0;
   private readonly refreshKits = debounce(() => void this.renderKits(), 400, true);
@@ -28,70 +27,9 @@ export class BrandKitSettingTab extends PluginSettingTab {
     super(app, plugin);
   }
 
-  override display(): void {
-    const { containerEl } = this;
-    containerEl.empty();
-
-    new Setting(containerEl)
-      .setName('Kits root folder')
-      .setDesc('Vault folder that holds one subfolder per brand kit.')
-      .addText((t) =>
-        t
-          .setPlaceholder(DEFAULT_SETTINGS.kitsRoot)
-          .setValue(this.plugin.settings.kitsRoot)
-          .onChange(async (value) => {
-            const cleaned = value.trim() === '' ? DEFAULT_SETTINGS.kitsRoot : normalizePath(value.trim());
-            this.plugin.settings.kitsRoot = cleaned;
-            await this.plugin.saveSettings();
-            this.refreshKits();
-          }),
-      );
-
-    this.kitsEl = containerEl.createDiv();
-    void this.renderKits();
-
-    this.addNewKitButtons(new Setting(containerEl).setName('New kit'), () => this.display());
-
-    new Setting(containerEl).setName('Behavior').setHeading();
-
-    new Setting(containerEl)
-      .setName('Output name suffix')
-      .setDesc('Added to the file name of a stamped PDF, for example "report (branded).pdf".')
-      .addText((t) =>
-        t
-          .setPlaceholder(DEFAULT_SETTINGS.outputSuffix)
-          .setValue(this.plugin.settings.outputSuffix)
-          .onChange(async (value) => {
-            this.plugin.settings.outputSuffix = value;
-            await this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName('Offer to stamp new PDFs')
-      .setDesc('When a PDF is created in the vault, show a notice that offers to stamp it.')
-      .addToggle((t) =>
-        t.setValue(this.plugin.settings.offerToStampNewPdfs).onChange(async (value) => {
-          this.plugin.settings.offerToStampNewPdfs = value;
-          await this.plugin.saveSettings();
-        }),
-      );
-
-    new Setting(containerEl)
-      .setName('Allow overwriting the original')
-      .setDesc('Adds an "Overwrite original" switch to the stamp dialog. The original PDF is replaced and cannot be restored by this plugin.')
-      .addToggle((t) =>
-        t.setValue(this.plugin.settings.allowOverwrite).onChange(async (value) => {
-          this.plugin.settings.allowOverwrite = value;
-          await this.plugin.saveSettings();
-        }),
-      );
-  }
-
   /**
-   * Declarative settings for Obsidian 1.13 and later (searchable in Settings). Obsidian does not call
-   * display() when this returns items; display() stays as the fallback for older versions. The same
-   * settings, labels and order as display().
+   * Declarative settings (Obsidian 1.13 and later), searchable in Settings. Obsidian renders the tab
+   * from these definitions and does not call display(), so the tab does not implement it.
    */
   override getSettingDefinitions(): SettingDefinitionItem[] {
     return [
@@ -136,7 +74,7 @@ export class BrandKitSettingTab extends PluginSettingTab {
     ];
   }
 
-  /** Values are read from `plugin.settings` (the default); writes go through here to keep the side effects of display(). */
+  /** Values are read from `plugin.settings` (the default); writes go through here to refresh the kits list when the root folder changes. */
   override async setControlValue(key: string, value: unknown): Promise<void> {
     const settings = this.plugin.settings;
     switch (key) {
@@ -212,18 +150,12 @@ export class BrandKitSettingTab extends PluginSettingTab {
     };
   }
 
-  /** Called after a kit was created or imported. */
-  private refreshAfterKitChange(): void {
-    if (this.hostedRows) void this.renderKits();
-    else this.display();
-  }
-
   private async renderKits(): Promise<void> {
     const token = ++this.renderToken;
     const store = this.plugin.store;
     const kits = await store.list();
     if (token !== this.renderToken) return;
-    const rows = this.hostedRows ?? this.containerRows();
+    const rows = this.hostedRows;
     if (!rows) return;
     rows.reset();
 
@@ -253,7 +185,7 @@ export class BrandKitSettingTab extends PluginSettingTab {
           b
             .setButtonText('Create your first kit')
             .setCta()
-            .onClick(() => void this.plugin.createKitFlow(() => this.refreshAfterKitChange())),
+            .onClick(() => void this.plugin.createKitFlow(() => void this.renderKits())),
         );
       return;
     }
@@ -339,12 +271,5 @@ export class BrandKitSettingTab extends PluginSettingTab {
           }),
       );
     }
-  }
-
-  /** Rows drawn into the container made by display() (Obsidian before 1.13). */
-  private containerRows(): KitRows | null {
-    const el = this.kitsEl;
-    if (!el) return null;
-    return { reset: () => el.empty(), next: () => new Setting(el) };
   }
 }
