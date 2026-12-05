@@ -415,11 +415,11 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.13
 - **Scope / files:** `src/core/encryption.ts`, `test/encryption.test.ts`
 - **Acceptance criteria:**
-  - [ ] The output of `protectPdf` opens in pdf.js with the user password (or with none when the user password is empty), shows Title, bookmark titles, link URIs and named destinations correctly, keeps the permission bits, and reloads strictly in the library with the password; without a password it does not open.
-  - [ ] The random owner password differs on every call and never appears in errors or in the output's metadata.
-  - [ ] The `/Contents` string of a signature dictionary stays unencrypted.
-  - [ ] A failing self-check throws (forced in a test).
-  - [ ] Round trip unlock → stamp → protect on every encrypted fixture.
+  - [x] The output of `protectPdf` opens in pdf.js with the user password (or with none when the user password is empty), shows Title, bookmark titles, link URIs and named destinations correctly, keeps the permission bits, and reloads strictly in the library with the password; without a password it does not open.
+  - [x] The random owner password differs on every call and never appears in errors or in the output's metadata.
+  - [x] Every string in the output is encrypted, including the `/Contents` of a signature dictionary (no exemption; owner decision 2026-12-05). A reload with the password returns the exact bytes.
+  - [x] A failing self-check throws (forced in a test).
+  - [x] Round trip unlock → stamp → protect on every encrypted fixture.
 - **Verification:** `npm test -- encryption`
 
 #### Task 8.15: Password flow in the stamp dialog

@@ -44,10 +44,40 @@ export { detectSignatures, isSigned, signatureWarning, SIGNED_OVERWRITE_NOTE, NO
 
 // encryption.ts
 //   inspectEncryption(input: Uint8Array): Promise<EncryptionInfo | null>   (null: not encrypted; never needs a password)
-//   unlockPdf(input: Uint8Array, password: string): Promise<UnlockResult>   (never throws; the result never holds the password)
+//   unlockPdf(input: Uint8Array, password: string): Promise<UnlockResult>   (never throws; the result never holds the password;
+//     on success `passwordKind` is 'user' | 'owner' (which password was typed) or 'none' for an unencrypted file)
 //   unsupportedEncryptionInfo(): EncryptionInfo   (nothing known, nothing allowed)
-export { inspectEncryption, unlockPdf, unsupportedEncryptionInfo } from './encryption';
-export type { EncryptionInfo, PdfPermissions, UnlockFailure, UnlockResult } from './encryption';
+//   protectPdf(plain: Uint8Array, protection: OutputProtection): Promise<Uint8Array>   (AES-256, always a full rewrite, read back before it returns;
+//     throws ProtectPdfError with a fixed message and a reason, never the password or a library message)
+//   outputProtectionFor(source: EncryptionInfo, typedPassword: string, passwordKind: PasswordKind, newOpenPassword?: string): ProtectionPlan
+//     (D12: refuse when changes are forbidden, else keep every permission; an owner password typed for a source that has a user
+//     password needs a new open password, else the plan is 'needs-open-password'; one equal to the owner password is 'open-password-is-owner')
+//   mayDropProtection(source: EncryptionInfo): boolean   (D12: only when the source denies nothing)
+//   featurePermissions(source: EncryptionInfo | null): { stamp: boolean; shrink: boolean; cover: boolean }
+//     (stamp needs modify; shrink also annotate; cover also assemble; null = not encrypted = everything; unsupported = nothing)
+export {
+  MODIFY_DENIED_MESSAGE,
+  PDFA_PROTECT_MESSAGE,
+  ProtectPdfError,
+  featurePermissions,
+  inspectEncryption,
+  mayDropProtection,
+  outputProtectionFor,
+  protectPdf,
+  unlockPdf,
+  unsupportedEncryptionInfo,
+} from './encryption';
+export type {
+  EncryptionInfo,
+  FeaturePermissions,
+  OutputProtection,
+  PasswordKind,
+  PdfPermissions,
+  ProtectFailure,
+  ProtectionPlan,
+  UnlockFailure,
+  UnlockResult,
+} from './encryption';
 
 // kit-package.ts
 //   packKit(kit: Record<string, unknown>, body: string, files: KitPackageFile[]): string   (JSON text)
