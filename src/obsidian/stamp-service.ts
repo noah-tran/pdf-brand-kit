@@ -163,6 +163,15 @@ export async function prepareStamp(
 }
 
 /**
+ * The same stamp with shrink forced on or off (the dialog's per-stamp toggle). The stamp, the
+ * preview and the overlap check all read the kit's shrink-content value, so they stay in step.
+ */
+export function withShrink(prepared: PreparedStamp, shrink: boolean): PreparedStamp {
+  if (prepared.kit['shrink-content'] === shrink) return prepared;
+  return { ...prepared, kit: { ...prepared.kit, 'shrink-content': shrink } };
+}
+
+/**
  * Text boxes of the input's pages for the overlap check, read within the time budget (D20);
  * null when they cannot be read, which skips the check.
  */
@@ -186,7 +195,8 @@ function overlapKit(prepared: PreparedStamp): Kit {
 
 /**
  * Overlap warnings for a prepared kit on the pages that were read: one per band, with the
- * pages listed. Any failure skips the check.
+ * pages listed. With shrink on (kit, note or dialog toggle) the boxes are mapped with the shrink
+ * map first. Any failure skips the check.
  */
 export function overlapWarnings(prepared: PreparedStamp, scan: TextBoxScan | null): StampWarning[] {
   if (!scan) return [];
