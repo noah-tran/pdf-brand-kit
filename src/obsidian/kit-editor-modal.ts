@@ -36,7 +36,8 @@ type BoolKey =
   | 'watermark'
   | 'first-page-header'
   | 'first-page-footer'
-  | 'first-page-number';
+  | 'first-page-number'
+  | 'mirror-even-pages';
 type ColorKey = 'color-primary' | 'color-secondary' | 'watermark-color';
 
 const FONT_LABELS: Record<KitFont, string> = {
@@ -191,6 +192,14 @@ export class KitEditorModal extends Modal {
     this.toggleField(el, 'first-page-header', 'Show header on page 1');
     this.toggleField(el, 'first-page-footer', 'Show footer on page 1');
     this.toggleField(el, 'first-page-number', 'Show page number on page 1');
+
+    this.heading(el, 'Pages');
+    this.toggleField(
+      el,
+      'mirror-even-pages',
+      'Mirror left and right on even pages',
+      'On even pages, the left and right text, the logo and the side bands swap sides. Center text does not change.',
+    );
 
     this.summaryEl = el.createDiv({ cls: 'pdf-brand-kit-error pdf-brand-kit-summary' });
     new Setting(el)
