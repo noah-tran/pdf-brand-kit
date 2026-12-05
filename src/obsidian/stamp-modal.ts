@@ -7,13 +7,12 @@ import {
   SIGNED_OVERWRITE_NOTE,
   SubmitGuard,
   checkPasswordInput,
-  featurePermissions,
+  coverState,
   featureState,
   keepsProtection,
   overwriteRule,
   preflight,
   protectionRow,
-  restrictKit,
   splitPageListMessage,
   stageAfterNewPassword,
   stageAfterUnlock,
@@ -90,6 +89,8 @@ export class StampModal extends Modal {
   private step: SecretStep | null = null;
   /** The owner allows shrinking (D29); without it the toggle is off, disabled and noted. */
   private shrinkAllowed = true;
+  /** Pages the stamp puts in front of the PDF (1 with a cover, from the kit after restrictKit); the preview pager adds it. */
+  private coverPages = 0;
   private info: NoteInfo = { note: null, properties: {}, title: null };
   private pdfBase: string;
   private prepared: PreparedStamp | null = null;
@@ -116,6 +117,7 @@ export class StampModal extends Modal {
 
   private stepEl!: HTMLElement;
   private sourceEl!: HTMLElement;
+  private coverEl!: HTMLElement;
   private messageEl!: HTMLElement;
   private statusEl!: HTMLElement;
   private warningsEl!: HTMLElement;
@@ -456,6 +458,9 @@ export class StampModal extends Modal {
       });
     });
 
+    // "Adds a cover page": filled in by refresh() from the resolved kit (kit file, note overrides, D29).
+    this.coverEl = el.createDiv({ cls: 'pdf-brand-kit-muted pdf-brand-kit-hidden' });
+
     if (this.plugin.settings.allowOverwrite && this.source.kind === 'vault' && isVaultFile(this.app, this.source.file)) {
       const rule = overwriteRule({ protectedSource: this.protectedSource !== null, signed: this.isSigned() }, SIGNED_OVERWRITE_NOTE);
       if (rule.disabled) {
@@ -560,6 +565,8 @@ export class StampModal extends Modal {
     } catch (e) {
       if (stale()) return;
       this.preview.reset();
+      this.coverPages = 0;
+      this.coverEl.addClass('pdf-brand-kit-hidden'); // no resolved kit, so no cover claim
       this.addWarning(`Could not load this kit: ${errorMessage(e)}`, true);
       return;
     }
@@ -574,15 +581,19 @@ export class StampModal extends Modal {
       this.syncingShrink = false;
     }
     prepared = withShrink(prepared, shrink);
-    // Cover hook (task 9.3): `features.coverAllowed` / `restrictKit` already switch the kit's cover off for
-    // a source whose owner forbids inserting pages, and the note says so. 9.3 adds the cover itself.
+    // Cover (D29): `coverState` switches the kit's cover off for a source whose owner forbids inserting
+    // pages (the same `restrictKit` the stamp service applies), says so in a note, and claims "Adds a
+    // cover page" only for a cover that is really stamped. It is read from the kit after the note overrides.
     const source = this.protectedSource;
-    const features = featureState(source?.info ?? null, prepared.kit);
-    if (source) prepared = { ...prepared, kit: restrictKit(prepared.kit, featurePermissions(source.info)) };
+    const cover = coverState(source?.info ?? null, prepared.kit);
+    if (source) prepared = { ...prepared, kit: cover.kit };
+    this.coverPages = cover.coverPages;
+    this.coverEl.setText(cover.line ?? '');
+    this.coverEl.toggleClass('pdf-brand-kit-hidden', cover.line === null);
     this.prepared = prepared;
     this.sourceEl.setText(this.describeSource());
     for (const note of prepared.notes) this.addWarning(note, false);
-    if (features.coverNote) this.addWarning(features.coverNote, false);
+    if (cover.note) this.addWarning(cover.note, false);
 
     if (prepared.errors.length > 0) {
       this.preview.reset();
@@ -630,8 +641,9 @@ export class StampModal extends Modal {
     }
 
     // Opens the stamped bytes once; any page is drawn on request. Never rejects and never blocks Stamp.
-    // 0 cover pages for now: task 9.4 passes `prepared.kit.cover ? 1 : 0` once the cover (9.3) lands.
-    const previewDone = this.preview.show(result.bytes, 0, stale);
+    // The cover pushes every page of the PDF back by one; warning page numbers stay the PDF's own and
+    // the pager adds the offset. It comes from the kit after `restrictKit`, so it matches the stamped bytes.
+    const previewDone = this.preview.show(result.bytes, this.coverPages, stale);
     await scanReady;
     if (stale()) return;
     this.showOverlap(prepared);
