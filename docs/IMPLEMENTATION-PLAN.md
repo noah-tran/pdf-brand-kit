@@ -451,7 +451,7 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.7, 8.14
 - **Scope / files:** `test/perf.test.ts` (new), `test/helpers/fixtures.ts`
 - **Acceptance criteria:**
-  - [ ] Generated 20- and 200-page fixtures; budgets of TRD §5.7 for the milestone A features and for unlock, stamp and protect; timings printed; part of `npm test`.
+  - [x] Generated 20- and 200-page fixtures; budgets of TRD §5.7 for the milestone A features and for unlock, stamp and protect; timings printed; part of `npm test`.
 - **Verification:** `npm test -- perf`
 
 #### Task 8.18: Real-world PDF pass for milestone A

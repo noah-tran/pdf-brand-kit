@@ -2,21 +2,33 @@ import { Notice, Platform } from 'obsidian';
 import type { TFile } from 'obsidian';
 import type { App } from 'obsidian';
 import {
+  MODIFY_DENIED_MESSAGE,
+  PROTECT_FAILED_MESSAGE,
+  ProtectPdfError,
   UNREADABLE_PDF_MESSAGE,
   applyNoteOverrides,
+  featurePermissions,
   findBandOverlaps,
   isSigned,
   incompleteCheckMessage,
+  keepsProtection,
   kitDrawsBands,
+  outputProtectionFor,
   preflight,
+  protectFailureMessage,
+  protectPdf,
   resolveTitle,
+  restrictKit,
+  resultNoticeText,
   signatureWarning,
   stampPdf,
   validateKit,
 } from '../core';
 import type {
+  EncryptionInfo,
   FieldError,
   Kit,
+  PasswordKind,
   PreflightResult,
   StampAssets,
   StampContext,
@@ -77,11 +89,38 @@ export interface PreparedStamp {
   notes: string[];
 }
 
-/** User-facing message for a PDF that cannot be stamped, or null if it is fine. */
+/**
+ * User-facing message for a PDF that cannot be read, or null if it is fine. A password-protected PDF
+ * is not a problem here: the dialog's password step (Flow 7) handles it, so it never gets a message.
+ */
 export function preflightMessage(pre: PreflightResult): string | null {
-  if (pre.encrypted) return 'This PDF is password-protected.';
-  if (pre.error !== null) return UNREADABLE_PDF_MESSAGE;
-  return null;
+  return pre.error !== null ? UNREADABLE_PDF_MESSAGE : null;
+}
+
+/**
+ * A password-protected source after it was unlocked (Flow 7). Held in the dialog's memory only and
+ * dropped when it closes; pdf.js and the preview never receive the password.
+ */
+export interface ProtectedSource {
+  info: EncryptionInfo;
+  /** What the user typed to unlock (`''` for a file with owner restrictions only). */
+  password: string;
+  /** Which password it was (D28); the owner password is never handed on as the copy's open password. */
+  passwordKind: PasswordKind;
+  /** D28: the open password chosen for the copy after the owner password was typed. */
+  newOpenPassword: string | null;
+}
+
+/**
+ * Preflight of the unlocked bytes, for the dialog of a protected PDF: page count, Title and, above
+ * all, `detectSignatures` run on the unlocked file, so a signed and protected PDF still gets the signed
+ * warning. It stays `encrypted: true` with the source's `encryption`, which is what makes that warning
+ * say "makes the signature invalid" (the output is a full rewrite, see `signedSaveIsIncremental`).
+ */
+export async function preflightUnlocked(unlocked: Uint8Array, info: EncryptionInfo): Promise<PreflightResult> {
+  const inner = await preflight(unlocked);
+  const error = inner.error ?? (inner.encrypted ? UNREADABLE_PDF_MESSAGE : null);
+  return { ...inner, encrypted: true, encryption: info, error };
 }
 
 /**
@@ -89,8 +128,8 @@ export function preflightMessage(pre: PreflightResult): string | null {
  * exact prefix of the output. A protected PDF is not: it is unlocked, stamped and protected again,
  * which rewrites the whole file and invalidates the signature (the warning says so).
  *
- * Hook for the password flow (tasks 8.13 and 8.15): once a protected PDF can be stamped, this must
- * return false for it, and its stamp call must pass `{ incremental: false }` to `stampPdf`.
+ * `pre.encrypted` stays true for an unlocked PDF (`preflightUnlocked`), so this is false for it, and
+ * `stampUnlocked` passes `{ incremental: false }` to `stampPdf`.
  */
 export function signedSaveIsIncremental(pre: PreflightResult): boolean {
   return !pre.encrypted;
@@ -224,6 +263,41 @@ export function runStamp(input: Uint8Array, prepared: PreparedStamp, options?: S
   return stampPdf(input, prepared.kit, prepared.assets, prepared.ctx, options);
 }
 
+/**
+ * Stamps the bytes the dialog works on: the PDF itself, or the unlocked copy of a protected one. The
+ * result is never protected (the preview reads it); `protectStamped` does that at write time.
+ *
+ * For a protected source this is where the owner's permissions are enforced, whatever the dialog
+ * shows (D12, D29): no stamp without modify, no shrink without annotate, no cover without assemble.
+ * It is always a full rewrite (`incremental: false`): the unlocked bytes are not the file that was signed.
+ */
+export function stampUnlocked(input: Uint8Array, prepared: PreparedStamp, source: ProtectedSource | null): Promise<StampResult> {
+  if (!source) return runStamp(input, prepared);
+  const perms = featurePermissions(source.info);
+  if (!perms.stamp) return Promise.reject(new Error(MODIFY_DENIED_MESSAGE));
+  return runStamp(input, { ...prepared, kit: restrictKit(prepared.kit, perms) }, { incremental: false });
+}
+
+/**
+ * Stamped bytes, keep protection?, `protectPdf` (TRD §5.5.4). The plan comes only from
+ * `outputProtectionFor`, so the owner password never becomes the copy's open password and every
+ * restriction is kept. Throws `ProtectPdfError` with a fixed message and no password; the caller
+ * writes nothing then. Without protection (the toggle is off and allowed) the bytes come back as they are.
+ */
+export async function protectStamped(stamped: Uint8Array, source: ProtectedSource, keep: boolean): Promise<Uint8Array> {
+  if (!keepsProtection(source.info, keep)) return stamped;
+  const plan = outputProtectionFor(source.info, source.password, source.passwordKind, source.newOpenPassword ?? undefined);
+  if (!plan.ok) throw new ProtectPdfError('input', PROTECT_FAILED_MESSAGE);
+  try {
+    return await protectPdf(stamped, plan.protection);
+  } catch (e) {
+    // APP-FLOW §2.6: one approved sentence (the PDF/A refusal adds why); the core's own text and any
+    // library message are never shown.
+    const reason = e instanceof ProtectPdfError ? e.reason : 'failed';
+    throw new ProtectPdfError(reason, protectFailureMessage(e instanceof ProtectPdfError ? e : { message: '' }));
+  }
+}
+
 export async function readPdf(app: App, file: TFile): Promise<Uint8Array> {
   return new Uint8Array(await app.vault.readBinary(file));
 }
@@ -312,14 +386,14 @@ export function defaultOutputName(plugin: BrandKitPlugin, baseName: string): str
  * Never throws: the file is already written, so a problem here must not be reported as a failed stamp.
  * The notice hides itself after 12 s (Obsidian's own timer; no timer of ours to clean up).
  */
-export function announceResult(plugin: BrandKitPlugin, file: TFile, warnings: string[]): void {
+export function announceResult(plugin: BrandKitPlugin, file: TFile, warnings: string[], protectedCopy = false): void {
   let notice: Notice | null = null;
   try {
     const shown = new Notice('', 12000);
     notice = shown;
     const box = shown.messageEl;
     box.empty();
-    box.createDiv({ text: `Stamped → ${file.name}` });
+    box.createDiv({ text: resultNoticeText(file.name, protectedCopy) });
     for (const w of warnings.slice(0, 4)) {
       box.createDiv({ text: w, cls: 'pdf-brand-kit-notice-warning' });
     }
@@ -335,7 +409,7 @@ export function announceResult(plugin: BrandKitPlugin, file: TFile, warnings: st
   } catch {
     try {
       notice?.hide();
-      new Notice(`Stamped → ${file.name}`);
+      new Notice(resultNoticeText(file.name, protectedCopy));
     } catch {
       // Nothing more can be shown; the stamped file exists.
     }
@@ -358,8 +432,9 @@ export async function quickStamp(plugin: BrandKitPlugin, pdf: TFile, kitId: stri
       new Notice(problem);
       return;
     }
-    // A signed PDF always goes through the dialog: the user must confirm "Stamp anyway".
-    if (isSignedPdf(pre)) {
+    // A protected PDF always goes through the dialog: it needs its password (Flow 7), which is never
+    // asked for or kept here. A signed PDF does too: the user must confirm "Stamp anyway".
+    if (pre.encrypted || isSignedPdf(pre)) {
       progress.hide();
       plugin.stampPdfFile(pdf);
       return;
