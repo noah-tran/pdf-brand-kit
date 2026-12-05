@@ -17,6 +17,12 @@ A running try-and-fail log recorded during development and **Stage 7 (Post-relea
 
 <!-- Add newest entries at the top -->
 
+### 2026-12-05 — /Perms of an AES-256 file is never checked by the library
+
+- **What we tried:** trust the permissions that the password load reports for a revision 6 file, because the password is right and the file opens.
+- **What happened:** an AES-256 file carries its permission flags twice: in `/P` (plain) and sealed in `/Perms` (one AES block under the file key, flags in bytes 0 to 3, the marker "adb" in bytes 9 to 11). The library only reads `/P`, so an edit of `/P` (granting modify, say) was believed, even though the standard says a reader must compare the two. Neither password nor structure reveals the edit.
+- **What we do now:** `unlockPdf` decrypts `/Perms` with the file key (Web Crypto, AES-CBC with a zero IV, one block) and refuses the file as `damaged` when bytes 0 to 3 differ from `/P` (little-endian, signed) or the marker is wrong. Revision 6 only; a missing, short or unreadable `/Perms` also counts as damaged. Tests cover a tampered `/P` in both directions, a changed, removed and short block, each marker byte on its own, an untouched file with either password, and our own `protectPdf` output. Wrong markers in tests must differ from "adb" in a single byte each, or a dropped byte check survives. Revision 5 (the withdrawn draft) is not checked. If Web Crypto is missing or throws, the check is skipped (fail open), which is a known caveat.
+
 ### 2026-12-05 — The dictionary of a cross-reference stream is decrypted too (workaround A, second half)
 
 - **What we tried:** workaround A restored the trailer's `/ID` and `/Info` from the raw pass only when the decrypting parse had dropped them, which is what happens when the cross-reference stream is compressed and its payload no longer decodes.

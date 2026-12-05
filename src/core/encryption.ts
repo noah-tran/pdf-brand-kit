@@ -658,6 +658,72 @@ async function matchesUserPassword(entry: PDFDict, raw: PDFDocument, password: s
 }
 
 /**
+ * AES-CBC without padding, the decrypting direction. Web Crypto only decrypts with PKCS#7 padding, so
+ * a block that decrypts to a full block of padding is appended (it is the encryption of that padding
+ * block with the last cipher block as the IV) and drops out again. `data` is whole blocks.
+ */
+async function aesCbcDecryptNoPadding(subtle: SubtleCrypto, key: Uint8Array, iv: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
+  const cryptoKey = await subtle.importKey('raw', new Uint8Array(key), 'AES-CBC', false, ['encrypt', 'decrypt']);
+  const padding = new Uint8Array(16).fill(16);
+  const closing = new Uint8Array(await subtle.encrypt({ name: 'AES-CBC', iv: new Uint8Array(data.subarray(data.length - 16)) }, cryptoKey, padding)).subarray(0, 16);
+  return new Uint8Array(await subtle.decrypt({ name: 'AES-CBC', iv: new Uint8Array(iv) }, cryptoKey, new Uint8Array(concatBytes(data, closing))));
+}
+
+/**
+ * The 32-byte file key of a revision 6 file (ISO 32000-2 Algorithm 2.A): the typed password has to
+ * be the user password (it matches /U, the file key is /UE decrypted) or the owner password (it
+ * matches /O, the file key is /OE decrypted). undefined when it is neither, or the entries are odd.
+ */
+async function fileKeyRevision6(subtle: SubtleCrypto, entry: PDFDict, password: Uint8Array): Promise<Uint8Array | undefined> {
+  const user = entryBytes(entry, 'U');
+  const owner = entryBytes(entry, 'O');
+  const userKey = entryBytes(entry, 'UE');
+  const ownerKey = entryBytes(entry, 'OE');
+  if (!user || !owner || !userKey || !ownerKey || user.length < 48 || owner.length < 48 || userKey.length < 32 || ownerKey.length < 32) return undefined;
+  const pw = password.subarray(0, 127);
+  const none = new Uint8Array(0);
+  const zeros = new Uint8Array(16);
+  if (sameBytes(await hashRevision6(subtle, pw, concatBytes(pw, user.subarray(32, 40)), none), user.subarray(0, 32))) {
+    const intermediate = await hashRevision6(subtle, pw, concatBytes(pw, user.subarray(40, 48)), none);
+    return aesCbcDecryptNoPadding(subtle, intermediate, zeros, userKey.subarray(0, 32));
+  }
+  const user48 = user.subarray(0, 48);
+  if (sameBytes(await hashRevision6(subtle, pw, concatBytes(pw, owner.subarray(32, 40), user48), user48), owner.subarray(0, 32))) {
+    const intermediate = await hashRevision6(subtle, pw, concatBytes(pw, owner.subarray(40, 48), user48), user48);
+    return aesCbcDecryptNoPadding(subtle, intermediate, zeros, ownerKey.subarray(0, 32));
+  }
+  return undefined;
+}
+
+/**
+ * Revision 6 authenticates the permissions: /Perms is the permission flags, the marker "adb" and the
+ * metadata flag in one AES block under the file key (ISO 32000-2 Algorithm 13). The library never
+ * looks at it, so an edited /P (granting modify, say) would be believed. The block must decrypt
+ * to the same flags as /P (a little-endian 32-bit integer in its first four bytes) and carry the
+ * marker. Files of other revisions have no /Perms. A revision 6 file whose /Perms is missing, whose
+ * password matches neither /U nor /O, or whose block disagrees with /P fails the check. An environment
+ * where Web Crypto is missing or throws cannot run it, and then the check is skipped (the same
+ * environment degrades `classifyPassword` the same way); no file content can cause that.
+ */
+async function permissionsAreAuthentic(entry: PDFDict, password: string): Promise<boolean> {
+  if (entryNumber(entry, 'V') !== 5 || entryNumber(entry, 'R') !== 6) return true;
+  const subtle = typeof crypto === 'undefined' ? undefined : crypto.subtle;
+  if (!subtle) return true;
+  const flags = entryNumber(entry, 'P');
+  const perms = entryBytes(entry, 'Perms');
+  if (flags === undefined || !perms || perms.length !== 16) return false;
+  try {
+    const key = await fileKeyRevision6(subtle, entry, utf8Bytes(password));
+    if (!key || key.length !== 32) return false;
+    const block = await aesCbcDecryptNoPadding(subtle, key, new Uint8Array(16), perms);
+    const stored = new DataView(block.buffer, block.byteOffset, 16).getInt32(0, true);
+    return stored === (flags | 0) && block[9] === 0x61 && block[10] === 0x64 && block[11] === 0x62; // "adb"
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Which password the library just accepted. `user` only when the password is shown to match /U;
  * anything else it accepted can only be the owner password, so /O is not recomputed (it could not
  * change the answer). When the check cannot run (no Web Crypto for revisions 5 and 6, an odd
@@ -774,6 +840,8 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
   const doc = loaded.doc;
   if (hasCryptFilterStream(doc)) return { ok: false, reason: 'unsupported' };
   repairDecryptedLiterals(doc, raw);
+  // An edited /P on a revision 6 file would otherwise be believed: the library does not check /Perms.
+  if (!(await permissionsAreAuthentic(entry, password))) return { ok: false, reason: 'damaged' };
   const passwordKind = await classifyPassword(entry, raw, password);
 
   // /EncryptMetadata only exists from V 4; below that the library's decryption of the XMP is right.

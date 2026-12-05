@@ -1,7 +1,7 @@
 // Which password was typed: user or owner (task 8.14, owner decision B). Every revision the plugin
 // reads, each with the user and the owner password. The expected answer is known by construction
 // (the fixture says which password it was given); the unlock itself is the library's.
-import { createCipheriv, createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { inspect } from 'node:util';
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFBool } from '@cantoo/pdf-lib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +15,23 @@ async function kindOf(input: Uint8Array, password: string): Promise<string> {
   const result = await unlockPdf(input, password);
   if (!result.ok) return `failed: ${result.reason}`;
   return result.passwordKind;
+}
+
+/** ISO 32000-2 Algorithm 2.B, written again with node:crypto (the code under test uses Web Crypto). */
+function hashRevision6(password: Uint8Array, input: Uint8Array, user: Uint8Array): Uint8Array {
+  const sha = (bits: string, data: Uint8Array): Uint8Array => new Uint8Array(createHash(bits).update(data).digest());
+  let k = sha('sha256', input);
+  let last = 0;
+  for (let round = 0; round < 64 || last > round - 32; round++) {
+    const unit = Buffer.concat([password, k, user]);
+    const cipher = createCipheriv('aes-128-cbc', k.subarray(0, 16), k.subarray(16, 32));
+    cipher.setAutoPadding(false);
+    const e = new Uint8Array(Buffer.concat([cipher.update(Buffer.concat(Array(64).fill(unit))), cipher.final()]));
+    const remainder = e.subarray(0, 16).reduce((sum, b) => sum + b, 0) % 3;
+    k = sha(remainder === 0 ? 'sha256' : remainder === 1 ? 'sha384' : 'sha512', e);
+    last = e[e.length - 1]!;
+  }
+  return k.subarray(0, 32);
 }
 
 function failureOf(result: UnlockResult): string {
@@ -191,6 +208,20 @@ describe('unlockPdf: the password kind of files the library cannot make', () => 
     const dict = encryptDict(doc);
     dict.set(PDFName.of('U'), PDFHexString.of('e0eb63408d578db5a3545ec9060b69b08fbe7a6962a317137b6b384fb01aab5c' + '0000000000000016' + '0000000000000000'));
     dict.set(PDFName.of('UE'), PDFHexString.of('00'.repeat(32)));
+    // The file key is /UE decrypted under the hash of the key salt (all zero here), and /Perms must be
+    // authentic under it (unlock checks that), so the fixture seals a matching /Perms with node:crypto.
+    const password = new TextEncoder().encode('user-r6');
+    const intermediate = hashRevision6(password, new Uint8Array([...password, ...new Uint8Array(8)]), new Uint8Array(0));
+    const decipher = createDecipheriv('aes-256-cbc', intermediate, new Uint8Array(16));
+    decipher.setAutoPadding(false);
+    const fileKey = new Uint8Array(Buffer.concat([decipher.update(new Uint8Array(32)), decipher.final()]));
+    const flags = dict.lookup(PDFName.of('P'), PDFNumber).asNumber() | 0;
+    const block = new Uint8Array(16);
+    new DataView(block.buffer).setInt32(0, flags, true);
+    block.set([0xff, 0xff, 0xff, 0xff, 0x54, 0x61, 0x64, 0x62], 4);
+    const perms = createCipheriv('aes-256-ecb', fileKey, null);
+    perms.setAutoPadding(false);
+    dict.set(PDFName.of('Perms'), PDFHexString.of(hex(new Uint8Array(Buffer.concat([perms.update(block), perms.final()])))));
     const input = await doc.save({ useObjectStreams: false });
 
     expect(await kindOf(input, 'user-r6')).toBe('user');
