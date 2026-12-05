@@ -19,10 +19,15 @@ interface PdfViewport {
   height: number;
   transform: number[];
 }
+interface PdfRenderTask {
+  promise: Promise<void>;
+  /** Stops a running render; its promise then rejects. */
+  cancel?(): void;
+}
 interface PdfPage {
   getViewport(options: { scale: number }): PdfViewport;
   getTextContent(): Promise<{ items: unknown[] }>;
-  render(options: { canvasContext: CanvasRenderingContext2D; viewport: PdfViewport }): { promise: Promise<void> };
+  render(options: { canvasContext: CanvasRenderingContext2D; viewport: PdfViewport }): PdfRenderTask;
   cleanup(): void;
 }
 interface PdfDocument {
@@ -77,6 +82,22 @@ async function withPdfTimeout<T>(
   }
 }
 
+/** Rejects when `work` takes longer than `PDFJS_TIMEOUT_MS`; `onTimeout` runs first (to cancel it). */
+async function withinPdfTimeout<T>(work: Promise<T>, onTimeout?: () => void): Promise<T> {
+  let timer = 0;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = window.setTimeout(() => {
+      onTimeout?.();
+      reject(new Error('pdf.js did not finish in time'));
+    }, PDFJS_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 async function loadPdfJsLib(): Promise<PdfJs> {
   const lib = (await loadPdfJs()) as PdfJs | undefined;
   if (!lib || typeof lib.getDocument !== 'function') throw new Error('pdf.js is not available');
@@ -84,49 +105,155 @@ async function loadPdfJsLib(): Promise<PdfJs> {
 }
 
 /**
- * Renders page 1 of a PDF into a canvas inside `host`.
- * Throws on any failure; callers show "Preview unavailable" and carry on.
- * `isStale` lets the caller drop a render that was superseded.
+ * Draws a page into a detached canvas that fits the preview, then swaps it into `host` in one step so
+ * the placeholder (or the previous page) does not flicker. `onTask` receives the pdf.js render task so
+ * a caller can cancel it. Resolves without touching `host` when `isStale` is true by the time the page
+ * is ready. Rejects when pdf.js fails or takes longer than `PDFJS_TIMEOUT_MS`.
  */
-export function renderFirstPage(bytes: Uint8Array, host: HTMLElement, isStale: () => boolean): Promise<void> {
-  return withPdfTimeout((open) => renderFirstPageWork(bytes, host, isStale, open), isStale);
-}
-
-async function renderFirstPageWork(
-  bytes: Uint8Array,
+async function drawPage(
+  page: PdfPage,
   host: HTMLElement,
   isStale: () => boolean,
-  open: OpenJob,
+  onTask: (task: PdfRenderTask) => void,
 ): Promise<void> {
-  const pdfjs = await loadPdfJsLib();
-  const task = pdfjs.getDocument({ data: bytes.slice() });
-  open.task = task;
-  const doc = await task.promise;
+  const base = page.getViewport({ scale: 1 });
+  const ratio = Math.max(1, Math.min(host.win.devicePixelRatio || 1, 2));
+  const viewport = page.getViewport({ scale: (PREVIEW_CSS_WIDTH / base.width) * ratio });
+  const canvas = createEl('canvas', { cls: 'pdf-brand-kit-preview-canvas' });
+  canvas.width = Math.floor(viewport.width);
+  canvas.height = Math.floor(viewport.height);
+  // The bitmap has `ratio` times the pixels of its on-screen size; keep it within the dialog's height.
+  // Only the width is set: CSS derives the height from the bitmap's aspect ratio.
+  const maxHeight = Math.max(200, Math.floor(host.win.innerHeight * PREVIEW_MAX_HEIGHT_RATIO));
+  const shrink = Math.min(1, maxHeight / (viewport.height / ratio));
+  canvas.setCssProps({
+    '--pdf-brand-kit-preview-width': `${Math.round((viewport.width / ratio) * shrink)}px`,
+  });
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Canvas is not available');
+  const task = page.render({ canvasContext: context, viewport });
+  onTask(task);
+  await withinPdfTimeout(task.promise, () => task.cancel?.());
+  if (isStale()) return;
+  host.empty();
+  host.appendChild(canvas);
+}
+
+/**
+ * The stamped PDF opened once for the preview (F24). Any page can be drawn on request; `destroy()` ends
+ * the pdf.js document and its worker. Obtain one with `openPreviewDocument`.
+ */
+export interface PreviewDocument {
+  /** Pages in the document (0 when pdf.js reports none). */
+  readonly pageCount: number;
+  /**
+   * Draws the page at `pageIndex` (0-based) into `host`; `host` keeps what it shows until the new page is
+   * ready. A render that was superseded (a newer `render` call, `destroy()`, or `isStale()` true) resolves
+   * without drawing. Throws on any real failure; callers show "Preview unavailable".
+   */
+  render(pageIndex: number, host: HTMLElement, isStale?: () => boolean): Promise<void>;
+  /** Cancels a running render and destroys the pdf.js document. Safe to call more than once. */
+  destroy(): void;
+}
+
+class PdfPreviewDocument implements PreviewDocument {
+  readonly pageCount: number;
+  private destroyed = false;
+  /** Counts render calls; only the newest one may draw. */
+  private seq = 0;
+  private active: PdfRenderTask | null = null;
+
+  constructor(
+    private readonly task: PdfLoadingTask,
+    private readonly doc: PdfDocument,
+  ) {
+    this.pageCount = Math.max(0, Math.floor(Number(doc.numPages)) || 0);
+  }
+
+  async render(pageIndex: number, host: HTMLElement, isStale: () => boolean = () => false): Promise<void> {
+    if (this.destroyed) throw new Error('The preview document was closed');
+    if (!Number.isInteger(pageIndex) || pageIndex < 0 || pageIndex >= this.pageCount) {
+      throw new RangeError(`Page ${pageIndex + 1} does not exist`);
+    }
+    const seq = ++this.seq;
+    this.active?.cancel?.(); // a newer request replaces the one still drawing
+    const dropped = () => this.destroyed || seq !== this.seq || isStale();
+    let mine: PdfRenderTask | null = null;
+    const page = await withinPdfTimeout(this.doc.getPage(pageIndex + 1));
+    try {
+      if (dropped()) return;
+      await drawPage(page, host, dropped, (task) => {
+        mine = task;
+        this.active = task;
+      });
+    } catch (e) {
+      if (dropped()) return; // cancelled on purpose: not a failure
+      throw e;
+    } finally {
+      if (mine !== null && this.active === mine) this.active = null;
+      page.cleanup();
+    }
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.active?.cancel?.();
+    this.active = null;
+    void this.task.destroy(); // the loading task's destroy is idempotent and never throws
+  }
+}
+
+/**
+ * Opens the stamped bytes in pdf.js once. Rejects on any failure, on the 30 s timeout, or when `isStale`
+ * turns true while opening (the loading task is destroyed then). The caller owns the result and must call
+ * `destroy()`, also when it no longer wants the document.
+ */
+export async function openPreviewDocument(
+  bytes: Uint8Array,
+  isStale: () => boolean = () => false,
+): Promise<PreviewDocument> {
+  // Set once the race ended in failure: work that is still running must not start or keep a loading task.
+  let abandoned = false;
+  const unwanted = () => abandoned || isStale();
   try {
-    if (isStale()) return;
-    const page = await doc.getPage(1);
-    const base = page.getViewport({ scale: 1 });
-    const ratio = Math.max(1, Math.min(host.win.devicePixelRatio || 1, 2));
-    const viewport = page.getViewport({ scale: (PREVIEW_CSS_WIDTH / base.width) * ratio });
-    // Rendered detached, then swapped into `host` in one step so the placeholder does not flicker.
-    const canvas = createEl('canvas', { cls: 'pdf-brand-kit-preview-canvas' });
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
-    // The bitmap has `ratio` times the pixels of its on-screen size; keep it within the dialog's height.
-    // Only the width is set: CSS derives the height from the bitmap's aspect ratio.
-    const maxHeight = Math.max(200, Math.floor(host.win.innerHeight * PREVIEW_MAX_HEIGHT_RATIO));
-    const shrink = Math.min(1, maxHeight / (viewport.height / ratio));
-    canvas.setCssProps({
-      '--pdf-brand-kit-preview-width': `${Math.round((viewport.width / ratio) * shrink)}px`,
-    });
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Canvas is not available');
-    await page.render({ canvasContext: context, viewport }).promise;
-    if (isStale()) return;
-    host.empty();
-    host.appendChild(canvas);
-  } finally {
-    void task.destroy();
+    const opened = await withPdfTimeout(async (open) => {
+      const pdfjs = await loadPdfJsLib();
+      if (unwanted()) throw new Error('The preview is no longer needed');
+      // pdf.js transfers the buffer to its worker; a copy keeps the stamped bytes usable for writing.
+      const raw = pdfjs.getDocument({ data: bytes.slice() });
+      // One destroy for every path (timeout, stale poll, failure, the document's own destroy()).
+      let released = false;
+      const task: PdfLoadingTask = {
+        promise: raw.promise,
+        destroy: () => {
+          if (released) return;
+          released = true;
+          try {
+            void Promise.resolve(raw.destroy()).catch(() => undefined);
+          } catch {
+            // Already gone.
+          }
+        },
+      };
+      open.task = task;
+      let doc: PdfDocument;
+      try {
+        doc = await task.promise;
+      } catch (e) {
+        void task.destroy();
+        throw e;
+      }
+      if (unwanted()) {
+        void task.destroy();
+        throw new Error('The preview is no longer needed');
+      }
+      return { task, doc };
+    }, isStale);
+    return new PdfPreviewDocument(opened.task, opened.doc);
+  } catch (e) {
+    abandoned = true;
+    throw e;
   }
 }
 
