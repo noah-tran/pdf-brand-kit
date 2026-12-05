@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Planned for 0.1.1 (patch release: housekeeping for the Obsidian plugin review and documentation; no new features, no kit-schema change).
+## [0.1.1] - 2026-12-05
+
+Patch release: housekeeping for the Obsidian plugin review and documentation; no new features, no kit-schema change.
 
 ### Added
 
