@@ -358,10 +358,16 @@ export class StampModal extends Modal {
    * finished (or was not needed). Never rejects: a scan that fails leaves `scan` null and skips the check.
    */
   private ensureScan(prepared: PreparedStamp): Promise<void> {
-    if (this.scan !== undefined || !this.bytes) return Promise.resolve();
-    if (!needsOverlapCheck(prepared, this.pre?.pageCount ?? 0)) return Promise.resolve();
+    // A kit that draws no band has nothing to check: no progress line, no message.
+    const needed = this.needsCheck(prepared);
+    this.statusEl.toggleClass('pdf-brand-kit-hidden', !needed);
+    if (this.scan !== undefined || !this.bytes || !needed) return Promise.resolve();
     this.scanPromise ??= this.runScan(this.bytes);
     return this.scanPromise;
+  }
+
+  private needsCheck(prepared: PreparedStamp): boolean {
+    return needsOverlapCheck(prepared, this.pre?.pageCount ?? 0);
   }
 
   private async runScan(bytes: Uint8Array): Promise<void> {
@@ -378,7 +384,7 @@ export class StampModal extends Modal {
     const scan = await readTextBoxes(bytes, {
       onProgress: (checked, total) => text.setText(`Checking pages for overlap… ${checked} of ${total}`),
       isStale: () => this.closed,
-      shouldStop: () => this.skipScan,
+      shouldStop: () => this.skipScan || this.closed,
     });
     this.scan = scan;
     if (!this.closed) status.empty();
@@ -386,6 +392,10 @@ export class StampModal extends Modal {
 
   /** Lists the overlaps (one line per band, with its pages) and whether the check covered every page. */
   private showOverlap(prepared: PreparedStamp): void {
+    if (!this.needsCheck(prepared)) {
+      this.hasOverlap = false;
+      return;
+    }
     const scan = this.scan ?? null;
     const overlaps = overlapWarnings(prepared, scan);
     this.hasOverlap = overlaps.length > 0;

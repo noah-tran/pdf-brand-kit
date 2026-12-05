@@ -30,7 +30,9 @@
   margin: var(--size-4-2) 0 0;
 }
 
-.pdf-brand-kit-link-button {
+/* Obsidian styles every button (button:not(.clickable-icon), button:hover); the extra specificity wins. */
+.pdf-brand-kit-check-status button.pdf-brand-kit-link-button,
+.pdf-brand-kit-check-status button.pdf-brand-kit-link-button:hover {
   height: auto;
   padding: 0;
   background: none;
@@ -39,6 +41,10 @@
   font-size: inherit;
   text-decoration: underline;
   cursor: pointer;
+}
+
+.pdf-brand-kit-check-status button.pdf-brand-kit-link-button:hover {
+  color: var(--link-color-hover);
 }
 
 .pdf-brand-kit-warnings {
