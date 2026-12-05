@@ -187,7 +187,7 @@ In the kit editor's **Letterhead** section:
 
 Rules and limits:
 
-- The editor refuses to save a template that is missing, password-protected, empty on its first page, or unreadable, and shows the reason next to the picker. A template that becomes unusable later (for example a file changed outside the editor) is skipped when stamping, with a warning that names the reason.
+- The editor refuses to save a template that is missing, password-protected, empty on its first page, or unreadable, and shows the reason next to the picker. A template that becomes unusable later (for example a file changed outside the editor) is skipped when stamping, with a warning that names the reason. A template you just picked that cannot be used is removed from `assets/` at once, the field is cleared and a notice gives the reason; a file already in the kit keeps its error next to the picker.
 - If the template's proportions differ from the page, one warning names the affected pages.
 - Content shrink does not scale the letterhead. To keep body text clear of the letterhead's art, turn on Make room and set the space at the top and bottom.
 - The cover page never gets a letterhead.
@@ -233,7 +233,7 @@ Before you stamp, the plugin looks for existing text where the header, footer or
 
 ### Header and footer fit
 
-The stamp also checks its own header and footer. If the items of a row (the left, center and right text, and the logo) overlap each other or run past the page edge, for example because of a long `{title}` or `{file}` or on a narrow page such as A6, the dialog shows one warning per band with a page list: "Header items overlap or run past the page edge on pages 1–4. Shorten the text or use a smaller font size." The page numbers are links that show that page. Nothing is moved or shortened. Text width is measured as it is drawn, without kerning.
+The stamp also checks its own header and footer. If the items of a row (the left, center and right text, and the logo) overlap each other or run past the page edge, for example because of a long `{title}` or `{file}` or on a narrow page such as A6, the dialog shows one warning per band with a page list: "Header items overlap or run past the page edge on pages 1–4. Shorten the text or use a smaller font size." The page numbers are links that show that page. Nothing is moved or shortened. Text width is measured as it is drawn, without kerning. For a PDF over 10 MB, and for **Stamp** on the new-PDF notice, the warning appears only in the result notice.
 
 ## Password-protected PDFs
 
