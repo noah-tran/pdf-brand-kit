@@ -165,6 +165,12 @@ export { isHexColor } from './color';
 export { clampPage, pagerState, previewPageForInputPage, splitPageListMessage, stepPage } from './preview-pager';
 export type { MessagePart, PageListMessage, PagerState } from './preview-pager';
 
+// band-fit.ts
+//   bandItemsCollide(items, width, height): boolean; bandFitWarnings({ header, footer }): StampWarning[]
+//   Pure geometry for the stamp's `band-fit` warning: header/footer items that overlap or run past the page edge.
+export { bandFitWarnings, bandItemsCollide } from './band-fit';
+export type { BandItemBox } from './band-fit';
+
 // overlap.ts
 //   findBandOverlaps(kit: Kit, pages: PageTextBoxes[], options?: { totalPages?: number; shrink?: boolean }): StampWarning[]   (one warning per band, page list in `pages`; with shrink, boxes are mapped with the shrink map)
 //   kitDrawsBands(kit, pageCount): boolean

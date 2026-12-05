@@ -14,6 +14,7 @@ import {
   type PDFPage,
 } from '@cantoo/pdf-lib';
 import { drawAsArtifact } from './artifact';
+import { bandFitWarnings, bandItemsCollide, type BandItemBox } from './band-fit';
 import { coverPageCount, createCoverPage } from './cover';
 import { hexToRgb01 } from './color';
 import { inspectEncryption, lostEncryption, unsupportedEncryptionInfo } from './encryption';
@@ -40,6 +41,7 @@ import {
   formatPageList,
   planPage,
   templateShown,
+  type BandName,
   type BandPlan,
   type PagePlan,
 } from './page-plan';
@@ -244,6 +246,20 @@ export async function stampPdf(
       throw new Error(`The logo could not be read as a PNG or JPG image: ${errorMessage(e)}`, { cause: e });
     }
   }
+  // Width of a string as drawText writes it: one plain Tj, so no kerning pairs. The font's
+  // widthOfTextAtSize applies pair kerning and reports less; slot positions keep using it (the
+  // layout must not move), the fit check uses this one. Memoized per string and size.
+  const drawnWidths = new Map<string, number>();
+  const drawnWidth = (t: string, size: number): number => {
+    const key = `${size}|${t}`;
+    let width = drawnWidths.get(key);
+    if (width === undefined) {
+      width = 0;
+      for (const ch of t) width += font.widthOfTextAtSize(ch, size);
+      drawnWidths.set(key, width);
+    }
+    return width;
+  };
   const logoH = (kit['logo-height-mm'] ?? 8) * MM;
   const logoW = logo ? (logo.width * logoH) / logo.height : 0;
 
@@ -283,6 +299,7 @@ export async function stampPdf(
   const letterheadSizePages: number[] = [];
 
   const userUnitPages: number[] = [];
+  const bandFitPages: Record<BandName, number[]> = { header: [], footer: [] };
 
   // Before anything is drawn or shrunk: both reach `normalize()`, which throws on a non-array /Annots.
   const annotPages = pages.flatMap((page, i) => (dropUnreadableAnnots(page) ? [i + 1] : []));
@@ -406,6 +423,7 @@ export async function stampPdf(
       const ascent = font.heightAtSize(band.size, { descender: false });
       const baseline = band.rowBottom + (band.rowHeight - ascent) / 2;
       let drew = false;
+      const boxes: BandItemBox[] = [];
       for (const slot of SLOTS) {
         if (!band.slotUsed[slot]) continue;
         const key = band.slotKeys[slot];
@@ -416,13 +434,18 @@ export async function stampPdf(
         if (band.logo === 'left' && slot === 'left') x += logoW + LOGO_GAP;
         if (band.logo === 'right' && slot === 'right') x -= logoW + LOGO_GAP;
         text(t, x, baseline, band.size, font, c);
+        boxes.push({ x, y: baseline, width: drawnWidth(t, band.size), height: ascent });
         drew = true;
       }
       if (band.logo) {
         const lx = band.logo === 'left' ? plan.left : plan.right - logoW;
-        drawLogo(lx, band.rowBottom + (band.rowHeight - logoH) / 2);
+        const ly = band.rowBottom + (band.rowHeight - logoH) / 2;
+        drawLogo(lx, ly);
+        boxes.push({ x: lx, y: ly, width: logoW, height: logoH });
         drew = true;
       }
+      // Warning only: what was drawn stays as it is.
+      if (bandItemsCollide(boxes, frame.width, frame.height)) bandFitPages[band.name].push(pageNo);
       return drew;
     };
 
@@ -444,6 +467,8 @@ export async function stampPdf(
 
   const sizeNote = sizeWarning(letterheadSizePages, letterheadFit);
   if (sizeNote) warnings.push(sizeNote);
+
+  warnings.push(...bandFitWarnings(bandFitPages));
 
   if (userUnitPages.length > 0) {
     warnings.push({
