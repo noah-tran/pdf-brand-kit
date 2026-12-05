@@ -1,7 +1,7 @@
 // Encryption core: protect (TRD §5.5.4, TESTING-GUIDE §3.2, task 8.14).
 import { inspect } from 'node:util';
 import { createDecipheriv } from 'node:crypto';
-import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, PDFStream, PDFString, type PDFRef } from '@cantoo/pdf-lib';
+import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, PDFStream, PDFString, PDFWriter, type PDFRef } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -23,7 +23,7 @@ import {
   type PdfPermissions,
   type UnlockResult,
 } from '../src/core';
-import { includesBytes, patchBytes } from './helpers/bytes';
+import { concatBytes, includesBytes, patchBytes } from './helpers/bytes';
 import { BODY, XMP_TITLE, makeEncryptMetadataFalsePdf } from './helpers/encryption-fixtures';
 import { PROTECTED_FIXTURE, encryptStrings, makeCustomHandlerPdf, makeProtectedPdf,makeTitledPdf, type ProtectedAlgorithm, type ProtectedPdfOptions } from './helpers/fixtures';
 import {
@@ -494,6 +494,38 @@ describe('protectPdf: the self-check throws and nothing is returned', () => {
       return options?.password === undefined ? realLoad(input, options) : realLoad(plainBytes, { ...options, password: undefined });
     });
     useIdentityCipher();
+    await expectRefused();
+  });
+
+  it('a writer that leaves the streams unencrypted (the stream sizes no longer match after the reload)', async () => {
+    // Only the writer's own `encrypt` (the one that seals stream data) is turned off; our string pass runs as usual.
+    vi.spyOn(PDFWriter.prototype as unknown as { encrypt(): void }, 'encrypt').mockImplementation(() => undefined);
+    await expectRefused();
+  });
+
+  it('strings that are the wrong size for AES output are found even when the reload still reads them', async () => {
+    // Every string gets one extra byte after its last block, outside the writer (the streams are untouched).
+    // The reload ignores the stray byte, so only the scan for whole blocks can notice.
+    let inWriter = false;
+    const writerEncrypt = PDFWriter.prototype as unknown as { encrypt(this: unknown, ...args: unknown[]): void };
+    const realWriterEncrypt = Reflect.get<typeof writerEncrypt, 'encrypt'>(writerEncrypt, 'encrypt');
+    vi.spyOn(writerEncrypt, 'encrypt').mockImplementation(function (this: unknown, ...args: unknown[]) {
+      inWriter = true;
+      try {
+        realWriterEncrypt.apply(this, args);
+      } finally {
+        inWriter = false;
+      }
+    });
+    hookEncrypt((doc, options, real) => {
+      real(options);
+      const security = cipherOf(doc);
+      const once = security.getEncryptFn.bind(security);
+      security.getEncryptFn = (o, g) => {
+        const fn = once(o, g);
+        return (bytes) => (inWriter ? fn(bytes) : concatBytes(fn(bytes), new Uint8Array([0x5a])));
+      };
+    });
     await expectRefused();
   });
 
