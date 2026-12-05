@@ -645,13 +645,14 @@ describe('a protected file cut after an earlier trailer is damaged (linearized l
       '\n 0 obj\n',
     ];
     for (const objectStreams of OBJECT_STREAMS) {
-      const whole = await makeProtectedPdf({ objectStreams });
+      // RC4-128 keeps the unlock cheap. The scan is checked for every tail; the unlock runs once per layout, on the
+      // tail that used to be refused. (The tails are not joined: side by side they could form a real header.)
+      const whole = await makeProtectedPdf({ algorithm: 'RC4-128', objectStreams });
       expect(isCutAfterLastTrailer(whole)).toBe(false);
       for (const tail of tails) {
-        const input = concatBytes(whole, ascii(tail));
-        expect(isCutAfterLastTrailer(input), JSON.stringify(tail)).toBe(false);
-        expectUnlocked(await unlockPdf(input, 'user-secret'));
+        expect(isCutAfterLastTrailer(concatBytes(whole, ascii(tail))), JSON.stringify(tail)).toBe(false);
       }
+      expectUnlocked(await unlockPdf(concatBytes(whole, ascii(tails[1]!)), 'user-secret'));
     }
   });
 });
