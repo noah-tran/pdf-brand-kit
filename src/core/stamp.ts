@@ -14,6 +14,7 @@ import {
   type PDFObject,
   type PDFPage,
 } from '@cantoo/pdf-lib';
+import { drawAsArtifact } from './artifact';
 import { hexToRgb01 } from './color';
 import { inspectEncryption, lostEncryption, unsupportedEncryptionInfo } from './encryption';
 import {
@@ -289,14 +290,16 @@ export async function stampPdf(
 
     const text = (s: string, vx: number, vy: number, size: number, f: PDFFont, c: Color) => {
       const p = toUser(frame, vx, vy);
-      page.drawText(s, {
-        x: p.x,
-        y: p.y,
-        size,
-        font: f,
-        color: c,
-        rotate: degrees(toUserAngle(frame, 0)),
-      });
+      drawAsArtifact(page, () =>
+        page.drawText(s, {
+          x: p.x,
+          y: p.y,
+          size,
+          font: f,
+          color: c,
+          rotate: degrees(toUserAngle(frame, 0)),
+        }),
+      );
     };
 
     // Watermark first, so header and footer sit on top of it.
@@ -308,13 +311,15 @@ export async function stampPdf(
     const drawLogo = (vx: number, vy: number) => {
       if (!logo) return;
       const p = toUser(frame, vx, vy);
-      page.drawImage(logo, {
-        x: p.x,
-        y: p.y,
-        width: logoW,
-        height: logoH,
-        rotate: degrees(toUserAngle(frame, 0)),
-      });
+      drawAsArtifact(page, () =>
+        page.drawImage(logo, {
+          x: p.x,
+          y: p.y,
+          width: logoW,
+          height: logoH,
+          rotate: degrees(toUserAngle(frame, 0)),
+        }),
+      );
     };
 
     /** Draw one row of three slots from the page plan; returns true when anything was drawn. */
@@ -348,7 +353,7 @@ export async function stampPdf(
         const y = plan.header.rowBottom - RULE_GAP;
         const a = toUser(frame, plan.left, y);
         const b = toUser(frame, plan.right, y);
-        page.drawLine({ start: a, end: b, thickness: RULE_THICKNESS, color: primary });
+        drawAsArtifact(page, () => page.drawLine({ start: a, end: b, thickness: RULE_THICKNESS, color: primary }));
       }
     }
 
