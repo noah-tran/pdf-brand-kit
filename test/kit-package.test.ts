@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_KIT, MAX_PACKAGE_BYTES, importErrorMessage, inspectLetterhead, isAllowedPackagePath, isPackageSchemaSupported,
-  isTextPackagePath, kitFilePaths, kitFilesNotPackaged, packKit, parseKit, serializeKit, unpackKit,
+  filesFromPackage, filesToPackage, isTextPackagePath, kitFilePaths, kitFilesLeftOut, kitFilesNotPackaged, packKit, parseKit, serializeKit, unpackKit,
   type Kit, type StampContext,
 } from '../src/core';
 import { base64ToBytes, bytesToBase64 } from '../src/core/kit-package';
 import { A4, LETTER, makeEncryptedPdf, makePdf } from './helpers/fixtures';
 import { makeTemplate } from './helpers/letterhead-fixtures';
 import {
-  allFormCount, exportKit, importKit, makeTemplateWithNestedForm, pageFormCount, stampFromKitFiles, type KitFiles,
+  allFormCount, exportKit, importKit, makeTemplateWithNestedForm, pageFormCount, stampFromKitFiles, tryExportKit, type KitFiles,
 } from './helpers/package-roundtrip';
 import { extractText } from './helpers/pdfjs';
 
@@ -318,6 +318,56 @@ describe('letterhead files in a package (task 9.2)', () => {
     expect(importErrorMessage(result.error)).toMatch(/too large/);
     const smaller = unpackKit(pkgJson([{ path: 'assets/letterhead.pdf', base64: bytesToBase64(big.subarray(0, 1024 * 1024)) }], { kitSchema: 2 }));
     expect(smaller.error).toBeNull();
+  });
+
+  it('refuses an export exactly when its import would be refused (a 20.5 MiB letterhead is not written)', () => {
+    const pdfOfSize = (size: number) => {
+      const bytes = new Uint8Array(size);
+      bytes.set(new TextEncoder().encode('%PDF-1.7\n'));
+      return bytes;
+    };
+    const kit: Kit = { ...kitA, 'letterhead-first': '' };
+    for (const size of [1024 * 1024, MAX_PACKAGE_BYTES, MAX_PACKAGE_BYTES + 1, MAX_PACKAGE_BYTES + 512 * 1024]) {
+      const files: KitFiles = new Map([['assets/letterhead.pdf', pdfOfSize(size)]]);
+      const built = tryExportKit(kit, '', files);
+      // What the importer says about the same package, built without the export check.
+      const entries = filesToPackage([...files].map(([path, data]) => ({ path, data })));
+      const imported = unpackKit(packKit(serializeKit(kit), '', entries));
+      expect(built.json === null, `${size} bytes`).toBe(imported.error !== null);
+      if (built.json === null) {
+        expect(built.error).toBe('This kit is too large to export (limit 20 MB).');
+      } else {
+        expect(importKit(built.json).files.get('assets/letterhead.pdf')?.length).toBe(size);
+      }
+    }
+  }, 60_000);
+
+  it('says why an export leaves a referenced file out: outside assets/ or not in the kit folder', async () => {
+    const kit: Kit = { ...kitA, letterhead: 'letterhead.pdf', logo: 'logo.png', 'watermark-image': 'assets/mark.png' };
+    // assets/letterhead-first.pdf and assets/mark.png are named by the kit but are not in the folder.
+    const files: KitFiles = new Map([['letterhead.pdf', await makeTemplate()], ['logo.png', new Uint8Array([1])], ['assets/other.png', new Uint8Array([2])]]);
+    const built = tryExportKit(kit, '', files);
+    expect(built.leftOut).toEqual({
+      outside: ['logo.png', 'letterhead.pdf'],
+      missing: ['assets/mark.png', 'assets/letterhead-first.pdf'],
+    });
+    expect(built.packaged).toEqual(['assets/other.png']);
+    expect(kitFilesLeftOut(kitA, ['assets/letterhead.pdf', 'assets/letterhead-first.pdf'])).toEqual({ outside: [], missing: [] });
+  });
+
+  it('writes text blocks as text and the rest as base64, and restores both byte for byte', () => {
+    const data = [
+      { path: 'blocks/note.md', data: new TextEncoder().encode('Best regards,\né') },
+      { path: 'assets/letterhead.pdf', data: new Uint8Array([0x25, 0x50, 0x44, 0x46, 0, 255]) },
+      { path: 'kit.md', data: new Uint8Array([1]) },
+    ];
+    const entries = filesToPackage(data);
+    expect(entries.map((e) => e.path)).toEqual(['blocks/note.md', 'assets/letterhead.pdf']);
+    expect(entries[0]).toEqual({ path: 'blocks/note.md', text: 'Best regards,\né' });
+    expect(entries[1] && 'base64' in entries[1]).toBe(true);
+    const back = filesFromPackage([...entries, { path: 'notes.md', text: 'x' }]);
+    expect(back.skipped).toBe(1);
+    expect(back.files).toEqual([data[0], data[1]]);
   });
 
   it('names the files a kit refers to that a package does not carry (a letterhead outside assets/ is not exported)', async () => {

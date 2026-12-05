@@ -15,10 +15,9 @@ import {
   setFillingRgbColor,
 } from '@cantoo/pdf-lib';
 import {
-  isAllowedPackagePath,
+  buildKitPackage,
+  filesFromPackage,
   isPackageSchemaSupported,
-  isTextPackagePath,
-  packKit,
   parseKit,
   serializeKit,
   stampPdf,
@@ -27,7 +26,6 @@ import {
   type StampContext,
   type StampResult,
 } from '../../src/core';
-import { base64ToBytes, bytesToBase64 } from '../../src/core/kit-package';
 import { makeTemplate, type TemplateSpec } from './letterhead-fixtures';
 
 /** The files of a kit folder, by path relative to the kit folder. What a vault holds for one kit. */
@@ -79,27 +77,27 @@ export async function allFormCount(bytes: Uint8Array): Promise<number> {
   return count;
 }
 
-/** The export step of the kit sharing flow (`exportKitFlow`): the files of the kit folder into a package. */
-export function exportKit(kit: Kit, body: string, files: KitFiles): string {
-  const packaged = [...files]
-    .filter(([path]) => isAllowedPackagePath(path))
-    .map(([path, data]) =>
-      isTextPackagePath(path) ? { path, text: new TextDecoder().decode(data) } : { path, base64: bytesToBase64(data) },
-    );
-  return packKit(serializeKit(kit), body, packaged);
+/** The export step of the kit sharing flow (`exportKitFlow`): the real pure function it calls, on the files of a kit folder. */
+export function tryExportKit(kit: Kit, body: string, files: KitFiles) {
+  const entries = [...files].map(([path, data]) => ({ path, data }));
+  return buildKitPackage(kit, serializeKit(kit), body, entries);
 }
 
-/** The import step (`importKitFlow`): the kit and the files that land in the second vault. */
+/** The package text of an export that must succeed. */
+export function exportKit(kit: Kit, body: string, files: KitFiles): string {
+  const built = tryExportKit(kit, body, files);
+  if (built.json === null) throw new Error(built.error ?? 'export refused');
+  return built.json;
+}
+
+/** The import step (`importKitFlow`): unpackKit, the schema check, parseKit and filesFromPackage, as the flow calls them. */
 export function importKit(json: string): { kit: Kit; files: KitFiles; error: string | null } {
   const { pkg, error } = unpackKit(json);
   if (!pkg || error) throw new Error(error ?? 'no package');
   if (!isPackageSchemaSupported(pkg.kitSchema)) throw new Error('newer schema');
   const parsed = parseKit(pkg.kit);
-  const files: KitFiles = new Map();
-  for (const f of pkg.files.filter((entry) => isAllowedPackagePath(entry.path))) {
-    files.set(f.path, 'base64' in f ? (base64ToBytes(f.base64) as Uint8Array) : new TextEncoder().encode(f.text));
-  }
-  return { kit: parsed.kit, files, error: null };
+  const restored = filesFromPackage(pkg.files);
+  return { kit: parsed.kit, files: new Map(restored.files.map((f) => [f.path, f.data])), error: null };
 }
 
 /** The stamp of a kit read from a kit folder: what `prepareStamp` does with the letterhead paths. */

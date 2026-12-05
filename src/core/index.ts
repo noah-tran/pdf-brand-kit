@@ -133,6 +133,9 @@ export type { CoverState, FeatureState, PasswordStage, ProtectionRow, StartStage
 //   isTextPackagePath(path): boolean   (blocks/*.md and *.txt travel as text; every other file as base64, letterhead PDFs included)
 //   kitFilePaths(kit): string[]   (logo, watermark image and letterheads the kit refers to)
 //   kitFilesNotPackaged(kit, packaged): string[]   (referenced files missing from an export or an import)
+//   kitFilesLeftOut(kit, packaged): { outside, missing }   (why an export leaves a referenced file out)
+//   filesToPackage(files, encode?) / filesFromPackage(files, decode?): the file entries of an export and the files an import writes
+//   buildKitPackage(kit, frontmatter, body, files, encode?): { json, error, packaged, leftOut }   (an export is refused exactly when its import would be)
 export {
   packKit,
   unpackKit,
@@ -142,8 +145,13 @@ export {
   isTextPackagePath,
   kitFilePaths,
   kitFilesNotPackaged,
+  kitFilesLeftOut,
+  filesToPackage,
+  filesFromPackage,
+  buildKitPackage,
   MAX_PACKAGE_BYTES,
 } from './kit-package';
+export type { KitFileBytes, LeftOutFiles } from './kit-package';
 
 // color.ts
 //   isHexColor(value: string): boolean
