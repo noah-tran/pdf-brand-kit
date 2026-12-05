@@ -1,0 +1,769 @@
+// Encryption core: protect (TRD §5.5.4, TESTING-GUIDE §3.2, task 8.14).
+import { inspect } from 'node:util';
+import { PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, type PDFRef } from '@cantoo/pdf-lib';
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_KIT,
+  MODIFY_DENIED_MESSAGE,
+  ProtectPdfError,
+  inspectEncryption,
+  mayDropProtection,
+  outputProtectionFor,
+  protectPdf,
+  stampPdf,
+  unlockPdf,
+  unsupportedEncryptionInfo,
+  type EncryptionInfo,
+  type OutputProtection,
+  type PdfPermissions,
+} from '../src/core';
+import { includesBytes, patchBytes } from './helpers/bytes';
+import { BODY, XMP_TITLE, makeEncryptMetadataFalsePdf } from './helpers/encryption-fixtures';
+import { PROTECTED_FIXTURE, makeCustomHandlerPdf, makeProtectedPdf, makeTitledPdf, type ProtectedAlgorithm, type ProtectedPdfOptions } from './helpers/fixtures';
+import {
+  MARKERS,
+  SIG_CONTENTS_HEX,
+  UNTYPED_SIG_CONTENTS_HEX,
+  allStrings,
+  holdsText,
+  makeRichPlainPdf,
+} from './helpers/protect-fixtures';
+
+const ALGORITHMS: ProtectedAlgorithm[] = ['AES-256', 'AES-128', 'RC4-128', 'RC4-40'];
+const OBJECT_STREAMS = [false, true];
+
+const ALLOWED: PdfPermissions = { print: 'high', modify: true, copy: true, annotate: true, fillForms: true, accessibility: true, assemble: true };
+const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
+/** A password that cannot appear in a fixture by accident. */
+const SECRET = 'Sentinel-Pw-9K4z!';
+
+function protection(userPassword: string, permissions: Partial<PdfPermissions> = {}): OutputProtection {
+  return { userPassword, permissions: { ...ALLOWED, ...permissions } };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hooks into the library, for the forced-failure and owner-password tests.
+// ---------------------------------------------------------------------------------------------
+
+type EncryptOptions = Parameters<PDFDocument['encrypt']>[0];
+type LoadOptions = NonNullable<Parameters<typeof PDFDocument.load>[1]>;
+type LoadFn = (bytes: Uint8Array, options?: LoadOptions) => Promise<PDFDocument>;
+interface EncryptHost {
+  encrypt(this: PDFDocument, options: EncryptOptions): void;
+}
+interface CipherHost {
+  getEncryptFn: (objectNumber: number, generationNumber: number) => (bytes: Uint8Array) => Uint8Array;
+}
+
+/** The library's cipher factory of a document that was just given `encrypt()`. */
+function cipherOf(doc: PDFDocument): CipherHost {
+  return doc.context.security as unknown as CipherHost;
+}
+
+/**
+ * Replace `PDFDocument.encrypt` until the mocks are restored. `wrap` gets the document, the options
+ * `protectPdf` asked for, and the real method (bound to the document).
+ */
+function hookEncrypt(wrap: (doc: PDFDocument, options: EncryptOptions, real: (options: EncryptOptions) => void) => void): void {
+  const host = PDFDocument.prototype as unknown as EncryptHost;
+  const original = Reflect.get<EncryptHost, 'encrypt'>(host, 'encrypt');
+  vi.spyOn(host, 'encrypt').mockImplementation(function (this: PDFDocument, options: EncryptOptions) {
+    wrap(this, options, (o) => original.call(this, o));
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The independent reader: pdf.js.
+// ---------------------------------------------------------------------------------------------
+
+interface View {
+  title: string | undefined;
+  author: string | undefined;
+  pageCount: number;
+  firstPageText: string;
+  outline: string[];
+  outlineChild: string[];
+  linkTargets: unknown[];
+  fieldValue: string | undefined;
+  noteContents: string | undefined;
+  namedDestFound: boolean;
+  xmpTitle: string | undefined;
+  /** PermissionFlag bits the file allows, sorted; null when pdf.js reports none. */
+  permissions: number[] | null;
+}
+
+async function readWithPdfjs(bytes: Uint8Array, password?: string, namedDest: string = PROTECTED_FIXTURE.namedDest): Promise<View> {
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes), password, useSystemFonts: false, verbosity: 0 }).promise;
+  try {
+    const meta = await pdf.getMetadata();
+    const info = meta.info as Record<string, string | undefined>;
+    const page = await pdf.getPage(1);
+    const text = (await page.getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join(' ');
+    const annots = (await page.getAnnotations()) as Array<{ url?: string; dest?: unknown; fieldValue?: string; contentsObj?: { str?: string } }>;
+    const outline = ((await pdf.getOutline()) ?? []) as Array<{ title: string; items: Array<{ title: string }> }>;
+    const dest = await pdf.getDestination(namedDest).catch(() => null);
+    const permissions = await pdf.getPermissions();
+    return {
+      title: info['Title'],
+      author: info['Author'],
+      pageCount: pdf.numPages,
+      firstPageText: text,
+      outline: outline.map((o) => o.title),
+      outlineChild: outline.flatMap((o) => o.items.map((c) => c.title)),
+      linkTargets: annots.filter((a) => a.url !== undefined || a.dest !== undefined).map((a) => a.url ?? a.dest),
+      fieldValue: annots.find((a) => a.fieldValue !== undefined)?.fieldValue,
+      noteContents: annots.find((a) => a.contentsObj?.str === MARKERS.textAnnotContents)?.contentsObj?.str,
+      namedDestFound: dest !== null,
+      xmpTitle: (meta.metadata?.get('dc:title') as string | null | undefined) ?? undefined,
+      permissions: permissions ? [...permissions].sort((a, b) => a - b) : null,
+    };
+  } finally {
+    await pdf.destroy();
+  }
+}
+
+/** The reason pdf.js refuses to open `bytes` with `password`, or null when it opens. */
+async function pdfjsRefusal(bytes: Uint8Array, password?: string): Promise<string | null> {
+  try {
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes), password, useSystemFonts: false, verbosity: 0 }).promise;
+    await pdf.getMetadata();
+    await pdf.destroy();
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.name : 'unknown';
+  }
+}
+
+/** PermissionFlag bits (pdf.js) a `PdfPermissions` allows. */
+function flagsOf(p: PdfPermissions): number[] {
+  const F = pdfjs.PermissionFlag;
+  const out: number[] = [];
+  if (p.print !== 'none') out.push(F.PRINT);
+  if (p.print === 'high') out.push(F.PRINT_HIGH_QUALITY);
+  if (p.modify) out.push(F.MODIFY_CONTENTS);
+  if (p.copy) out.push(F.COPY);
+  if (p.annotate) out.push(F.MODIFY_ANNOTATIONS);
+  if (p.fillForms) out.push(F.FILL_INTERACTIVE_FORMS);
+  if (p.accessibility) out.push(F.COPY_FOR_ACCESSIBILITY);
+  if (p.assemble) out.push(F.ASSEMBLE);
+  return out.sort((a, b) => a - b);
+}
+
+const RICH_VIEW = {
+  title: MARKERS.title,
+  author: MARKERS.author,
+  pageCount: 2,
+  outline: [MARKERS.outline],
+  outlineChild: [MARKERS.outlineChild],
+  linkTargets: [MARKERS.destName, MARKERS.uri],
+  fieldValue: MARKERS.fieldValue,
+  noteContents: MARKERS.textAnnotContents,
+  namedDestFound: true,
+  xmpTitle: MARKERS.xmp,
+};
+
+/** The sealed, signature-free strings of a document (hex), for before and after comparisons. */
+async function stringSet(bytes: Uint8Array, password?: string): Promise<Set<string>> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true, ...(password === undefined ? {} : { password }) });
+  return new Set(allStrings(doc).map((s) => hex(s.bytes)));
+}
+
+// ---------------------------------------------------------------------------------------------
+// protectPdf: the output.
+// ---------------------------------------------------------------------------------------------
+
+describe('fixture guard', () => {
+  it('the rich plain fixture really holds every marker, in the clear (the scans below are not vacuous)', async () => {
+    const plain = await makeRichPlainPdf({ objectStreams: false });
+    for (const [key, text] of Object.entries(MARKERS)) expect(holdsText(plain, text), key).toBe(true);
+    expect(includesBytes(plain, SIG_CONTENTS_HEX)).toBe(true);
+    expect(holdsText(new Uint8Array([1, 2, 3]), MARKERS.title)).toBe(false);
+  });
+});
+
+describe('protectPdf: opens only with the password and shows everything', () => {
+  for (const objectStreams of OBJECT_STREAMS) {
+    it(`pdf.js and the library read a protected copy of a rich PDF (input ${objectStreams ? 'with' : 'without'} object streams)`, async () => {
+      const plain = await makeRichPlainPdf({ objectStreams });
+      const out = await protectPdf(plain, protection('open-sesame'));
+
+      const view = await readWithPdfjs(out, 'open-sesame', MARKERS.destName);
+      expect(view).toMatchObject(RICH_VIEW);
+      expect(view.firstPageText).toContain('Rich body text of page 1');
+
+      expect(await pdfjsRefusal(out)).toBe('PasswordException');
+      expect(await pdfjsRefusal(out, 'open-sesame-wrong')).toBe('PasswordException');
+      expect(await pdfjsRefusal(out, '')).toBe('PasswordException');
+
+      const strict = { updateMetadata: false, throwOnInvalidObject: true } as const;
+      const doc = await PDFDocument.load(out, { ...strict, password: 'open-sesame' });
+      expect(doc.getTitle()).toBe(MARKERS.title);
+      expect(doc.getPageCount()).toBe(2);
+      await expect(PDFDocument.load(out, strict)).rejects.toThrow();
+      await expect(PDFDocument.load(out, { ...strict, password: 'wrong' })).rejects.toThrow();
+    });
+  }
+
+  it('an empty user password opens with no password at all, and the file is still encrypted', async () => {
+    const out = await protectPdf(await makeRichPlainPdf(), protection(''));
+    expect(await readWithPdfjs(out, undefined, MARKERS.destName)).toMatchObject(RICH_VIEW);
+    expect(await inspectEncryption(out)).toMatchObject({ supported: true, needsPassword: false });
+    expect(holdsText(out, MARKERS.title)).toBe(false);
+    await PDFDocument.load(out, { updateMetadata: false, throwOnInvalidObject: true, password: '' });
+  });
+
+  it('a password with non-ASCII characters opens in pdf.js', async () => {
+    const out = await protectPdf(await makeRichPlainPdf(), protection('pässwörd-ÄÖÜ-€'));
+    expect((await readWithPdfjs(out, 'pässwörd-ÄÖÜ-€', MARKERS.destName)).title).toBe(MARKERS.title);
+    expect(await pdfjsRefusal(out, 'passwoerd')).toBe('PasswordException');
+  });
+
+  it('keeps every string exactly (parentheses, backslash, empty, non-ASCII, bare string objects, orphans)', async () => {
+    const plain = await makeRichPlainPdf({ objectStreams: false });
+    const out = await protectPdf(plain, protection('pw'));
+    const before = await stringSet(plain);
+    const after = await stringSet(out, 'pw');
+    for (const text of [`${MARKERS.literalOddBytes} \\ (x)`, MARKERS.indirectSubject, MARKERS.orphan, '']) {
+      expect(after.has(hex(new TextEncoder().encode(text))), JSON.stringify(text)).toBe(true);
+    }
+    expect(after.has(hex(PDFHexString.fromText(MARKERS.nonAscii).asBytes()))).toBe(true); // UTF-16BE with a byte order mark
+    // Everything the plain file held is still there once decrypted (the output adds only /Encrypt
+    // entries). The library also "decrypts" a signature's /Contents, which is never encrypted: skip those.
+    for (const s of before) if (s !== SIG_CONTENTS_HEX && s !== UNTYPED_SIG_CONTENTS_HEX) expect(after.has(s), s).toBe(true);
+  });
+
+  it('does not change the input bytes, and two calls on the same input both work', async () => {
+    const plain = await makeRichPlainPdf();
+    const copy = plain.slice();
+    const a = await protectPdf(plain, protection('pw'));
+    const b = await protectPdf(plain, protection('pw'));
+    expect(plain).toEqual(copy);
+    expect(a).not.toEqual(b);
+    expect((await readWithPdfjs(b, 'pw', MARKERS.destName)).title).toBe(MARKERS.title);
+  });
+});
+
+describe('protectPdf: no plaintext in the output', () => {
+  const SEALED = Object.entries(MARKERS);
+
+  for (const objectStreams of OBJECT_STREAMS) {
+    it(`no marker in any encoding anywhere in the bytes (input ${objectStreams ? 'with' : 'without'} object streams)`, async () => {
+      const out = await protectPdf(await makeRichPlainPdf({ objectStreams }), protection('pw'));
+      for (const [key, text] of SEALED) expect(holdsText(out, text), `${key} is readable in the output`).toBe(false);
+      expect(includesBytes(out, '/ObjStm')).toBe(false);
+      expect(includesBytes(out, '/XRef')).toBe(false);
+    });
+
+    it(`every string of every object, read raw, is AES output (input ${objectStreams ? 'with' : 'without'} object streams)`, async () => {
+      const out = await protectPdf(await makeRichPlainPdf({ objectStreams }), protection('pw'));
+      const raw = await PDFDocument.load(out, { updateMetadata: false, ignoreEncryption: true, throwOnInvalidObject: true });
+      const encryptRef = raw.context.trailerInfo.Encrypt as PDFRef;
+      const allowed = new Set([SIG_CONTENTS_HEX, UNTYPED_SIG_CONTENTS_HEX]);
+      let sigContents = 0;
+      for (const s of allStrings(raw)) {
+        if (s.ref === `${encryptRef.objectNumber} 0`) continue; // /O /U /OE /UE /Perms
+        if (allowed.has(hex(s.bytes))) {
+          sigContents++;
+          continue;
+        }
+        expect(s.bytes.length, `string in object ${s.ref}`).toBeGreaterThanOrEqual(32);
+        expect(s.bytes.length % 16, `string in object ${s.ref}`).toBe(0);
+      }
+      expect(sigContents).toBe(2);
+    });
+  }
+
+  it('the /Contents of signature dictionaries (typed and untyped) stays as written; their other strings are sealed', async () => {
+    const out = await protectPdf(await makeRichPlainPdf(), protection('pw'));
+    expect(holdsText(out, SIG_CONTENTS_HEX)).toBe(true);
+    expect(holdsText(out, UNTYPED_SIG_CONTENTS_HEX)).toBe(true);
+    for (const text of [MARKERS.sigReason, MARKERS.sigName, MARKERS.untypedSigReason]) expect(holdsText(out, text), text).toBe(false);
+    const doc = await PDFDocument.load(out, { updateMetadata: false, throwOnInvalidObject: true, password: 'pw' });
+    const reasons = allStrings(doc).map((s) => new TextDecoder('latin1').decode(s.bytes));
+    expect(reasons).toContain(MARKERS.sigReason);
+    expect(reasons).toContain(MARKERS.untypedSigReason);
+  });
+
+  it('a protected output is always a full rewrite, even for an input saved as an incremental update', async () => {
+    const plain = await makeRichPlainPdf({ objectStreams: false });
+    const doc = await PDFDocument.load(plain, { updateMetadata: false, forIncrementalUpdate: true });
+    doc.setSubject('Changed after signing');
+    const incremental = await doc.save({ useObjectStreams: false });
+    expect(incremental.length).toBeGreaterThan(plain.length);
+    expect(incremental.subarray(0, plain.length)).toEqual(plain); // a real incremental update
+    const out = await protectPdf(incremental, protection('pw'));
+    expect(out.subarray(0, plain.length)).not.toEqual(plain);
+    expect(includesBytes(out, 'Changed after signing')).toBe(false);
+    expect(out.length).toBeLessThan(incremental.length * 2);
+    // One cross-reference section: not an update chain.
+    expect(new TextDecoder('latin1').decode(out).split('startxref')).toHaveLength(2);
+  });
+});
+
+describe('protectPdf: permissions', () => {
+  const CASES: Array<[string, Partial<PdfPermissions>]> = [
+    ['all allowed', {}],
+    ['print none', { print: 'none' }],
+    ['print low', { print: 'low' }],
+    ['modify denied', { modify: false }],
+    ['copy denied', { copy: false }],
+    ['annotate denied', { annotate: false }],
+    ['fill forms denied', { fillForms: false }],
+    ['accessibility denied', { accessibility: false }],
+    ['assemble denied', { assemble: false }],
+    ['everything denied', { print: 'none', modify: false, copy: false, annotate: false, fillForms: false, accessibility: false, assemble: false }],
+  ];
+
+  for (const [label, patch] of CASES) {
+    it(`${label}: inspect, pdf.js and the raw /P all agree`, async () => {
+      const wanted = { ...ALLOWED, ...patch };
+      for (const user of ['pw', '']) {
+        const out = await protectPdf(await makeRichPlainPdf(), protection(user, patch));
+        const info = await inspectEncryption(out);
+        expect(info?.permissions, `inspect (user "${user}")`).toEqual(wanted);
+        expect(info?.supported).toBe(true);
+        expect(info?.restricted).toBe(label !== 'all allowed');
+        expect((await readWithPdfjs(out, user === '' ? undefined : user, MARKERS.destName)).permissions).toEqual(flagsOf(wanted));
+        const raw = await PDFDocument.load(out, { updateMetadata: false, ignoreEncryption: true });
+        const dict = raw.context.lookup(raw.context.trailerInfo.Encrypt, PDFDict);
+        const p = (dict.lookup(PDFName.of('P')) as PDFNumber).asNumber();
+        expect([dict.lookup(PDFName.of('V')), dict.lookup(PDFName.of('R'))].map(String)).toEqual(['5', '6']);
+        // Bits 7, 8 and 13 to 32 are reserved and set (ISO 32000-2 Table 22).
+        expect(p & 0xc0).toBe(0xc0);
+        expect(p >>> 12).toBe(0xfffff);
+      }
+    });
+  }
+});
+
+describe('protectPdf: the owner password', () => {
+  let captured: string[] = [];
+
+  beforeEach(() => {
+    captured = [];
+    hookEncrypt((_doc, options, real) => {
+      captured.push(options.ownerPassword ?? '');
+      real(options);
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('is 32 random bytes, different on every call, and never the user password', async () => {
+    const plain = await makeRichPlainPdf();
+    const outs: Uint8Array[] = [];
+    for (let i = 0; i < 5; i++) outs.push(await protectPdf(plain, protection('pw')));
+    expect(captured).toHaveLength(5);
+    for (const owner of captured) {
+      expect(owner).toMatch(/^[0-9a-f]{64}$/);
+      expect(owner).not.toBe('pw');
+    }
+    expect(new Set(captured).size).toBe(5);
+    expect(captured.some((o) => /^0+$/.test(o))).toBe(false);
+  });
+
+  it('comes from crypto.getRandomValues (32 bytes), and Math.random is never used', async () => {
+    const mathRandom = vi.spyOn(Math, 'random');
+    const drawn: string[] = [];
+    const real = crypto.getRandomValues.bind(crypto) as (array: Uint8Array) => Uint8Array;
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation(((array: Uint8Array) => {
+      const filled = real(array);
+      if (array.byteLength === 32) drawn.push(hex(filled));
+      return filled;
+    }) as never);
+    await protectPdf(await makeRichPlainPdf(), protection('pw'));
+    expect(drawn).toContain(captured[0]);
+    expect(mathRandom).not.toHaveBeenCalled();
+  });
+
+  it('opens its own output, and each output only with its own owner password', async () => {
+    const plain = await makeRichPlainPdf();
+    const a = await protectPdf(plain, protection('pw'));
+    const b = await protectPdf(plain, protection('pw'));
+    const [ownerA, ownerB] = captured as [string, string];
+    expect(await pdfjsRefusal(a, ownerA)).toBeNull();
+    expect(await pdfjsRefusal(b, ownerB)).toBeNull();
+    expect(await pdfjsRefusal(a, ownerB)).toBe('PasswordException');
+    expect(await pdfjsRefusal(b, ownerA)).toBe('PasswordException');
+  });
+
+  it('is never in the output, in any encoding, nor in its metadata', async () => {
+    const out = await protectPdf(await makeRichPlainPdf(), protection('pw'));
+    const [owner] = captured as [string];
+    expect(holdsText(out, owner)).toBe(false);
+    const raw = await PDFDocument.load(out, { updateMetadata: false, ignoreEncryption: true });
+    for (const s of allStrings(raw)) expect(hex(s.bytes)).not.toContain(hex(new TextEncoder().encode(owner)));
+    expect(holdsText(out, 'pw-owner')).toBe(false);
+  });
+
+  it('an owner-only output (empty user password) still has a random, non-empty owner password', async () => {
+    const out = await protectPdf(await makeRichPlainPdf(), protection(''));
+    const [owner] = captured as [string];
+    expect(owner).toHaveLength(64);
+    expect(await pdfjsRefusal(out)).toBeNull();
+    expect(await pdfjsRefusal(out, owner)).toBeNull();
+  });
+
+  it('is not in an error, forced or not', async () => {
+    vi.restoreAllMocks();
+    hookEncrypt((_doc, options, real) => {
+      captured.push(options.ownerPassword ?? '');
+      real({ ...options, algorithm: 'AES-128' });
+    });
+    const error = await protectPdf(await makeRichPlainPdf(), protection('pw')).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ProtectPdfError);
+    expect(inspect(error, { depth: 8 })).not.toContain(captured[0] as string);
+  });
+
+  it('without a secure random source nothing is written and nothing weaker is used', async () => {
+    vi.stubGlobal('crypto', undefined);
+    try {
+      await expect(protectPdf(await makeRichPlainPdf(), protection('pw'))).rejects.toMatchObject({ reason: 'unavailable' });
+      expect(captured).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('protectPdf: the self-check throws and nothing is returned', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Run `encrypt` through `change` so the library writes something other than what was asked for. */
+  function sabotage(change: (options: EncryptOptions) => EncryptOptions): void {
+    hookEncrypt((_doc, options, real) => real(change(options)));
+  }
+
+  /** After `encrypt()` every cipher (ours for strings, the writer's for streams) is the identity. */
+  function useIdentityCipher(): void {
+    hookEncrypt((doc, options, real) => {
+      real(options);
+      cipherOf(doc).getEncryptFn = () => (bytes) => bytes;
+    });
+  }
+
+  async function expectRefused(): Promise<unknown> {
+    const result = await protectPdf(await makeRichPlainPdf(), protection('pw', { copy: false })).then(
+      (bytes) => ({ bytes }),
+      (e: unknown) => ({ error: e }),
+    );
+    expect(result).not.toHaveProperty('bytes');
+    const error = (result as { error: unknown }).error;
+    expect(error).toBeInstanceOf(ProtectPdfError);
+    expect(error).toMatchObject({ reason: 'failed', name: 'ProtectPdfError' });
+    return error;
+  }
+
+  it('a library that does not encrypt at all (identity cipher)', async () => {
+    useIdentityCipher();
+    await expectRefused();
+  });
+
+  it('a library that encrypts everything twice (the canary scenario)', async () => {
+    hookEncrypt((doc, options, real) => {
+      real(options);
+      const security = cipherOf(doc);
+      const once = security.getEncryptFn.bind(security);
+      security.getEncryptFn = (o, g) => {
+        const fn = once(o, g);
+        return (bytes) => fn(fn(bytes));
+      };
+    });
+    await expectRefused();
+  });
+
+  it('plaintext strings in the bytes are found even when a reader would "decrypt" them to the same text', async () => {
+    // The password reload is faked to return the plain document (as a reader that skips a string's
+    // decryption would), and every cipher is the identity: only the scan of the raw bytes can notice.
+    const realLoad: LoadFn = PDFDocument.load.bind(PDFDocument);
+    let plainBytes: Uint8Array | undefined;
+    vi.spyOn(PDFDocument, 'load').mockImplementation(async (bytes, options) => {
+      const input = bytes as Uint8Array;
+      plainBytes ??= input;
+      return options?.password === undefined ? realLoad(input, options) : realLoad(plainBytes, { ...options, password: undefined });
+    });
+    useIdentityCipher();
+    await expectRefused();
+  });
+
+  it('a library that writes a weaker cipher than AES-256', async () => {
+    sabotage((options) => ({ ...options, algorithm: 'AES-128' }));
+    await expectRefused();
+  });
+
+  it('a library that writes other permissions than asked for', async () => {
+    sabotage((options) => ({ ...options, permissions: { ...options.permissions, copying: true } }));
+    await expectRefused();
+  });
+
+  it('a library that writes another open password than asked for', async () => {
+    sabotage((options) => ({ ...options, userPassword: 'another-password' }));
+    await expectRefused();
+  });
+});
+
+describe('protectPdf: refuses an input it cannot protect completely', () => {
+  const REASON = 'input';
+
+  async function expectInputRefused(bytes: Uint8Array): Promise<void> {
+    const error = await protectPdf(bytes, protection(SECRET)).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ProtectPdfError);
+    expect(error).toMatchObject({ reason: REASON });
+    expect((error as Error).cause).toBeUndefined();
+    expect(inspect(error, { depth: 8 })).not.toContain(SECRET);
+  }
+
+  it('an already protected file', async () => {
+    await expectInputRefused(await makeProtectedPdf());
+    await expectInputRefused(await protectPdf(await makeRichPlainPdf(), protection('pw')));
+  });
+
+  it('garbage and an empty file', async () => {
+    await expectInputRefused(new Uint8Array(0));
+    await expectInputRefused(new TextEncoder().encode('not a pdf'));
+  });
+
+  it('a file with an invalid object (strings that cannot be reached)', async () => {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    doc.context.register(PDFInvalidObject.of(new TextEncoder().encode('<< /Broken (secret) [ ) >>')));
+    await expectInputRefused(await doc.save({ useObjectStreams: false }));
+  });
+
+  it('a stream with its own /Crypt filter (readers would not decrypt it)', async () => {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    doc.context.register(doc.context.stream(new Uint8Array([1, 2, 3]), { Filter: 'Crypt' }));
+    await expectInputRefused(await doc.save({ useObjectStreams: false }));
+    const arrayDoc = await PDFDocument.create({ updateMetadata: false });
+    arrayDoc.addPage([595, 842]);
+    arrayDoc.context.register(arrayDoc.context.stream(new Uint8Array([1, 2, 3]), { Filter: ['FlateDecode', 'Crypt'] }));
+    await expectInputRefused(await arrayDoc.save({ useObjectStreams: false }));
+  });
+
+  it('a file that lost the /Encrypt entry of its trailer (it may be an encrypted file)', async () => {
+    await expectInputRefused(patchBytes(await makeProtectedPdf({ objectStreams: false }), '/Encrypt', '/Encrypu'));
+  });
+
+  it('a file with objects after its last trailer (cut off: the library would silently drop them)', async () => {
+    const plain = await makeRichPlainPdf({ objectStreams: false });
+    // The input itself is fine and protects; the same file with a stray object after its last startxref does not.
+    await protectPdf(plain, protection('pw'));
+    const tail = new TextEncoder().encode('\n99 0 obj\n<< /Cut (object) >>\nendobj\n');
+    const cut = new Uint8Array(plain.length + tail.length);
+    cut.set(plain);
+    cut.set(tail, plain.length);
+    await expectInputRefused(cut);
+  });
+
+  it('a non-Standard security handler file', async () => {
+    await expectInputRefused(await makeCustomHandlerPdf());
+  });
+
+  it('a loaded document that still carries /Encrypt, or an invalid object, is refused too (fail closed)', async () => {
+    const realLoad: LoadFn = PDFDocument.load.bind(PDFDocument);
+    const plain = await makeRichPlainPdf();
+    for (const damage of ['encrypt', 'invalid'] as const) {
+      vi.spyOn(PDFDocument, 'load').mockImplementationOnce(async (bytes, options) => {
+        const doc = await realLoad(bytes as Uint8Array, options);
+        if (damage === 'encrypt') doc.context.trailerInfo.Encrypt = doc.context.nextRef();
+        else doc.context.register(PDFInvalidObject.of(new TextEncoder().encode('<< /Broken >>')));
+        return doc;
+      });
+      await expectInputRefused(plain);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('refuses to write anything when the input is refused (nothing is returned)', async () => {
+    await expect(protectPdf(new Uint8Array(0), protection('pw'))).rejects.toBeInstanceOf(ProtectPdfError);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// The policy (D12, D13).
+// ---------------------------------------------------------------------------------------------
+
+describe('outputProtectionFor and mayDropProtection (D12, D13)', () => {
+  const open: EncryptionInfo = { supported: true, needsPassword: true, permissions: ALLOWED, restricted: false };
+
+  it('keeps the typed password and every permission of the source', () => {
+    const permissions: PdfPermissions = { print: 'low', modify: true, copy: false, annotate: true, fillForms: false, accessibility: true, assemble: false };
+    const plan = outputProtectionFor({ ...open, permissions, restricted: true }, 'typed');
+    expect(plan).toEqual({ ok: true, protection: { userPassword: 'typed', permissions } });
+    if (plan.ok) expect(plan.protection.permissions).not.toBe(permissions); // a copy: the source info is never edited
+  });
+
+  it('refuses when the owner forbids changes', () => {
+    expect(outputProtectionFor({ ...open, permissions: { ...ALLOWED, modify: false }, restricted: true }, 'typed')).toEqual({ ok: false, reason: 'modify-denied' });
+    expect(MODIFY_DENIED_MESSAGE).toBe('The owner of this PDF does not allow changes, so it cannot be stamped.');
+  });
+
+  it('refuses a handler this plugin cannot read', () => {
+    expect(outputProtectionFor(unsupportedEncryptionInfo(), 'typed')).toEqual({ ok: false, reason: 'unsupported' });
+  });
+
+  it('an owner-only source opens without a password, whatever was typed', () => {
+    const ownerOnly = { ...open, needsPassword: false };
+    expect(outputProtectionFor(ownerOnly, 'whatever')).toMatchObject({ ok: true, protection: { userPassword: '' } });
+  });
+
+  it('protection may be dropped only when the source supports it and denies nothing', () => {
+    expect(mayDropProtection(open)).toBe(true);
+    expect(mayDropProtection({ ...open, restricted: true, permissions: { ...ALLOWED, copy: false } })).toBe(false);
+    expect(mayDropProtection(unsupportedEncryptionInfo())).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Round trip: unlock, stamp, protect, on every encrypted fixture (task 8.14).
+// ---------------------------------------------------------------------------------------------
+
+describe('round trip unlock → stamp → protect', () => {
+  const kit = { ...DEFAULT_KIT, 'header-left': 'Stamped header' };
+  const stampCtx = { title: 'T', date: '2026-12-05', file: 'f', properties: {} };
+
+  const VARIANTS: Array<[string, ProtectedPdfOptions['permissions'], string]> = [
+    ['user password, nothing restricted', undefined, 'user-secret'],
+    ['user password, printing low and copying denied', { printing: 'lowResolution', copying: false }, 'user-secret'],
+    ['owner-only file, annotating and form filling denied', { annotating: false, fillingForms: false }, ''],
+  ];
+
+  for (const algorithm of ALGORITHMS) {
+    for (const objectStreams of OBJECT_STREAMS) {
+      for (const [variant, permissions, password] of VARIANTS) {
+        it(`${algorithm} ${objectStreams ? 'with' : 'without'} object streams, ${variant}`, async () => {
+          const input = await makeProtectedPdf({ algorithm, objectStreams, userPassword: password, permissions });
+          const info = await inspectEncryption(input);
+          expect(info).not.toBeNull();
+          const plan = outputProtectionFor(info as EncryptionInfo, password);
+          expect(plan.ok).toBe(true);
+          if (!plan.ok) return;
+
+          const unlocked = await unlockPdf(input, password);
+          expect(unlocked.ok).toBe(true);
+          if (!unlocked.ok) return;
+          const stamped = await stampPdf(unlocked.bytes, kit, {}, stampCtx);
+          const out = await protectPdf(stamped.bytes, plan.protection);
+
+          // pdf.js: the user password (none when empty), the strings, the stamp, the permissions.
+          const view = await readWithPdfjs(out, password === '' ? undefined : password);
+          expect(view).toMatchObject({
+            title: PROTECTED_FIXTURE.title,
+            author: PROTECTED_FIXTURE.author,
+            pageCount: PROTECTED_FIXTURE.pageCount,
+            outline: [PROTECTED_FIXTURE.outlineTitle],
+            linkTargets: [PROTECTED_FIXTURE.namedDest, PROTECTED_FIXTURE.uri],
+            namedDestFound: true,
+          });
+          expect(view.firstPageText).toContain('Stamped header');
+          expect(view.firstPageText).toContain(PROTECTED_FIXTURE.pageText(1));
+          expect(view.permissions).toEqual(flagsOf((info as EncryptionInfo).permissions));
+          if (password !== '') expect(await pdfjsRefusal(out)).toBe('PasswordException');
+
+          // The library: strict reload with the password; the output reads like the source did.
+          await PDFDocument.load(out, { updateMetadata: false, throwOnInvalidObject: true, password });
+          const after = await inspectEncryption(out);
+          expect(after).toEqual({ ...(info as EncryptionInfo), supported: true });
+          for (const text of [PROTECTED_FIXTURE.title, PROTECTED_FIXTURE.author, PROTECTED_FIXTURE.outlineTitle, PROTECTED_FIXTURE.uri, PROTECTED_FIXTURE.namedDest]) {
+            expect(holdsText(out, text), text).toBe(false);
+          }
+          // A second round: the protected copy can be unlocked again with the same password.
+          const again = await unlockPdf(out, password);
+          expect(again.ok).toBe(true);
+        });
+      }
+    }
+  }
+
+  for (const objectStreams of OBJECT_STREAMS) {
+    for (const algorithm of ['AES-256', 'RC4-128'] as const) {
+      it(`${algorithm} source with /EncryptMetadata false and an XMP stream (${objectStreams ? 'with' : 'without'} object streams): the XMP is sealed in the output`, async () => {
+        const input = await makeEncryptMetadataFalsePdf(objectStreams, algorithm);
+        const info = (await inspectEncryption(input)) as EncryptionInfo;
+        const unlocked = await unlockPdf(input, 'u');
+        expect(unlocked.ok).toBe(true);
+        if (!unlocked.ok) return;
+        const stamped = await stampPdf(unlocked.bytes, kit, {}, stampCtx);
+        const plan = outputProtectionFor(info, 'u');
+        if (!plan.ok) throw new Error('unexpected refusal');
+        const out = await protectPdf(stamped.bytes, plan.protection);
+        const view = await readWithPdfjs(out, 'u');
+        expect(view.xmpTitle).toBe(XMP_TITLE);
+        expect(view.title).toBe('Plain Title');
+        expect(view.firstPageText).toContain(BODY);
+        expect(holdsText(out, XMP_TITLE)).toBe(false);
+        expect(holdsText(out, 'Plain Title')).toBe(false);
+        expect(holdsText(out, BODY)).toBe(false);
+      });
+    }
+  }
+
+  it('a user who opened the source with its owner password still gets the source permissions, not more', async () => {
+    const input = await makeProtectedPdf({ permissions: { copying: false } });
+    const info = (await inspectEncryption(input)) as EncryptionInfo;
+    const unlocked = await unlockPdf(input, 'owner-secret');
+    expect(unlocked.ok).toBe(true);
+    if (!unlocked.ok) return;
+    const plan = outputProtectionFor(info, 'owner-secret');
+    if (!plan.ok) throw new Error('unexpected refusal');
+    const out = await protectPdf(unlocked.bytes, plan.protection);
+    expect((await inspectEncryption(out))?.permissions.copy).toBe(false);
+  });
+
+  it('a PDF that is not protected can be given a new password too (it is just a plain PDF)', async () => {
+    const out = await protectPdf(await makeTitledPdf('Plain Title'), protection('pw'));
+    expect((await readWithPdfjs(out, 'pw')).title).toBe('Plain Title');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Privacy.
+// ---------------------------------------------------------------------------------------------
+
+describe('protectPdf: the password never leaks', () => {
+  const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const;
+  let calls: unknown[][] = [];
+
+  beforeEach(() => {
+    calls = [];
+    for (const method of CONSOLE_METHODS) vi.spyOn(console, method).mockImplementation((...args: unknown[]) => void calls.push(args));
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const FORMS = [SECRET, Array.from(SECRET, (c) => `${c}\0`).join(''), hex(new TextEncoder().encode(SECRET))];
+
+  it('the output, the thrown errors and the console never hold the user password; nothing is printed', async () => {
+    const out = await protectPdf(await makeRichPlainPdf(), protection(SECRET));
+    for (const form of FORMS) expect(includesBytes(out, form), 'password inside the output').toBe(false);
+    expect(holdsText(out, SECRET)).toBe(false);
+
+    const errors: unknown[] = [];
+    for (const input of [out, new Uint8Array(0), await makeCustomHandlerPdf()]) errors.push(await protectPdf(input, protection(SECRET)).catch((e: unknown) => e));
+    vi.stubGlobal('crypto', undefined);
+    errors.push(await protectPdf(await makeRichPlainPdf(), protection(SECRET)).catch((e: unknown) => e));
+    vi.unstubAllGlobals();
+    for (const e of errors) {
+      expect(e).toBeInstanceOf(ProtectPdfError);
+      expect(inspect(e, { depth: 8 })).not.toContain(SECRET);
+      expect((e as Error).message).toMatch(/^(This PDF cannot|No secure random|The protected copy)/);
+    }
+    for (const args of calls) for (const a of args) expect(inspect(a, { depth: 8 })).not.toContain(SECRET);
+    expect(calls).toEqual([]);
+  });
+
+  it('a forced self-check failure leaks nothing either', async () => {
+    hookEncrypt((_doc, options, real) => real({ ...options, algorithm: 'AES-128' }));
+    const error = await protectPdf(await makeRichPlainPdf(), protection(SECRET)).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ProtectPdfError);
+    expect(inspect(error, { depth: 8 })).not.toContain(SECRET);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('PDFHexString sanity for the scans', () => {
+  it('fromText writes UTF-16BE, which the scan covers', () => {
+    expect(holdsText(new TextEncoder().encode(`<${PDFHexString.fromText('Abc').asString()}>`), 'Abc')).toBe(true);
+  });
+});

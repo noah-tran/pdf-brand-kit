@@ -1,5 +1,6 @@
-// Password-protected PDFs: inspect the encryption and unlock a file (TRD §5.5.4, F17). PURE: bytes
-// in, bytes out; no Obsidian, Node or DOM APIs.
+// Password-protected PDFs: inspect the encryption, unlock a file and protect an output (TRD §5.5.4,
+// F17). PURE: bytes in, bytes out; no Obsidian, Node or DOM APIs (only the platform's
+// `crypto.getRandomValues`).
 //
 // Security rules for this module (TRD §5.8):
 // - The password is only ever handed to the library's `load`. It is never stored, logged, put in a
@@ -7,7 +8,22 @@
 //   its message is dropped.
 // - Unlocked bytes are returned to the caller and kept nowhere else.
 // - Every path that cannot be shown to be correct fails closed (`unsupported` or `damaged`).
-import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFNumber, PDFRef, PDFStream, type PDFObject } from '@cantoo/pdf-lib';
+// - Protecting never writes a weaker file than asked for: the output is read back before it is
+//   returned, and any difference throws (`protectPdf`).
+import {
+  PDFArray,
+  PDFBool,
+  PDFDict,
+  PDFDocument,
+  PDFHexString,
+  PDFInvalidObject,
+  PDFName,
+  PDFNumber,
+  PDFRef,
+  PDFStream,
+  PDFString,
+  type PDFObject,
+} from '@cantoo/pdf-lib';
 
 /** What the owner allows (ISO 32000-1 Table 22). */
 export interface PdfPermissions {
@@ -389,4 +405,333 @@ export async function unlockPdf(input: Uint8Array, password: string): Promise<Un
   } catch {
     return { ok: false, reason: 'damaged' };
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Protecting an output (workaround B for the library's string bug, TRD §5.1 item 3, §5.5.4).
+//
+// `encrypt()` followed by `save()` encrypts streams only, never strings, so a file written that way
+// shows garbage in the Title, the outline and the links, and (worse for this module) would leave
+// metadata readable in a file that claims to be protected. `protectPdf` encrypts every string
+// itself with the library's public `getEncryptFn` and saves without object streams, so that every
+// object is a top-level object whose strings and stream data are both encrypted with its own key.
+// ---------------------------------------------------------------------------------------------
+
+/** What the protected output asks for: the open password and the permissions to write into /P. */
+export interface OutputProtection {
+  /** The password that opens the copy. `''` makes an owner-only file (no password to open). */
+  userPassword: string;
+  permissions: PdfPermissions;
+}
+
+/**
+ * Why `protectPdf` refused or failed. `input`: not a plain PDF this module can protect completely;
+ * `unavailable`: no secure random source for the owner password; `failed`: the library failed or
+ * the read-back of the output found a difference. In every case no bytes are returned.
+ */
+export type ProtectFailure = 'input' | 'unavailable' | 'failed';
+
+const PROTECT_MESSAGES: Record<ProtectFailure, string> = {
+  input: 'This PDF cannot be password-protected completely, so no protected copy was written.',
+  unavailable: 'No secure random source is available, so no protected copy was written.',
+  failed: 'The protected copy could not be verified, so it was not written.',
+};
+
+/** Thrown by `protectPdf`. Only a fixed message and a reason code: never the password, never a library message. */
+export class ProtectPdfError extends Error {
+  readonly reason: ProtectFailure;
+  constructor(reason: ProtectFailure) {
+    super(PROTECT_MESSAGES[reason]);
+    this.name = 'ProtectPdfError';
+    this.reason = reason;
+  }
+}
+
+/** D12: the owner of the original forbids changes, so the PDF is never stamped. */
+export const MODIFY_DENIED_MESSAGE = 'The owner of this PDF does not allow changes, so it cannot be stamped.';
+
+export type ProtectionPlan =
+  | { ok: true; protection: OutputProtection }
+  | { ok: false; reason: 'unsupported' | 'modify-denied' };
+
+/**
+ * The protection policy of TRD §5.5.4 (D12, D13) for a source file: refuse when changes are forbidden,
+ * otherwise AES-256 with the source's own permissions and the password the user typed (`''` for an
+ * owner-only source, which asks for none). The plugin never removes or relaxes a restriction.
+ */
+export function outputProtectionFor(source: EncryptionInfo, typedPassword: string): ProtectionPlan {
+  if (!source.supported) return { ok: false, reason: 'unsupported' };
+  if (!source.permissions.modify) return { ok: false, reason: 'modify-denied' };
+  return {
+    ok: true,
+    protection: { userPassword: source.needsPassword ? typedPassword : '', permissions: { ...source.permissions } },
+  };
+}
+
+/** D12: protection may be turned off only when the source denies nothing. */
+export function mayDropProtection(source: EncryptionInfo): boolean {
+  return source.supported && !source.restricted;
+}
+
+type StringObject = PDFString | PDFHexString;
+type Container = PDFDict | PDFArray;
+type EncryptFn = (bytes: Uint8Array) => Uint8Array;
+interface Security {
+  getEncryptFn(objectNumber: number, generationNumber: number): EncryptFn;
+}
+
+function isStringObject(value: PDFObject | undefined): value is StringObject {
+  return value instanceof PDFString || value instanceof PDFHexString;
+}
+
+/**
+ * A signature or document time-stamp dictionary. Its /Contents is the one string the standard never
+ * encrypts (ISO 32000-1 §7.6.2). The /Type entry is optional, so a /ByteRange next to a /Contents
+ * string counts too.
+ */
+function isSignatureDict(dict: PDFDict): boolean {
+  const type = dict.lookup(name('Type'));
+  if (type === name('Sig') || type === name('DocTimeStamp')) return true;
+  return dict.lookup(name('ByteRange')) instanceof PDFArray && isStringObject(dict.get(name('Contents')));
+}
+
+/** The dictionary or array that holds an indirect object's direct values (a stream's own dictionary included). */
+function containerOf(obj: PDFObject): Container | null {
+  if (obj instanceof PDFStream) return obj.dict;
+  if (obj instanceof PDFDict || obj instanceof PDFArray) return obj;
+  return null;
+}
+
+/**
+ * Visit every string held directly in `root`, through nested direct dictionaries and arrays (no
+ * recursion, so a deeply nested file cannot exhaust the stack). Strings behind a reference belong to
+ * their own indirect object. `visit` may return a replacement. A signature's /Contents is skipped.
+ */
+function mapStrings(root: Container, visit: (value: StringObject) => PDFObject | void): void {
+  const pending: Container[] = [root];
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    if (node instanceof PDFDict) {
+      const signature = isSignatureDict(node);
+      for (const [key, value] of node.entries()) {
+        if (isStringObject(value)) {
+          if (signature && key === name('Contents')) continue;
+          const next = visit(value);
+          if (next) node.set(key, next);
+        } else if (value instanceof PDFDict || value instanceof PDFArray) {
+          pending.push(value);
+        }
+      }
+    } else {
+      for (let i = 0; i < node.size(); i++) {
+        const value = node.get(i);
+        if (isStringObject(value)) {
+          const next = visit(value);
+          if (next) node.set(i, next);
+        } else if (value instanceof PDFDict || value instanceof PDFArray) {
+          pending.push(value);
+        }
+      }
+    }
+  }
+}
+
+function toHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * Encrypt every string of every indirect object (except the new /Encrypt dictionary) with that
+ * object's own key: strings inside stream dictionaries, arrays and nested dictionaries, and
+ * objects that are a bare string. The save below uses no object streams, so no string is left to
+ * be encrypted as part of one.
+ */
+function encryptAllStrings(doc: PDFDocument, security: Security): void {
+  const ctx = doc.context;
+  const encryptRef = ctx.trailerInfo.Encrypt;
+  for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+    if (encryptRef instanceof PDFRef && ref.objectNumber === encryptRef.objectNumber) continue;
+    const encrypt = security.getEncryptFn(ref.objectNumber, ref.generationNumber);
+    const seal = (value: StringObject): PDFHexString => PDFHexString.of(toHex(encrypt(value.asBytes())));
+    if (isStringObject(obj)) {
+      ctx.assign(ref, seal(obj));
+      continue;
+    }
+    const root = containerOf(obj);
+    if (root) mapStrings(root, seal);
+  }
+}
+
+function hasInvalidObject(doc: PDFDocument): boolean {
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) if (obj instanceof PDFInvalidObject) return true;
+  return false;
+}
+
+/** A 32-bit FNV-1a of the bytes, mixed with their length. For the read-back only, not a security hash. */
+function fnv1a(bytes: Uint8Array): number {
+  let h = 0x811c9dc5;
+  for (const b of bytes) h = Math.imul(h ^ b, 0x01000193);
+  return (h ^ bytes.length) >>> 0;
+}
+
+/**
+ * Per indirect object: how many strings, an order-independent hash of them, and the length of the
+ * stream data. Taken from the plain document before encryption and from the decrypted output after
+ * it: they must agree, or a string was encrypted twice, with the wrong key, or not at all.
+ */
+function fingerprint(doc: PDFDocument): Map<string, string> {
+  const prints = new Map<string, string>();
+  for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
+    // The input's own object stream containers and cross-reference stream are not written again.
+    if (isXRefStream(obj) || (obj instanceof PDFStream && obj.dict.lookup(name('Type')) === name('ObjStm'))) continue;
+    let count = 0;
+    let sum = 0;
+    const add = (value: StringObject): void => {
+      count++;
+      sum = (sum + fnv1a(value.asBytes())) >>> 0;
+    };
+    if (isStringObject(obj)) add(obj);
+    else {
+      const root = containerOf(obj);
+      if (root) mapStrings(root, add);
+    }
+    const streamBytes = obj instanceof PDFStream ? obj.getContents().length : 0;
+    prints.set(`${ref.objectNumber} ${ref.generationNumber}`, `${count}:${sum}:${streamBytes}`);
+  }
+  return prints;
+}
+
+/** Every string of the raw (undecrypted) output looks like AES output: a 16-byte IV plus whole blocks. */
+function allStringsLookEncrypted(raw: PDFDocument, encryptObjectNumber: number): boolean {
+  let ok = true;
+  const check = (value: StringObject): void => {
+    const length = value.asBytes().length;
+    if (length < 32 || length % 16 !== 0) ok = false;
+  };
+  for (const [ref, obj] of raw.context.enumerateIndirectObjects()) {
+    if (ref.objectNumber === encryptObjectNumber) continue;
+    if (isStringObject(obj)) check(obj);
+    else {
+      const root = containerOf(obj);
+      if (root) mapStrings(root, check);
+    }
+  }
+  return ok;
+}
+
+function samePermissions(a: PdfPermissions, b: PdfPermissions): boolean {
+  return (
+    a.print === b.print &&
+    a.modify === b.modify &&
+    a.copy === b.copy &&
+    a.annotate === b.annotate &&
+    a.fillForms === b.fillForms &&
+    a.accessibility === b.accessibility &&
+    a.assemble === b.assemble
+  );
+}
+
+/**
+ * Read the output back before it is returned: it reloads strictly with the user password, has the
+ * same pages and the same strings and stream sizes in every object, holds no string that is not
+ * encrypted, and its /Encrypt dictionary is AES-256 (V 5, R 6) with exactly the permissions asked
+ * for. Any exception counts as a failed check.
+ */
+async function isProtectedCorrectly(
+  bytes: Uint8Array,
+  protection: OutputProtection,
+  pageCount: number,
+  before: Map<string, string>,
+): Promise<boolean> {
+  try {
+    const reread = await PDFDocument.load(bytes, { ...STRICT_LOAD, password: protection.userPassword });
+    if (reread.getPageCount() !== pageCount) return false;
+    const after = fingerprint(reread);
+    for (const [key, value] of before) if (after.get(key) !== value) return false;
+
+    const raw = await PDFDocument.load(bytes, { ...RAW_LOAD, throwOnInvalidObject: true });
+    const encryptRef = raw.context.trailerInfo.Encrypt;
+    const encrypt = raw.context.lookup(encryptRef);
+    if (!(encryptRef instanceof PDFRef) || !(encrypt instanceof PDFDict) || !(raw.context.trailerInfo.ID instanceof PDFArray)) return false;
+    const version = encrypt.lookup(name('V'));
+    const revision = encrypt.lookup(name('R'));
+    if (encrypt.lookup(name('Filter')) !== name('Standard')) return false;
+    if (!(version instanceof PDFNumber) || version.asNumber() !== 5 || !(revision instanceof PDFNumber) || revision.asNumber() !== 6) return false;
+    if (!samePermissions(readPermissions(encrypt), protection.permissions)) return false;
+    return allStringsLookEncrypted(raw, encryptRef.objectNumber);
+  } catch {
+    return false;
+  }
+}
+
+/** 32 random bytes as hex. Never falls back to anything weaker than the platform's secure source. */
+function randomOwnerPassword(): string {
+  const webCrypto: Crypto | undefined = typeof crypto === 'undefined' ? undefined : crypto;
+  if (!webCrypto || typeof webCrypto.getRandomValues !== 'function') throw new ProtectPdfError('unavailable');
+  return toHex(webCrypto.getRandomValues(new Uint8Array(32)));
+}
+
+function libraryPermissions(p: PdfPermissions) {
+  return {
+    printing: p.print === 'high' ? ('highResolution' as const) : p.print === 'low' ? ('lowResolution' as const) : false,
+    modifying: p.modify,
+    copying: p.copy,
+    annotating: p.annotate,
+    fillingForms: p.fillForms,
+    contentAccessibility: p.accessibility,
+    documentAssembly: p.assemble,
+  };
+}
+
+/** Save options of the output: no object streams (TRD §5.5.4 step 4) and no rewriting of the strings we just sealed. */
+const PROTECT_SAVE = { useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false } as const;
+
+/**
+ * Password-protect a plain (stamped) PDF: AES-256 with the given open password and permissions and a
+ * random owner password that exists only inside this call. The output is always a full rewrite,
+ * never an incremental update. It is read back and checked before it is returned.
+ *
+ * Throws `ProtectPdfError` (a fixed message and a reason, never the password or a library message)
+ * when the input is not a plain PDF that can be protected completely, or when the check fails, so a
+ * weaker or broken file is never written. The permissions are written as given: choosing them per
+ * the policy is `outputProtectionFor`.
+ */
+export async function protectPdf(plain: Uint8Array, protection: OutputProtection): Promise<Uint8Array> {
+  let doc: PDFDocument;
+  try {
+    doc = await PDFDocument.load(plain, STRICT_LOAD);
+  } catch {
+    throw new ProtectPdfError('input');
+  }
+  // Refuse what cannot be sealed completely: a file that is still encrypted or lost its encryption,
+  // a stream with its own /Crypt filter (readers would skip our encryption of it) and an object
+  // whose strings cannot be reached.
+  if (
+    doc.context.trailerInfo.Encrypt !== undefined ||
+    lostEncryption(doc, plain) ||
+    hasCryptFilterStream(doc) ||
+    hasInvalidObject(doc)
+  ) {
+    throw new ProtectPdfError('input');
+  }
+  const pageCount = doc.getPageCount();
+  const before = fingerprint(doc);
+  const ownerPassword = randomOwnerPassword();
+
+  let bytes: Uint8Array;
+  try {
+    doc.encrypt({
+      userPassword: protection.userPassword,
+      ownerPassword,
+      permissions: libraryPermissions(protection.permissions),
+      algorithm: 'AES-256',
+    });
+    const security = doc.context.security;
+    if (!security) throw new ProtectPdfError('failed');
+    encryptAllStrings(doc, security);
+    bytes = await doc.save(PROTECT_SAVE);
+  } catch {
+    throw new ProtectPdfError('failed');
+  }
+  if (!(await isProtectedCorrectly(bytes, protection, pageCount, before))) throw new ProtectPdfError('failed');
+  return bytes;
 }

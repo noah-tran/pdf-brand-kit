@@ -46,8 +46,29 @@ export { detectSignatures, isSigned, signatureWarning, SIGNED_OVERWRITE_NOTE, NO
 //   inspectEncryption(input: Uint8Array): Promise<EncryptionInfo | null>   (null: not encrypted; never needs a password)
 //   unlockPdf(input: Uint8Array, password: string): Promise<UnlockResult>   (never throws; the result never holds the password)
 //   unsupportedEncryptionInfo(): EncryptionInfo   (nothing known, nothing allowed)
-export { inspectEncryption, unlockPdf, unsupportedEncryptionInfo } from './encryption';
-export type { EncryptionInfo, PdfPermissions, UnlockFailure, UnlockResult } from './encryption';
+//   protectPdf(plain: Uint8Array, protection: OutputProtection): Promise<Uint8Array>   (AES-256, always a full rewrite, read back before it returns;
+//     throws ProtectPdfError with a fixed message and a reason, never the password or a library message)
+//   outputProtectionFor(source: EncryptionInfo, typedPassword: string): ProtectionPlan   (D12: refuse when changes are forbidden, else keep every permission)
+//   mayDropProtection(source: EncryptionInfo): boolean   (D12: only when the source denies nothing)
+export {
+  MODIFY_DENIED_MESSAGE,
+  ProtectPdfError,
+  inspectEncryption,
+  mayDropProtection,
+  outputProtectionFor,
+  protectPdf,
+  unlockPdf,
+  unsupportedEncryptionInfo,
+} from './encryption';
+export type {
+  EncryptionInfo,
+  OutputProtection,
+  PdfPermissions,
+  ProtectFailure,
+  ProtectionPlan,
+  UnlockFailure,
+  UnlockResult,
+} from './encryption';
 
 // kit-package.ts
 //   packKit(kit: Record<string, unknown>, body: string, files: KitPackageFile[]): string   (JSON text)
