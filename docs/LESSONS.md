@@ -17,6 +17,12 @@ A running try-and-fail log recorded during development and **Stage 7 (Post-relea
 
 <!-- Add newest entries at the top -->
 
+### 2026-12-05 — Embedding a template page copies everything the page points to, and fails late
+
+- **What we tried:** `embedPage(templatePage, box)` for the letterhead, the way the library's documentation shows it.
+- **What happened:** the library copies every entry of the page dictionary with all objects behind it. A template with a link annotation (its `/Dest` leads to the template's own page tree) would carry the whole template into the output, and unused entries (thumbnails, structure) travel too. Worse, the form is only built when the document is saved: a template with `/Annots` that is not an array, or a `/Font` that is a name, throws inside `save()`, after the stamp already succeeded, so one bad template would crash the whole stamp.
+- **What we do now:** `letterhead.ts` strips the template page to `/Contents` and `/Resources` (inherited ones resolved first) before embedding, checks the content decodes and is not blank, and runs the library's own `normalize()` on the page, so everything the embedder reads is validated up front and a bad template is skipped with a warning. The copied `/Contents` streams stay in the output as unreferenced objects (the form holds its own flate copy); that is one extra copy of the template, not one per page. Two quirks for tests: pdf.js sometimes cuts one text string into two items depending on the page matrix, so join fragments before comparing; and a letterhead has to go in after the shrink, because the shrink expects the library's `q` wrapper at index 0 of `/Contents`.
+
 ### 2026-12-05 — /Perms of an AES-256 file is never checked by the library
 
 - **What we tried:** trust the permissions that the password load reports for a revision 6 file, because the password is right and the file opens.

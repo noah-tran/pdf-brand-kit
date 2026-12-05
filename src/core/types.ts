@@ -126,6 +126,10 @@ export interface StampAssets {
   /** Bytes of `watermark-image`; absent when the file is missing (no watermark is drawn then). */
   watermarkImage?: Uint8Array;
   watermarkImageType?: 'png' | 'jpg';
+  /** Bytes of the PDF template named by `letterhead`; absent when the file is missing (the caller already noted that). */
+  letterhead?: Uint8Array;
+  /** Bytes of the PDF template named by `letterhead-first`; absent when the file is missing. */
+  letterheadFirst?: Uint8Array;
 }
 
 export type StampWarningCode =
@@ -135,7 +139,9 @@ export type StampWarningCode =
   | 'user-unit' // a page has /UserUnit other than 1; sizes in mm may look scaled in some viewers
   | 'shrink' // shrink left a page unchanged (scale below 0.5) or scaled it below 0.8
   | 'watermark-image' // the watermark image could not be read; no watermark was drawn
-  | 'annots'; // a page's /Annots was not an array; the unreadable value was removed
+  | 'annots' // a page's /Annots was not an array; the unreadable value was removed
+  | 'letterhead' // a letterhead template was skipped: it needs a password, is empty or could not be read
+  | 'letterhead-size'; // the template's proportions differ from a page's by more than 1 %
 
 export interface StampWarning {
   code: StampWarningCode;
