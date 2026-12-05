@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
-Last updated: 2026-12-05
-Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states", approved by the owner on 2026-12-05; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged. 2026-12-05 Flow 7 updated for owner decisions D28 (new open password) and D29 (shrink and cover permissions).
+Last updated: 2026-12-06
+Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states", approved by the owner on 2026-12-05; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged. 2026-12-05 Flow 7 updated for owner decisions D28 (new open password) and D29 (shrink and cover permissions). 2026-12-06 (owner-approved) Flow 7 and the Flow 7 state-matrix row matched to the code (refused files are refused before the password step; "Unlocking…" shown under the field, or on the message line for an owner-only file), Flow 11 step 3 (the dialog cannot change note overrides), and a new "Messages in 0.2.0" list with the exact user-facing strings of the password dialog, the letterhead and watermark image notes, the cover and shrink warnings, the kit editor letterhead pickers and the kit export and import notices.
 
 # Application Flow — Brand Kit
 
@@ -198,13 +198,18 @@ Preview      [ page image ]
 #### Flow 7 — Stamp a password-protected PDF (F17)
 
 1. The user starts a stamp as in Flow 2 (file menu, a stamp command, or **Stamp a PDF from disk…**).
-2. The dialog checks the file. If the PDF needs a password to open, the dialog shows only the password step: "This PDF is password-protected. Enter its password to stamp a copy. The password is used for this stamp only and is never saved." It has a masked field and **Unlock**.
-3. **Unlock** shows "Unlocking…", then:
+2. The dialog checks the file ("Checking the PDF…"). Refused files (step 4) are refused here, before any password is asked. Otherwise, if the PDF needs a password to open, the dialog shows only the password step: "This PDF is password-protected. Enter its password to stamp a copy. The password is used for this stamp only and is never saved." It has a masked field, **Cancel** and **Unlock**. An empty field shows "Enter the password." and nothing is tried. (Without any brand kit, the dialog says "No brand kits yet. Create a kit first, then stamp this PDF." and never asks for a password.)
+3. **Unlock** shows "Unlocking…" under the field, then:
    - wrong password → inline "Wrong password."; the field keeps its text, selected, for another try; there is no limit on tries;
-   - an encryption the plugin cannot open (for example certificate-based) → "This PDF uses an encryption method the plugin cannot open." with only **Close**.
-4. If the PDF's owner forbids changes (with or without an open password), the dialog says "The owner of this PDF does not allow changes, so it cannot be stamped." Nothing is written.
-5. If the password entered is the PDF's owner password and the PDF also has an open password (D28), the dialog asks for a new one: "You entered the owner password. Choose an open password for the branded copy, so the owner password is not shared." It has a masked field and **Continue**; the owner password itself is refused: "Use a different password from the owner password."
-6. Then the normal dialog appears (Flow 2, step 3) with a **Protection** row: "Keep password protection", on by default, with "The branded copy opens with the password you entered and keeps this PDF's restrictions." (with a new open password from step 5: "The branded copy opens with the new password you chose and keeps this PDF's restrictions.") If the PDF restricts anything (printing, copying, …), the toggle cannot be turned off and says why. A protected PDF that opens without a password (owner restrictions only) skips steps 2, 3 and 5. When the PDF's owner does not allow changing annotations, **Shrink content to make room** is off and disabled: "This PDF's owner does not allow moving annotations, so content shrink is off." When the owner does not allow inserting pages, a kit cover is skipped: "This PDF's owner does not allow inserting pages, so the cover is left out." (D29)
+   - an encryption the plugin finds it cannot open only while unlocking (for example an AES-256 file whose permission data cannot be checked) → "This PDF uses an encryption method the plugin cannot open." with only **Close**;
+   - a damaged file, or an AES-256 file whose permission data does not match its permissions → "Could not read this PDF. Try re-saving or printing it to a new PDF, then stamp that file." with only **Close**.
+
+   A PDF that has only an owner password (it opens without a password but has restrictions) has no password step. The dialog opens it with an empty password and shows "Unlocking…" on its message line as a waiting line; if that fails, it shows the unreadable-file message above or the unsupported-encryption message.
+4. Two kinds of file are refused at the start (step 2), with or without an open password, because the plugin can tell from the file without any password. The dialog shows only the message and **Close**, and nothing is written:
+   - the owner forbids changes: "The owner of this PDF does not allow changes, so it cannot be stamped.";
+   - an encryption the plugin cannot open (for example certificate-based): "This PDF uses an encryption method the plugin cannot open."
+5. If the password entered is the PDF's owner password and the PDF also has an open password (D28), the dialog asks for a new one: "You entered the owner password. Choose an open password for the branded copy, so the owner password is not shared." It has a masked field ("New open password"), **Cancel** and **Continue**. An empty field shows "Enter a new password." The owner password itself is refused: "Use a different password from the owner password." So is a password that the PDF's own check cannot tell apart from it (the check reads only the first characters of a long password), for example the owner password with more characters added at the end.
+6. Then the normal dialog appears (Flow 2, step 3) with a **Protection** row: "Keep password protection", on by default, with "The branded copy opens with the password you entered and keeps this PDF's restrictions." (with a new open password from step 5: "The branded copy opens with the new password you chose and keeps this PDF's restrictions.") If the PDF restricts anything (printing, copying, …), the toggle cannot be turned off and says why. A protected PDF that opens without a password (owner restrictions only) skips the password step and step 5; it shows "The branded copy opens without a password and keeps this PDF's restrictions." If the PDF restricts anything, the toggle's note reads "It cannot be turned off because this PDF restricts printing, copying or other uses." When the PDF's owner does not allow changing annotations, **Shrink content to make room** is off and disabled: "This PDF's owner does not allow moving annotations, so content shrink is off." When the owner does not allow inserting pages, a kit cover is skipped: "This PDF's owner does not allow inserting pages, so the cover is left out." (D29)
 7. "Overwrite original" is off and disabled: "Protected PDFs are always stamped to a new file."
 8. **Stamp** writes `report (branded).pdf`. Notice: "Stamped → report (branded).pdf (password-protected)", with **Open**.
 9. Closing the dialog forgets the password and the unlocked copy. Stamping the same file again asks again.
@@ -242,7 +247,7 @@ The new-PDF notice (Flow 3) still skips protected PDFs.
 
 1. The preview shows page 1 of the stamped result (the cover, when one is added).
 2. A pager sits under it: **‹** "Page 2 of 41" **›**. Each page renders when it is shown.
-3. Changing the kit, the shrink toggle or the overrides stamps again and keeps the current page number when it still exists.
+3. Changing the kit or the shrink toggle stamps again and keeps the current page number when it still exists. The dialog cannot change note overrides: they are read from the note's properties when the dialog opens, so after editing them the user closes and reopens the dialog.
 
 #### Screens in 0.2.0
 
@@ -256,7 +261,7 @@ The new-PDF notice (Flow 3) still skips protected PDFs.
 
 | Screen | Empty | Loading | Error |
 | --- | --- | --- | --- |
-| Stamp dialog: password step | Empty field → **Unlock** says "Enter the password." | "Unlocking…" | Wrong password → inline "Wrong password." (retry). Unsupported encryption → "This PDF uses an encryption method the plugin cannot open." Owner forbids changes → "The owner of this PDF does not allow changes, so it cannot be stamped." Damaged file → the v0.1 message for unreadable PDFs |
+| Stamp dialog: password step | Empty field → **Unlock** says "Enter the password." | "Unlocking…" under the field; for an owner-only file (no password step), "Unlocking…" on the dialog's message line | Wrong password → inline "Wrong password." (retry). Unsupported encryption and owner forbids changes → refused before the password step, with only **Close** ("This PDF uses an encryption method the plugin cannot open." and "The owner of this PDF does not allow changes, so it cannot be stamped."); unsupported encryption found only while unlocking → the same message. Damaged file → the v0.1 message for unreadable PDFs. New open password step: empty field → "Enter a new password."; the owner password or one that reads the same → "Use a different password from the owner password." |
 | Stamp dialog: overlap check | The kit draws no band → no check, no message | "Checking pages for overlap… N of M" (Stamp disabled, **Skip check**) | The check fails → skipped silently, as in v0.1. Time limit → "Checked N of M pages (time limit)" |
 | Stamp dialog: signature | — | — | Signed, certified, or signed and protected → the warnings of Flow 8 |
 | Stamp dialog: preview | — | A spinner while a page renders | "Preview unavailable" (never blocks Stamp); over 10 MB → the v0.1 message |
@@ -265,6 +270,76 @@ The new-PDF notice (Flow 3) still skips protected PDFs.
 | Kit editor: Watermark image | "No image: the text watermark is used" | — | File missing; not PNG or JPG |
 | Kit editor: Make room | "0 = automatic" | — | Outside 0–100 mm → inline error, Save disabled |
 | Kit editor: Cover | Cover off | — | An unknown placeholder is a warning only, as in header slots |
+
+#### Messages in 0.2.0
+
+The exact texts that the code shows. `<path>` is the file's path relative to the kit folder; `<pages>` is a page list such as "page 3" or "pages 1–3, 9". Some texts that earlier flows already give (such as "Enter the password.", "Not a brand kit file." and "This kit was made with a newer version of the plugin.") are listed here again. The list is not complete on its own: the other prompts and messages of Flow 7 (for example "Wrong password." and the shrink note) and the warnings of Flow 8 are given only in those flows.
+
+**Stamp dialog: password flow** (`src/core/password-flow.ts`): the prompts and messages of Flow 7, plus these:
+
+| Where | Text |
+| --- | --- |
+| Password step, empty field | "Enter the password." |
+| New open password step, empty field | "Enter a new password." |
+| Protection row, source with owner restrictions only | "The branded copy opens without a password and keeps this PDF's restrictions." |
+| Protection row, toggle locked | "It cannot be turned off because this PDF restricts printing, copying or other uses." |
+| Result notice | "Stamped → <file name>", with " (password-protected)" added when the copy is protected |
+| Protecting the copy failed | "Could not protect the branded copy, so nothing was written." For a PDF that claims PDF/A conformance, this is followed by "This PDF claims PDF/A conformance, which forbids encryption." |
+
+**Stamp dialog: letterhead and watermark image** (warnings and notes in the Warnings area; none has a "Page N:" prefix). A letterhead that is not there or is not a PDF is noted before stamping; one that cannot be used is reported by the stamp:
+
+| Case | Text |
+| --- | --- |
+| Letterhead file missing | "Letterhead file not found, so it was skipped: <path>" (first-page template: "First-page letterhead file not found, so it was skipped: <path>") |
+| Letterhead path is not a PDF | "Letterhead is not a PDF file, so it was skipped: <path>" (first-page template: "First-page letterhead is not a PDF file, so it was skipped: <path>") |
+| Template cannot be used | "The letterhead was skipped because <reason>: <path>" (first-page template: "The first-page letterhead was skipped because <reason>: <path>"). The reason is "it is password-protected", "its first page is empty", "it has no pages" or "it could not be read as a PDF"; the last also covers a template over the size limits |
+| Proportions differ by more than 1 % | "The letterhead has different proportions from <pages>. It is scaled to fit and centered, so there are gaps at the sides or at the top and bottom." With **Stretch**: "…It is stretched to fill the page, so it looks slightly distorted." |
+| Watermark image missing | "Watermark image file not found, so no watermark was drawn: <path>" |
+| Watermark image is not PNG or JPG | "The watermark image is not a PNG or JPG file, so no watermark was drawn: <path>" |
+| Watermark image cannot be read | "The watermark image could not be read as a PNG or JPG file, so no watermark was drawn: <path>" |
+
+**Stamp dialog: cover, shrink and other stamp warnings**
+
+| Case | Text |
+| --- | --- |
+| The stamp adds a cover | "Adds a cover page" |
+| Owner forbids inserting pages | "This PDF's owner does not allow inserting pages, so the cover is left out." |
+| Page labels in a nested form | "The page labels of this PDF are in a form the plugin does not update, so a viewer may show them one page off after the cover. The cover itself was added." |
+| Unknown placeholder on the cover | "Unknown placeholder <placeholder> in cover-title; it is printed as written." (also `cover-subtitle`, `cover-date`, `watermark-text`) |
+| Unsupported characters on the cover | "cover-title: characters the standard PDF fonts cannot draw were replaced with "?": <characters>" (also `cover-subtitle`, `cover-date`, `watermark-text`) |
+| Shrink left pages unchanged | "The content of <pages> was not shrunk: it would have to be scaled to <percent>, below the limit of 50 %. Reduce the shrink space or the header and footer size." |
+| Shrink scaled pages below 80 % | "The content of <pages> was scaled down to <percent>, below 80 %. Small text may be hard to read." |
+| Page scale is not 1 | "The page scale (/UserUnit) is not 1 on <pages>. The stamp is sized in normal units, so it may look larger or smaller in viewers that apply the scale." |
+| Unreadable annotation list | "<Pages>: an unreadable annotation list was removed." (first letter capitalized) |
+| Overlap check | "Checking pages for overlap… N of M"; "Checked N of M pages (time limit). Later pages were not checked."; "Overlap check skipped after N of M pages."; "Overlap check skipped."; "Existing text overlaps the header band on <pages>." |
+
+**Kit editor: letterhead pickers** (`src/core/letterhead-field.ts`):
+
+| State | Text |
+| --- | --- |
+| Empty, Letterhead PDF | "No letterhead" |
+| Empty, first-page picker | "No first-page letterhead"; or "No first-page letterhead: the letterhead is used on page 1." when a letterhead is set; or "No first-page letterhead. Page 1 has no letterhead ("Letterhead on the first page" is off)." when that toggle is off |
+| Reading | "Reading the letterhead…" / "Reading the first-page letterhead…" |
+| File not found | "Letterhead file not found in the kit folder." / "First-page letterhead file not found in the kit folder." |
+| File cannot be used | "This file cannot be used: <reason>." with the reasons above; a password-protected file adds " Save an unprotected copy of the letterhead first." |
+| File is fine | The size and page count, for example "A4 portrait (210 × 297 mm), 1 page"; with more pages, "…, 3 pages. Only the first page is used." |
+
+**Kit export and import notices** (`src/obsidian/kit-sharing.ts`, `src/core/kit-package.ts`):
+
+| Case | Text |
+| --- | --- |
+| Export done | "Exported '<kit name>' → <file name> (N files)." ("1 file" for one) |
+| Export, files outside `assets/` | Adds " Not included, because it is not in the assets folder: <paths>." ("they are" for several) |
+| Export, files missing from the kit folder | Adds " Not found in the kit folder, so not included: <paths>." |
+| Export too large | "This kit is too large to export (limit 20 MB)." |
+| Export refused for another reason | "This kit cannot be exported: <reason>" |
+| Import, not a kit file | "Not a brand kit file." |
+| Import, package too large | "Kit package is too large (limit 20 MB)." |
+| Import, unsafe or duplicate path, bad data | "Unsafe file path "<path>": <problem>.", "Duplicate file path "<path>".", "File "<path>" has invalid base64 data." |
+| Import, newer schema | "This kit was made with a newer version of the plugin." |
+| Import done | "Imported kit '<name>' with N files: <up to 5 paths, then …and N more>." |
+| Import skipped files outside `assets/` and `blocks/` | Adds " Skipped N files outside the assets and blocks folders." |
+| Import, the package lacks a file the kit names | Adds " The package does not contain: <paths>." |
 
 ## 3. Done when
 
