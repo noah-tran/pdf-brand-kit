@@ -4,10 +4,11 @@
 // entry for every tenth page). Each case runs once untimed, then TIMED_RUNS times; the median is
 // checked against the budget and the timings are printed with a `[perf]` prefix.
 //
-// The budgets are about ten times the median measured on a developer machine (Node 22), and never
-// above the budget of TRD §5.7. That is loose enough for a slow CI runner and tight enough that a
-// 10x regression (a walk that grows with pages x objects, a per-page re-parse) still fails. The two
-// slowest cases (incremental save, protected PDF) sit at the TRD budget, about 5x their median.
+// The budgets are several times the median measured on a developer machine (Node 22), and never
+// above the budget of TRD §5.7: about 5x for the overlap check, 13x for 20 pages and 9x for 200
+// pages. The two slowest cases (incremental save, protected PDF) sit at the TRD budget, about 3x
+// their median (about 4x for RC4-128). That is loose enough for a slow CI runner and tight enough
+// that a real regression (a walk that grows with pages x objects, a per-page re-parse) still fails.
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -44,7 +45,7 @@ const hasPrefix = (output: Uint8Array, input: Uint8Array) =>
   output.length > input.length && input.every((byte, i) => output[i] === byte);
 const kitWith = (patch: Partial<Kit>): Kit => ({ ...DEFAULT_KIT, ...patch });
 
-/** Budgets in milliseconds. See the header: about ten times the developer-machine median. */
+/** Budgets in milliseconds. See the header: several times the developer-machine median. */
 const BUDGET = {
   stamp20: 1_000,
   stamp200: 8_000,
