@@ -19,9 +19,12 @@ import {
   PDFInvalidObject,
   PDFName,
   PDFNumber,
+  PDFRawStream,
   PDFRef,
   PDFStream,
   PDFString,
+  decodePDFRawStream,
+  parsePDFAConformanceFromXmp,
   type PDFObject,
 } from '@cantoo/pdf-lib';
 
@@ -437,11 +440,14 @@ const PROTECT_MESSAGES: Record<ProtectFailure, string> = {
   failed: 'The protected copy could not be verified, so it was not written.',
 };
 
+/** `input` with its own wording: a PDF/A file cannot be encrypted (PDF/A forbids it). */
+export const PDFA_PROTECT_MESSAGE = 'This PDF claims PDF/A conformance, which forbids encryption, so no protected copy was written.';
+
 /** Thrown by `protectPdf`. Only a fixed message and a reason code: never the password, never a library message. */
 export class ProtectPdfError extends Error {
   readonly reason: ProtectFailure;
-  constructor(reason: ProtectFailure) {
-    super(PROTECT_MESSAGES[reason]);
+  constructor(reason: ProtectFailure, message: string = PROTECT_MESSAGES[reason]) {
+    super(message);
     this.name = 'ProtectPdfError';
     this.reason = reason;
   }
@@ -452,16 +458,19 @@ export const MODIFY_DENIED_MESSAGE = 'The owner of this PDF does not allow chang
 
 export type ProtectionPlan =
   | { ok: true; protection: OutputProtection }
-  | { ok: false; reason: 'unsupported' | 'modify-denied' };
+  | { ok: false; reason: 'unsupported' | 'modify-denied' | 'needs-password' };
 
 /**
  * The protection policy of TRD §5.5.4 (D12, D13) for a source file: refuse when changes are forbidden,
  * otherwise AES-256 with the source's own permissions and the password the user typed (`''` for an
- * owner-only source, which asks for none). The plugin never removes or relaxes a restriction.
+ * owner-only source, which asks for none). A source that needs a password never gets an empty one:
+ * the copy would open without the password the original asks for. The plugin never removes or
+ * relaxes a restriction.
  */
 export function outputProtectionFor(source: EncryptionInfo, typedPassword: string): ProtectionPlan {
   if (!source.supported) return { ok: false, reason: 'unsupported' };
   if (!source.permissions.modify) return { ok: false, reason: 'modify-denied' };
+  if (source.needsPassword && typedPassword === '') return { ok: false, reason: 'needs-password' };
   return {
     ok: true,
     protection: { userPassword: source.needsPassword ? typedPassword : '', permissions: { ...source.permissions } },
@@ -581,8 +590,6 @@ function fnv1a(bytes: Uint8Array): number {
 function fingerprint(doc: PDFDocument): Map<string, string> {
   const prints = new Map<string, string>();
   for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
-    // The input's own object stream containers and cross-reference stream are not written again.
-    if (isXRefStream(obj) || (obj instanceof PDFStream && obj.dict.lookup(name('Type')) === name('ObjStm'))) continue;
     let count = 0;
     let sum = 0;
     const add = (value: StringObject): void => {
@@ -631,10 +638,33 @@ function samePermissions(a: PdfPermissions, b: PdfPermissions): boolean {
 }
 
 /**
+ * The /Encrypt dictionary is exactly the AES-256 handler of ISO 32000-2 (V 5, R 6, 256-bit key, one
+ * AESV3 crypt filter used for streams, strings and embedded files, metadata encrypted).
+ */
+function isAes256Handler(encrypt: PDFDict): boolean {
+  const stdCF = name('StdCF');
+  const version = encrypt.lookup(name('V'));
+  const revision = encrypt.lookup(name('R'));
+  const length = encrypt.lookup(name('Length'));
+  if (encrypt.lookup(name('Filter')) !== name('Standard')) return false;
+  if (!(version instanceof PDFNumber) || version.asNumber() !== 5) return false;
+  if (!(revision instanceof PDFNumber) || revision.asNumber() !== 6) return false;
+  if (!(length instanceof PDFNumber) || length.asNumber() !== 256) return false;
+  const filters = encrypt.lookup(name('CF'));
+  const filter = filters instanceof PDFDict ? filters.lookup(stdCF) : undefined;
+  if (!(filter instanceof PDFDict) || filter.lookup(name('CFM')) !== name('AESV3')) return false;
+  if (encrypt.lookup(name('StmF')) !== stdCF || encrypt.lookup(name('StrF')) !== stdCF) return false;
+  const embedded = encrypt.lookup(name('EFF'));
+  if (embedded !== undefined && embedded !== stdCF) return false;
+  const metadata = encrypt.lookup(name('EncryptMetadata'));
+  return metadata === undefined || metadata === PDFBool.True;
+}
+
+/**
  * Read the output back before it is returned: it reloads strictly with the user password, has the
  * same pages and the same strings and stream sizes in every object, holds no string that is not
- * encrypted, and its /Encrypt dictionary is AES-256 (V 5, R 6) with exactly the permissions asked
- * for. Any exception counts as a failed check.
+ * encrypted, no string sits outside an indirect object (the trailer holds only references), and its
+ * /Encrypt dictionary is the AES-256 handler with exactly the permissions asked for. Any exception counts as a failed check.
  */
 async function isProtectedCorrectly(
   bytes: Uint8Array,
@@ -652,10 +682,10 @@ async function isProtectedCorrectly(
     const encryptRef = raw.context.trailerInfo.Encrypt;
     const encrypt = raw.context.lookup(encryptRef);
     if (!(encryptRef instanceof PDFRef) || !(encrypt instanceof PDFDict) || !(raw.context.trailerInfo.ID instanceof PDFArray)) return false;
-    const version = encrypt.lookup(name('V'));
-    const revision = encrypt.lookup(name('R'));
-    if (encrypt.lookup(name('Filter')) !== name('Standard')) return false;
-    if (!(version instanceof PDFNumber) || version.asNumber() !== 5 || !(revision instanceof PDFNumber) || revision.asNumber() !== 6) return false;
+    // Every string must sit in an indirect object (sealed above): the trailer may only hold references and /ID.
+    if (!(raw.context.trailerInfo.Root instanceof PDFRef)) return false;
+    if (raw.context.trailerInfo.Info !== undefined && !(raw.context.trailerInfo.Info instanceof PDFRef)) return false;
+    if (!isAes256Handler(encrypt)) return false;
     if (!samePermissions(readPermissions(encrypt), protection.permissions)) return false;
     return allStringsLookEncrypted(raw, encryptRef.objectNumber);
   } catch {
@@ -680,6 +710,42 @@ function libraryPermissions(p: PdfPermissions) {
     contentAccessibility: p.accessibility,
     documentAssembly: p.assemble,
   };
+}
+
+/** True when the catalog's XMP declares PDF/A (the library's own test, which `encrypt()` refuses on). */
+function claimsPdfA(doc: PDFDocument): boolean {
+  try {
+    const metadata = doc.catalog.lookup(name('Metadata'));
+    if (!(metadata instanceof PDFRawStream)) return false;
+    return parsePDFAConformanceFromXmp(new TextDecoder('utf-8').decode(decodePDFRawStream(metadata).decode())) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Make the document safe to seal with a full rewrite. The input's own cross-reference stream and
+ * object stream containers are dropped: a rewrite without object streams never writes them, and a
+ * stale one (an incremental update keeps the older cross-reference streams) breaks the writer. Every
+ * string must live in an indirect object, because only those have an object number to encrypt with:
+ * a direct trailer /Info is made indirect, and a direct /Root cannot be handled and is refused.
+ */
+function prepareForSealing(doc: PDFDocument): void {
+  const ctx = doc.context;
+  const containers: PDFRef[] = [];
+  for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFStream)) continue;
+    const type = obj.dict.lookup(name('Type'));
+    if (type === name('XRef') || type === name('ObjStm')) containers.push(ref);
+  }
+  for (const ref of containers) ctx.delete(ref);
+
+  const { Root, Info } = ctx.trailerInfo;
+  if (!(Root instanceof PDFRef)) throw new ProtectPdfError('input');
+  if (Info !== undefined && !(Info instanceof PDFRef)) {
+    if (!(Info instanceof PDFDict)) throw new ProtectPdfError('input');
+    ctx.trailerInfo.Info = ctx.register(Info);
+  }
 }
 
 /** Save options of the output: no object streams (TRD §5.5.4 step 4) and no rewriting of the strings we just sealed. */
@@ -713,8 +779,18 @@ export async function protectPdf(plain: Uint8Array, protection: OutputProtection
   ) {
     throw new ProtectPdfError('input');
   }
-  const pageCount = doc.getPageCount();
-  const before = fingerprint(doc);
+  // The library refuses to encrypt a file that claims PDF/A: say so instead of "could not be verified".
+  if (claimsPdfA(doc)) throw new ProtectPdfError('input', PDFA_PROTECT_MESSAGE);
+  prepareForSealing(doc);
+  let pageCount: number;
+  let before: Map<string, string>;
+  try {
+    pageCount = doc.getPageCount();
+    before = fingerprint(doc);
+  } catch {
+    // A strict load accepts a catalog the library cannot walk (for example /Pages that is a number).
+    throw new ProtectPdfError('input');
+  }
   const ownerPassword = randomOwnerPassword();
 
   let bytes: Uint8Array;

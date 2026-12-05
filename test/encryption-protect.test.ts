@@ -1,11 +1,13 @@
 // Encryption core: protect (TRD §5.5.4, TESTING-GUIDE §3.2, task 8.14).
 import { inspect } from 'node:util';
-import { PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, type PDFRef } from '@cantoo/pdf-lib';
+import { createDecipheriv } from 'node:crypto';
+import { PDFBool, PDFDict, PDFDocument, PDFHexString, PDFInvalidObject, PDFName, PDFNumber, PDFString, type PDFRef } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_KIT,
   MODIFY_DENIED_MESSAGE,
+  PDFA_PROTECT_MESSAGE,
   ProtectPdfError,
   inspectEncryption,
   mayDropProtection,
@@ -582,6 +584,182 @@ describe('protectPdf: refuses an input it cannot protect completely', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
+// Trailer, containers and other shapes of input (security review of 8.14).
+// ---------------------------------------------------------------------------------------------
+
+describe('protectPdf: strings held only in the trailer', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const DIRECT_TITLE = 'Direct Info Title Q9';
+  const DIRECT_AUTHOR = 'Direct Info Author Q9';
+
+  /** A PDF whose trailer /Info is a direct dictionary (inside the cross-reference stream when `objectStreams`). */
+  async function directInfoPdf(objectStreams: boolean): Promise<Uint8Array> {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    doc.context.trailerInfo.Info = doc.context.obj({ Title: PDFString.of(DIRECT_TITLE), Author: PDFHexString.fromText(DIRECT_AUTHOR) });
+    return doc.save({ useObjectStreams: objectStreams });
+  }
+
+  for (const objectStreams of OBJECT_STREAMS) {
+    it(`a direct /Info is sealed too (${objectStreams ? 'xref stream' : 'classic xref table'})`, async () => {
+      const plain = await directInfoPdf(objectStreams);
+      const check = await PDFDocument.load(plain, { updateMetadata: false, throwOnInvalidObject: true });
+      expect(check.getTitle(), 'fixture: the input really has the direct /Info').toBe(DIRECT_TITLE);
+      expect(check.context.trailerInfo.Info instanceof PDFDict).toBe(true);
+
+      const out = await protectPdf(plain, protection('pw'));
+      expect(holdsText(out, DIRECT_TITLE)).toBe(false);
+      expect(holdsText(out, DIRECT_AUTHOR)).toBe(false);
+      const view = await readWithPdfjs(out, 'pw');
+      expect(view.title).toBe(DIRECT_TITLE);
+      expect(view.author).toBe(DIRECT_AUTHOR);
+      expect(await pdfjsRefusal(out)).toBe('PasswordException');
+      const raw = await PDFDocument.load(out, { updateMetadata: false, ignoreEncryption: true });
+      expect(raw.context.trailerInfo.Info).toBeDefined();
+      expect(raw.context.trailerInfo.Info instanceof PDFDict).toBe(false); // now a reference
+    });
+  }
+
+  it('a direct /Root cannot be sealed and is refused', async () => {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    doc.catalog.set(PDFName.of('Lang'), PDFString.of('Direct Root Lang Q9'));
+    const catalog = doc.catalog;
+    doc.context.delete(doc.context.trailerInfo.Root as PDFRef);
+    doc.context.trailerInfo.Root = catalog;
+    const plain = await doc.save({ useObjectStreams: false });
+    await expect(protectPdf(plain, protection('pw'))).rejects.toMatchObject({ name: 'ProtectPdfError', reason: 'input' });
+  });
+
+  it('a trailer /Info that is neither a reference nor a dictionary is refused', async () => {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    doc.context.trailerInfo.Info = PDFString.of('Info As A String Q9');
+    const plain = await doc.save({ useObjectStreams: false });
+    const error = await protectPdf(plain, protection('pw')).catch((e: unknown) => e);
+    expect(error).toMatchObject({ name: 'ProtectPdfError', reason: 'input' });
+  });
+
+  it('a library that leaves a direct trailer /Info behind is caught by the read-back', async () => {
+    hookEncrypt((doc, options, real) => {
+      real(options);
+      doc.context.trailerInfo.Info = doc.context.obj({ Title: PDFString.of(DIRECT_TITLE) });
+    });
+    await expect(protectPdf(await makeRichPlainPdf(), protection('pw'))).rejects.toMatchObject({ reason: 'failed' });
+  });
+
+  it('a library that leaves a direct trailer /Root behind is caught by the read-back', async () => {
+    hookEncrypt((doc, options, real) => {
+      real(options);
+      doc.context.trailerInfo.Root = doc.catalog;
+    });
+    await expect(protectPdf(await makeRichPlainPdf(), protection('pw'))).rejects.toMatchObject({ reason: 'failed' });
+  });
+});
+
+describe('protectPdf: stale cross-reference streams', () => {
+  it('an xref-stream PDF with an incremental update that adds 15 objects protects, and the output has no /XRef', async () => {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    doc.setTitle('Xref Probe Title');
+    const first = await doc.save({ useObjectStreams: true });
+    const update = await PDFDocument.load(first, { updateMetadata: false, forIncrementalUpdate: true });
+    for (let i = 0; i < 15; i++) update.context.register(update.context.obj({ N: i, S: PDFString.of(`filler ${i}`) }));
+    const second = await update.save({ useObjectStreams: true });
+    expect(new TextDecoder('latin1').decode(second).split('/Type /XRef').length - 1, 'fixture: two cross-reference streams').toBeGreaterThanOrEqual(2);
+
+    const out = await protectPdf(second, protection('pw'));
+    expect(includesBytes(out, '/XRef')).toBe(false);
+    expect(includesBytes(out, '/ObjStm')).toBe(false);
+    expect((await readWithPdfjs(out, 'pw')).title).toBe('Xref Probe Title');
+    expect(holdsText(out, 'filler 3')).toBe(false);
+  });
+});
+
+describe('protectPdf: library errors on a document the strict load accepts', () => {
+  it('a catalog whose /Pages is a number is refused as an input, with a fixed message', async () => {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    doc.catalog.set(PDFName.of('Pages'), PDFNumber.of(5));
+    const plain = await doc.save({ useObjectStreams: false, addDefaultPage: false });
+    const error = await protectPdf(plain, protection(SECRET)).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ProtectPdfError);
+    expect(error).toMatchObject({ reason: 'input' });
+    expect((error as Error).cause).toBeUndefined();
+    expect(inspect(error, { depth: 8 })).not.toContain(SECRET);
+  });
+});
+
+describe('protectPdf: a file that claims PDF/A', () => {
+  const PDFA_XMP =
+    '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+    '<rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/"><pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>';
+
+  it('is refused as an input with its own message (PDF/A forbids encryption), not as a failed check', async () => {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    doc.catalog.set(PDFName.of('Metadata'), doc.context.register(doc.context.stream(PDFA_XMP, { Type: 'Metadata', Subtype: 'XML' })));
+    for (const objectStreams of OBJECT_STREAMS) {
+      const error = await protectPdf(await doc.save({ useObjectStreams: objectStreams }), protection('pw')).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ProtectPdfError);
+      expect(error).toMatchObject({ reason: 'input', message: PDFA_PROTECT_MESSAGE });
+    }
+    expect(PDFA_PROTECT_MESSAGE).toMatch(/PDF\/A/);
+  });
+
+  it('XMP without a PDF/A claim is protected normally', async () => {
+    const out = await protectPdf(await makeRichPlainPdf(), protection('pw'));
+    expect((await readWithPdfjs(out, 'pw', MARKERS.destName)).xmpTitle).toBe(MARKERS.xmp);
+  });
+});
+
+describe('protectPdf: the /Encrypt dictionary', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('/Perms decrypts (AES-256-ECB with the file key) to P, ffffffff, "T" and "adb"', async () => {
+    let key: Uint8Array | undefined;
+    hookEncrypt((doc, options, real) => {
+      real(options);
+      key = (doc.context.security as unknown as { encryptionKey: Uint8Array }).encryptionKey;
+    });
+    const permissions = { ...ALLOWED, copy: false, print: 'low' } as const;
+    const out = await protectPdf(await makeRichPlainPdf(), protection('pw', permissions));
+    const raw = await PDFDocument.load(out, { updateMetadata: false, ignoreEncryption: true });
+    const encrypt = raw.context.lookup(raw.context.trailerInfo.Encrypt, PDFDict);
+    const entry = (k: string): Uint8Array => (encrypt.get(PDFName.of(k)) as PDFHexString).asBytes();
+    expect([entry('O').length, entry('U').length, entry('OE').length, entry('UE').length, entry('Perms').length]).toEqual([48, 48, 32, 32, 16]);
+    const decipher = createDecipheriv('aes-256-ecb', Buffer.from(key as Uint8Array), null);
+    decipher.setAutoPadding(false);
+    const perms = Buffer.concat([decipher.update(Buffer.from(entry('Perms'))), decipher.final()]);
+    expect(perms.readInt32LE(0)).toBe((encrypt.get(PDFName.of('P')) as PDFNumber).asNumber());
+    expect(perms.subarray(4, 8).toString('hex')).toBe('ffffffff');
+    expect(String.fromCharCode(perms[8] as number)).toBe('T');
+    expect(perms.subarray(9, 12).toString('latin1')).toBe('adb');
+  });
+
+  /** After the real `encrypt()`, change one thing in the /Encrypt dictionary: the read-back must notice. */
+  const TAMPER: Array<[string, (encrypt: PDFDict) => void]> = [
+    ['/EncryptMetadata false', (d) => d.set(PDFName.of('EncryptMetadata'), PDFBool.False)],
+    ['/StmF /Identity', (d) => d.set(PDFName.of('StmF'), PDFName.of('Identity'))],
+    ['/StrF /Identity', (d) => d.set(PDFName.of('StrF'), PDFName.of('Identity'))],
+    ['/EFF /Identity', (d) => d.set(PDFName.of('EFF'), PDFName.of('Identity'))],
+    ['/Length 128', (d) => d.set(PDFName.of('Length'), PDFNumber.of(128))],
+    ['/CFM /AESV2', (d) => ((d.lookup(PDFName.of('CF'), PDFDict).lookup(PDFName.of('StdCF'), PDFDict)).set(PDFName.of('CFM'), PDFName.of('AESV2')))],
+    ['no /CF', (d) => d.delete(PDFName.of('CF'))],
+  ];
+  for (const [label, tamper] of TAMPER) {
+    it(`a handler with ${label} is refused`, async () => {
+      hookEncrypt((doc, options, real) => {
+        real(options);
+        tamper(doc.context.lookup(doc.context.trailerInfo.Encrypt, PDFDict));
+      });
+      await expect(protectPdf(await makeRichPlainPdf(), protection('pw'))).rejects.toMatchObject({ reason: 'failed' });
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
 // The policy (D12, D13).
 // ---------------------------------------------------------------------------------------------
 
@@ -598,6 +776,11 @@ describe('outputProtectionFor and mayDropProtection (D12, D13)', () => {
   it('refuses when the owner forbids changes', () => {
     expect(outputProtectionFor({ ...open, permissions: { ...ALLOWED, modify: false }, restricted: true }, 'typed')).toEqual({ ok: false, reason: 'modify-denied' });
     expect(MODIFY_DENIED_MESSAGE).toBe('The owner of this PDF does not allow changes, so it cannot be stamped.');
+  });
+
+  it('refuses an empty password for a source that needs one (the copy would open without it)', () => {
+    expect(outputProtectionFor(open, '')).toEqual({ ok: false, reason: 'needs-password' });
+    expect(outputProtectionFor({ ...open, needsPassword: false }, '')).toMatchObject({ ok: true });
   });
 
   it('refuses a handler this plugin cannot read', () => {

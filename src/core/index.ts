@@ -52,6 +52,7 @@ export { detectSignatures, isSigned, signatureWarning, SIGNED_OVERWRITE_NOTE, NO
 //   mayDropProtection(source: EncryptionInfo): boolean   (D12: only when the source denies nothing)
 export {
   MODIFY_DENIED_MESSAGE,
+  PDFA_PROTECT_MESSAGE,
   ProtectPdfError,
   inspectEncryption,
   mayDropProtection,
