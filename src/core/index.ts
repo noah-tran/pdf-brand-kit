@@ -79,6 +79,40 @@ export type {
   UnlockResult,
 } from './encryption';
 
+// password-flow.ts
+//   Pure decisions of the stamp dialog's password flow (APP-FLOW Flow 7): startStage(pre), checkPasswordInput(typed),
+//   stageAfterUnlock(info, result), stageAfterNewPassword(info, typed, kind, newPassword) (D28, through outputProtectionFor),
+//   protectionRow(info, usesNewPassword), keepsProtection(info, choice), featureState(info | null, kit) and restrictKit(kit, perms) (D29),
+//   overwriteRule(flags, signedNote), resultNoticeText(fileName, protectedCopy), protectFailureMessage(error), SubmitGuard (one run of a
+//   step at a time), and the fixed user-facing strings.
+export {
+  COVER_DENIED_NOTE,
+  ENTER_NEW_PASSWORD_MESSAGE,
+  ENTER_PASSWORD_MESSAGE,
+  NEW_OPEN_PASSWORD_PROMPT,
+  OPEN_PASSWORD_IS_OWNER_MESSAGE,
+  PASSWORD_PROMPT,
+  PDFA_PROTECT_NOTE,
+  PROTECTED_OVERWRITE_NOTE,
+  PROTECT_FAILED_MESSAGE,
+  SHRINK_DENIED_NOTE,
+  SubmitGuard,
+  UNSUPPORTED_ENCRYPTION_MESSAGE,
+  WRONG_PASSWORD_MESSAGE,
+  checkPasswordInput,
+  featureState,
+  keepsProtection,
+  overwriteRule,
+  protectFailureMessage,
+  protectionRow,
+  restrictKit,
+  resultNoticeText,
+  stageAfterNewPassword,
+  stageAfterUnlock,
+  startStage,
+} from './password-flow';
+export type { FeatureState, PasswordStage, ProtectionRow, StartStage } from './password-flow';
+
 // kit-package.ts
 //   packKit(kit: Record<string, unknown>, body: string, files: KitPackageFile[]): string   (JSON text)
 //   unpackKit(json: string): { pkg: KitPackage | null; error: string | null }
