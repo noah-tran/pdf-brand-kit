@@ -17,6 +17,12 @@ A running try-and-fail log recorded during development and **Stage 7 (Post-relea
 
 <!-- Add newest entries at the top -->
 
+### 2026-12-05 — The dictionary of a cross-reference stream is decrypted too (workaround A, second half)
+
+- **What we tried:** workaround A restored the trailer's `/ID` and `/Info` from the raw pass only when the decrypting parse had dropped them, which is what happens when the cross-reference stream is compressed and its payload no longer decodes.
+- **What happened:** an uncompressed cross-reference stream decodes fine after the library "decrypts" it, so the trailer entries were kept. The library decrypts the strings of that dictionary too, so `/ID` came out garbled and a direct `/Info` came out as decrypted plaintext, which was written back raw. A crafted literal (`x)]/Root N 0 R/Foo[(y`) closed the string and added trailer keys, and a `/Root` override pointed the unlocked file at a decoy catalog. A test with a compressed stream cannot see this.
+- **What we do now:** `/ID` always comes from the raw pass, and so does a direct `/Info` dictionary (a reference stays, its dictionary is the decrypted object). The test builds the uncompressed stream by hand, seals its payload with the stream's own key, and compares the unlocked trailer with the raw one for a literal `/ID`, a plain direct `/Info`, a crafted direct `/Info` and a hex control, with RC4-128 and AES-256. Rule of thumb: whatever the standard leaves unencrypted, read from the raw pass.
+
 ### 2026-12-05 — Decrypted literal strings are not escaped (workaround C)
 
 - **What we tried:** unlock a protected PDF with the library's password load, take the document, strip `/Encrypt` and save it, trusting that what the load returns for a string is a valid PDF string.

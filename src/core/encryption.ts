@@ -349,12 +349,17 @@ function applyXRefWorkaround(doc: PDFDocument, raw: PDFDocument, encryptMetadata
   const trailer = doc.context.trailerInfo;
   const rawTrailer = raw.context.trailerInfo;
   if (!encryptMetadata) restoreMetadata(doc, raw);
-  // /Info: only the reference is taken from the raw pass; its dictionary is the decrypted one.
-  if (trailer.Info === undefined && rawTrailer.Info instanceof PDFRef && doc.context.lookup(rawTrailer.Info) instanceof PDFDict) {
-    trailer.Info = rawTrailer.Info;
+  // The dictionary of a cross-reference stream is never encrypted, but the decrypting parse decrypts
+  // its strings: /ID and a direct /Info would come out as decrypted plaintext, which is written raw
+  // and can add trailer keys. So both always come from the raw pass, where they are as the file has them.
+  // /Info: a reference is the same in both passes (its dictionary is the decrypted one); a direct
+  // dictionary is the raw one.
+  if (!(trailer.Info instanceof PDFRef)) {
+    const info = rawTrailer.Info;
+    trailer.Info = info instanceof PDFRef ? (doc.context.lookup(info) instanceof PDFDict ? info : undefined) : info instanceof PDFDict ? info : undefined;
   }
   // /ID strings are never encrypted, and in a cross-reference stream the array is direct.
-  if (trailer.ID === undefined && rawTrailer.ID instanceof PDFArray) trailer.ID = rawTrailer.ID;
+  trailer.ID = rawTrailer.ID instanceof PDFArray ? rawTrailer.ID : undefined;
 
   const broken: PDFRef[] = [];
   for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
