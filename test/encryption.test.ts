@@ -1,5 +1,6 @@
 // Encryption core: inspect and unlock (TRD §5.5.4, TESTING-GUIDE §3.2, task 8.13).
 import { readFileSync } from 'node:fs';
+import { inspect } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -617,9 +618,22 @@ describe('the password never leaks', () => {
     vi.restoreAllMocks();
   });
 
+  /** Raw bytes of the password in the encodings a file could hold it in. */
+  const SECRET_FORMS = [SECRET, Array.from(SECRET, (c) => `${c}\0`).join(''), Array.from(new TextEncoder().encode(SECRET), (b) => b.toString(16).padStart(2, '0')).join('')];
+
   function expectClean(...results: unknown[]): void {
-    const everything = JSON.stringify([calls.map((args) => args.map((a) => (a instanceof Error ? `${a.name}: ${a.message}` : String(a)))), results]);
-    expect(everything).not.toContain(SECRET);
+    // Unlocked bytes are scanned as a file (the password must not be in it); everything else as text.
+    const texts = results.map((r) => {
+      if (r !== null && typeof r === 'object' && 'bytes' in r && r.bytes instanceof Uint8Array) {
+        const file = decoder.decode(r.bytes);
+        for (const form of SECRET_FORMS) expect(file.includes(form), 'password inside the unlocked bytes').toBe(false);
+        return inspect({ ...r, bytes: `<${r.bytes.length} bytes>` }, { depth: 6 });
+      }
+      return inspect(r, { depth: 6 });
+    });
+    // Console arguments with node's own formatting: errors keep message, stack and cause, objects keep their fields.
+    const printed = calls.map((args) => args.map((a) => inspect(a, { depth: 6 })));
+    for (const text of [...texts, ...printed.flat()]) expect(text).not.toContain(SECRET);
   }
 
   it('success, wrong password, needs-password, unsupported and damaged results and the console never hold it', async () => {
@@ -629,12 +643,13 @@ describe('the password never leaks', () => {
         const input = await makeProtectedPdf({ algorithm, objectStreams, userPassword: SECRET, ownerPassword: `${SECRET}-owner` });
         const ok = await unlockPdf(input, SECRET);
         expectUnlocked(ok);
-        results.push({ ...ok, bytes: undefined }); // the bytes are the file, not a message
+        results.push(ok); // with its bytes: the unlocked file must not hold the password either
         results.push(await unlockPdf(input, `${SECRET}-wrong`));
         results.push(await unlockPdf(input, ''));
         results.push(await inspectEncryption(input));
         const owner = await unlockPdf(input, `${SECRET}-owner`);
         expectUnlocked(owner);
+        results.push(owner);
       }
     }
     results.push(await unlockPdf(await makeCustomHandlerPdf(), SECRET));
