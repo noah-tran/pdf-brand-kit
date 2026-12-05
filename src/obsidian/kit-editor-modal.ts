@@ -29,7 +29,10 @@ type NumberKey =
   | 'band-top-mm'
   | 'band-bottom-mm'
   | 'band-left-mm'
-  | 'band-right-mm';
+  | 'band-right-mm'
+  | 'watermark-image-width-pct';
+/** Kit keys that name an image file inside the kit folder. */
+type ImageKey = 'logo' | 'watermark-image';
 type BoolKey =
   | 'header-rule'
   | 'page-numbers'
@@ -37,8 +40,15 @@ type BoolKey =
   | 'first-page-header'
   | 'first-page-footer'
   | 'first-page-number'
+  | 'first-page-watermark'
   | 'mirror-even-pages';
 type ColorKey = 'color-primary' | 'color-secondary' | 'watermark-color';
+
+/** Image keys with the name used in their error messages. */
+const IMAGE_LABELS: readonly (readonly [ImageKey, string])[] = [
+  ['logo', 'logo'],
+  ['watermark-image', 'watermark image'],
+];
 
 const FONT_LABELS: Record<KitFont, string> = {
   helvetica: 'Helvetica (sans-serif)',
@@ -74,7 +84,7 @@ export class KitEditorModal extends Modal {
   private readonly fieldWarnings = new Map<string, HTMLElement>();
   private summaryEl!: HTMLElement;
   private saveButton: { setDisabled(disabled: boolean): unknown } | null = null;
-  private logoText: TextComponent | null = null;
+  private readonly imageTexts = new Map<ImageKey, TextComponent>();
 
   constructor(
     private readonly plugin: BrandKitPlugin,
@@ -117,6 +127,7 @@ export class KitEditorModal extends Modal {
     el.empty();
     this.fieldErrors.clear();
     this.fieldWarnings.clear();
+    this.imageTexts.clear();
 
     if (this.readOnly) {
       el.createDiv({
@@ -177,6 +188,16 @@ export class KitEditorModal extends Modal {
     this.numberField(el, 'watermark-angle', 'Angle (degrees)', '-360 to 360.');
     this.numberField(el, 'watermark-size', 'Text size (pt)', '4 to 200.');
     this.colorField(el, 'watermark-color', 'Color', 'Color of the watermark text.');
+    this.imageFileField(
+      el,
+      'watermark-image',
+      'Image',
+      'An optional PNG or JPG file, stored in the kit\'s assets folder. When set, it replaces the text watermark. Empty: the text watermark is used. Opacity and angle apply to the image too.',
+      'assets/watermark.png',
+      'watermark image',
+    );
+    this.numberField(el, 'watermark-image-width-pct', 'Image width (% of page)', '5 to 100. Percent of the visible page width; the image is centered.');
+    this.toggleField(el, 'first-page-watermark', 'Watermark on the first page', 'Off hides the text or image watermark on page 1 only.');
 
     this.heading(el, 'Bands (mm)');
     el.createDiv({
@@ -327,40 +348,14 @@ export class KitEditorModal extends Modal {
   // ----------------------------------------------------------------- logo
 
   private logoFields(parent: HTMLElement): void {
-    const setting = new Setting(parent)
-      .setName('Logo file')
-      .setDesc('A PNG or JPG file, stored in the kit\'s assets folder.');
-    setting.addText((t) => {
-      this.logoText = t;
-      t.setPlaceholder('assets/logo.png')
-        .setValue(this.kit.logo)
-        .onChange((v) => {
-          this.kit.logo = v.trim();
-          this.revalidate();
-        });
-      t.inputEl.disabled = this.readOnly;
-    });
-    setting.addButton((b) =>
-      b
-        .setButtonText('Choose from vault…')
-        .setDisabled(this.readOnly)
-        .onClick(() => void this.chooseLogoFromVault()),
+    this.imageFileField(
+      parent,
+      'logo',
+      'Logo file',
+      'A PNG or JPG file, stored in the kit\'s assets folder.',
+      'assets/logo.png',
+      'logo',
     );
-    if (Platform.isDesktopApp) {
-      setting.addButton((b) =>
-        b
-          .setButtonText('Import from disk…')
-          .setDisabled(this.readOnly)
-          .onClick(() => void this.importLogoFromDisk()),
-      );
-    }
-    setting.addButton((b) =>
-      b
-        .setButtonText('Clear')
-        .setDisabled(this.readOnly)
-        .onClick(() => this.setLogo('')),
-    );
-    this.attach(setting, 'logo');
 
     new Setting(parent).setName('Logo position').addDropdown((dd) => {
       for (const [value, label] of Object.entries(POSITION_LABELS)) dd.addOption(value, label);
@@ -373,13 +368,53 @@ export class KitEditorModal extends Modal {
     this.numberField(parent, 'logo-height-mm', 'Logo height (mm)', '1 to 50.');
   }
 
-  private setLogo(path: string): void {
-    this.kit.logo = path;
-    this.logoText?.setValue(path);
+  /**
+   * A path field for an image in the kit folder, with the pickers: choose from the vault (the file
+   * is copied into `assets/` unless it is already in the kit folder) and, on desktop, import from
+   * disk (also copied into `assets/`). `noun` names the image in messages.
+   */
+  private imageFileField(parent: HTMLElement, key: ImageKey, name: string, desc: string, placeholder: string, noun: string): void {
+    const setting = new Setting(parent).setName(name).setDesc(desc);
+    setting.addText((t) => {
+      this.imageTexts.set(key, t);
+      t.setPlaceholder(placeholder)
+        .setValue(this.kit[key])
+        .onChange((v) => {
+          this.kit[key] = v.trim();
+          this.revalidate();
+        });
+      t.inputEl.disabled = this.readOnly;
+    });
+    setting.addButton((b) =>
+      b
+        .setButtonText('Choose from vault…')
+        .setDisabled(this.readOnly)
+        .onClick(() => void this.chooseImageFromVault(key, noun)),
+    );
+    if (Platform.isDesktopApp) {
+      setting.addButton((b) =>
+        b
+          .setButtonText('Import from disk…')
+          .setDisabled(this.readOnly)
+          .onClick(() => void this.importImageFromDisk(key, noun)),
+      );
+    }
+    setting.addButton((b) =>
+      b
+        .setButtonText('Clear')
+        .setDisabled(this.readOnly)
+        .onClick(() => this.setImage(key, '')),
+    );
+    this.attach(setting, key);
+  }
+
+  private setImage(key: ImageKey, path: string): void {
+    this.kit[key] = path;
+    this.imageTexts.get(key)?.setValue(path);
     this.revalidate();
   }
 
-  private async chooseLogoFromVault(): Promise<void> {
+  private async chooseImageFromVault(key: ImageKey, noun: string): Promise<void> {
     const images = this.app.vault
       .getFiles()
       .filter((f) => ['png', 'jpg', 'jpeg'].includes(f.extension.toLowerCase()));
@@ -387,31 +422,34 @@ export class KitEditorModal extends Modal {
     if (!file) return;
     const folder = this.plugin.store.folderPath(this.kitId);
     try {
-      if (file.path.startsWith(`${folder}/`)) {
-        this.setLogo(file.path.slice(folder.length + 1));
+      // A kit package carries only assets/ and blocks/, so the watermark image is kept in place
+      // only under assets/; a file elsewhere is copied in. The logo keeps its v0.1 rule (anywhere in the kit folder).
+      const keepFrom = key === 'watermark-image' ? `${folder}/assets/` : `${folder}/`;
+      if (file.path.startsWith(keepFrom)) {
+        this.setImage(key, file.path.slice(folder.length + 1));
         return;
       }
       const rel = await this.freeAssetPath(file.name);
       await this.plugin.store.writeAsset(this.kitId, rel, new Uint8Array(await this.app.vault.readBinary(file)));
-      this.setLogo(rel);
+      this.setImage(key, rel);
     } catch (e) {
-      new Notice(`Could not copy the logo: ${errorMessage(e)}`);
+      new Notice(`Could not copy the ${noun}: ${errorMessage(e)}`);
     }
   }
 
-  private async importLogoFromDisk(): Promise<void> {
+  private async importImageFromDisk(key: ImageKey, noun: string): Promise<void> {
     const picked = await pickFileFromDisk('.png,.jpg,.jpeg,image/png,image/jpeg');
     if (!picked) return;
     if (!/\.(png|jpe?g)$/i.test(picked.name)) {
-      new Notice('The logo must be a PNG or JPG file.');
+      new Notice(`The ${noun} must be a PNG or JPG file.`);
       return;
     }
     try {
       const rel = await this.freeAssetPath(picked.name);
       await this.plugin.store.writeAsset(this.kitId, rel, picked.bytes);
-      this.setLogo(rel);
+      this.setImage(key, rel);
     } catch (e) {
-      new Notice(`Could not import the logo: ${errorMessage(e)}`);
+      new Notice(`Could not import the ${noun}: ${errorMessage(e)}`);
     }
   }
 
@@ -433,20 +471,22 @@ export class KitEditorModal extends Modal {
   private errors(): FieldError[] {
     const errors = validateKit(this.kit);
     if (this.kit.name.trim() === '') errors.push({ key: 'name', message: 'Enter a name.' });
-    if (!errors.some((e) => e.key === 'logo')) {
-      const logoError = this.logoError();
-      if (logoError) errors.push({ key: 'logo', message: logoError });
+    for (const [key, label] of IMAGE_LABELS) {
+      if (errors.some((e) => e.key === key)) continue;
+      const message = this.imageError(key, label);
+      if (message) errors.push({ key, message });
     }
     return errors;
   }
 
-  /** Error text when the logo is not an existing PNG or JPG file in the kit folder, else null. Sync. */
-  private logoError(): string | null {
-    const path = this.kit.logo;
+  /** Error text when the image is not an existing PNG or JPG file in the kit folder, else null. Sync. */
+  private imageError(key: ImageKey, label: string): string | null {
+    const path = this.kit[key];
     if (path === '') return null;
-    if (!/\.(png|jpe?g)$/i.test(path)) return 'The logo must be a PNG or JPG file.';
+    if (!/\.(png|jpe?g)$/i.test(path)) return `The ${label} must be a PNG or JPG file.`;
     const full = joinPath(this.plugin.store.folderPath(this.kitId), path);
-    return this.app.vault.getAbstractFileByPath(full) instanceof TFile ? null : 'Logo file not found in the kit folder.';
+    const found = this.app.vault.getAbstractFileByPath(full) instanceof TFile;
+    return found ? null : `${label.charAt(0).toUpperCase()}${label.slice(1)} file not found in the kit folder.`;
   }
 
   private revalidate(): void {
@@ -461,6 +501,11 @@ export class KitEditorModal extends Modal {
       if ((PLACEHOLDER_KEYS as string[]).includes(key)) {
         const unknown = fillPlaceholders(this.kit[key as TextKey], ctx).unknown;
         if (unknown.length > 0) warning = `Unknown placeholder: ${unknown.join(' ')}`;
+      } else if (key === 'watermark-image') {
+        const path = this.kit['watermark-image'];
+        if (path !== '' && !path.startsWith('assets/') && !path.startsWith('blocks/')) {
+          warning = 'This file is outside the assets folder, so a kit export will not include it.';
+        }
       }
       el.setText(warning);
     }

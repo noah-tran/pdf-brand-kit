@@ -25,6 +25,11 @@ export interface SnapshotImage {
   height: number;
 }
 
+/** An image placement plus the direction of its bottom edge on screen (degrees, counter-clockwise). */
+export interface ImageBox extends SnapshotImage {
+  angle: number;
+}
+
 export interface SnapshotPage {
   width: number;
   height: number;
@@ -143,15 +148,15 @@ function multiply(a: number[], b: number[]): number[] {
 }
 
 /** Image placements of every page, from the pdf.js operator list. */
-export async function extractImageBoxes(bytes: Uint8Array): Promise<SnapshotImage[][]> {
+export async function extractImageBoxes(bytes: Uint8Array): Promise<ImageBox[][]> {
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: false, verbosity: 0 }).promise;
-  const out: SnapshotImage[][] = [];
+  const out: ImageBox[][] = [];
   const { OPS } = pdfjs;
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const viewport = page.getViewport({ scale: 1 });
     const list = await page.getOperatorList();
-    const images: SnapshotImage[] = [];
+    const images: ImageBox[] = [];
     let ctm = [1, 0, 0, 1, 0, 0];
     const stack: number[][] = [];
     for (let k = 0; k < list.fnArray.length; k++) {
@@ -173,6 +178,7 @@ export async function extractImageBoxes(bytes: Uint8Array): Promise<SnapshotImag
           y: Math.min(...ys),
           width: Math.max(...xs) - Math.min(...xs),
           height: Math.max(...ys) - Math.min(...ys),
+          angle: (Math.atan2(-m[1]!, m[0]!) * 180) / Math.PI,
         });
       }
     }

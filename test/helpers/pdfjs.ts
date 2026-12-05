@@ -9,6 +9,8 @@ export interface TextItem {
   y: number;
   /** Advance width of the string along its baseline, points. */
   width: number;
+  /** Direction of the baseline on screen, degrees counter-clockwise (0 = left to right). */
+  angle: number;
 }
 
 export interface PageText {
@@ -33,7 +35,8 @@ export async function extractText(bytes: Uint8Array): Promise<PageText[]> {
     for (const raw of content.items) {
       if (!('str' in raw) || raw.str.trim() === '') continue;
       const m = pdfjs.Util.transform(viewport.transform, raw.transform);
-      items.push({ str: raw.str, x: m[4] as number, y: m[5] as number, width: raw.width });
+      const angle = (Math.atan2(-(m[1] as number), m[0] as number) * 180) / Math.PI;
+      items.push({ str: raw.str, x: m[4] as number, y: m[5] as number, width: raw.width, angle });
     }
     pages.push({
       width: viewport.width,

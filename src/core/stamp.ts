@@ -19,7 +19,6 @@ import {
   MM,
   effectiveBox,
   pageFrame,
-  rotateVector,
   slotX,
   toUser,
   toUserAngle,
@@ -40,6 +39,7 @@ import type {
   StampResult,
   StampWarning,
 } from './types';
+import { drawWatermark, embedWatermarkImage, usesWatermarkImage, watermarkShown } from './watermark';
 import { toWinAnsi } from './winansi';
 
 const FONT_NAMES: Record<KitFont, { regular: StandardFonts; bold: StandardFonts }> = {
@@ -198,6 +198,14 @@ export async function stampPdf(
   const logoH = (kit['logo-height-mm'] ?? 8) * MM;
   const logoW = logo ? (logo.width * logoH) / logo.height : 0;
 
+  const watermarkImage = await embedWatermarkImage(
+    doc,
+    kit,
+    assets.watermarkImage,
+    assets.watermarkImage ? (sniffImage(assets.watermarkImage) ?? assets.watermarkImageType) : undefined,
+    warnings,
+  );
+
   const primary = color(kit['color-primary']);
   const secondary = color(kit['color-secondary']);
   const pages = doc.getPages();
@@ -264,7 +272,7 @@ export async function stampPdf(
       return encoded.text.trim() === '' ? '' : encoded.text;
     };
 
-    const text = (s: string, vx: number, vy: number, size: number, f: PDFFont, c: Color, angle = 0, opacity?: number) => {
+    const text = (s: string, vx: number, vy: number, size: number, f: PDFFont, c: Color) => {
       const p = toUser(frame, vx, vy);
       page.drawText(s, {
         x: p.x,
@@ -272,21 +280,14 @@ export async function stampPdf(
         size,
         font: f,
         color: c,
-        rotate: degrees(toUserAngle(frame, angle)),
-        ...(opacity !== undefined ? { opacity } : {}),
+        rotate: degrees(toUserAngle(frame, 0)),
       });
     };
 
     // Watermark first, so header and footer sit on top of it.
-    if (kit.watermark) {
-      const wm = resolve('watermark-text', kit['watermark-text']);
-      if (wm) {
-        const size = kit['watermark-size'];
-        const w = boldFont.widthOfTextAtSize(wm, size);
-        const angle = kit['watermark-angle'];
-        const off = rotateVector(-w / 2, -size * 0.35, angle);
-        text(wm, frame.width / 2 + off.x, frame.height / 2 + off.y, size, boldFont, color(kit['watermark-color']), angle, kit['watermark-opacity']);
-      }
+    if (watermarkShown(kit, plan.isFirst)) {
+      const wmText = usesWatermarkImage(kit) ? '' : resolve('watermark-text', kit['watermark-text']);
+      drawWatermark({ page, frame, kit, image: watermarkImage, text: wmText, font: boldFont });
     }
 
     const drawLogo = (vx: number, vy: number) => {
