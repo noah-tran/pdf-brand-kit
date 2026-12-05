@@ -9,7 +9,7 @@
 // 10x regression (a walk that grows with pages x objects, a per-page re-parse) still fails. The two
 // slowest cases (incremental save, protected PDF) sit at the TRD budget, about 5x their median.
 import { PDFDocument } from '@cantoo/pdf-lib';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   DEFAULT_KIT,
   detectSignatures,
@@ -24,6 +24,7 @@ import {
   type StampContext,
 } from '../src/core';
 import { inspect } from './helpers/inspect';
+import { formXObjects, makeTemplate } from './helpers/letterhead-fixtures';
 import { extractText, extractTextBoxes } from './helpers/pdfjs';
 import {
   PERF_USER_PASSWORD,
@@ -52,7 +53,7 @@ const BUDGET = {
   protected200: 15_000,
 } as const;
 
-/** Every milestone A feature on: bands, logo, page numbers, image watermark, shrink, mirroring. */
+/** Every feature of the core on: bands, logo, page numbers, image watermark, shrink, mirroring, a letterhead (a first-page and a later template, under the content). */
 const FULL_KIT = kitWith({
   'header-left': 'Draft header',
   'header-center': '{title}',
@@ -67,6 +68,8 @@ const FULL_KIT = kitWith({
   'watermark-image-width-pct': 50,
   'shrink-content': true,
   'mirror-even-pages': true,
+  letterhead: 'assets/letterhead.pdf',
+  'letterhead-first': 'assets/letterhead-first.pdf',
 });
 const ASSETS: StampAssets = {
   logo: makePng(120, 40),
@@ -74,6 +77,11 @@ const ASSETS: StampAssets = {
   watermarkImage: makePng(200, 100),
   watermarkImageType: 'png',
 };
+// Templates of a realistic size (a logo-sized header and a page of small print), built once.
+beforeAll(async () => {
+  ASSETS.letterhead = await makeTemplate({ label: 'LATER', lines: 40 });
+  ASSETS.letterheadFirst = await makeTemplate({ label: 'FIRST', lines: 40 });
+});
 
 describe('performance (TRD §5.7)', () => {
   for (const [pages, budget] of [
@@ -99,6 +107,12 @@ describe('performance (TRD §5.7)', () => {
       expect(stamped).toHaveLength(pages);
       expect(stamped[0]!.text).toContain('Draft header');
       expect(stamped[pages - 1]!.text).toContain(`Page ${pages} of ${pages}`);
+      // The letterhead: page 1 has the first-page template, every other page the later one, and the
+      // output holds one form per template however many pages there are.
+      expect(stamped[0]!.text).toContain('LH-FIRST-TOP');
+      expect(stamped[0]!.text).not.toContain('LH-LATER-TOP');
+      expect(stamped[pages - 1]!.text).toContain('LH-LATER-TOP');
+      expect(await formXObjects(result.bytes)).toHaveLength(2);
     });
   }
 
