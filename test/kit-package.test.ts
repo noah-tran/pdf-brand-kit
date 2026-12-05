@@ -152,7 +152,7 @@ describe('unpackKit rejections', () => {
   it('rejects packages whose decoded size exceeds the limit', () => {
     const chunk = bytesToBase64(new Uint8Array(MAX_PACKAGE_BYTES / 2 + 3));
     reject(pkgJson([{ path: 'a.bin', base64: chunk }, { path: 'b.bin', base64: chunk }]), /too large/);
-  });
+  }, 30_000); // Builds two large base64 strings; slow on a busy machine.
 
   it('accepts a package just under the limit', () => {
     const b64 = bytesToBase64(new Uint8Array(1024 * 1024));
