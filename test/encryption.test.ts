@@ -16,6 +16,7 @@ import {
   type EncryptionInfo,
   type UnlockResult,
 } from '../src/core';
+import { isCutAfterLastTrailer } from '../src/core/encryption';
 import {
   BODY,
   DECOY_TEXT,
@@ -588,6 +589,57 @@ describe('a protected file cut after an earlier trailer is damaged (linearized l
       const whole = await makeProtectedPdf({ objectStreams });
       for (const tail of [new Uint8Array(4096), new Uint8Array(5000).fill(120), ascii('\r\n%%EOF\r\n')]) {
         expectUnlocked(await unlockPdf(concatBytes(whole, tail), 'user-secret'));
+      }
+    }
+  });
+
+  // An object header is "<number> <generation> obj" with any white space (NUL, tab, LF, FF, CR, space), one or more.
+  const BODY_CUT = '<< /Note 1 /Ha';
+  const CUTS: Array<[string, string]> = [
+    ['one space', `100 0 obj\n${BODY_CUT}`],
+    ['line feeds', `100\n0\nobj\n${BODY_CUT}`],
+    ['tabs', `100\t0\tobj\n${BODY_CUT}`],
+    ['double spaces', `100  0  obj\n${BODY_CUT}`],
+    ['carriage returns and line feeds', `100\r\n0\r\nobj\r\n${BODY_CUT}`],
+    ['NUL and form feed', `100\u00000\fobj\u0000${BODY_CUT}`],
+    ['mixed white space', `100 \t\n0\r\n \fobj\n${BODY_CUT}`],
+    ['a delimiter right after obj', `100 0 obj${BODY_CUT}`],
+    ['the end of the file right after obj', '100 0 obj'],
+    ['the end of the file right after obj and a newline', '100\n0\nobj\n'],
+  ];
+
+  it('a cut inside the only object of an update is damaged whatever white space the header uses', async () => {
+    for (const objectStreams of OBJECT_STREAMS) {
+      const whole = await makeProtectedPdf({ objectStreams });
+      for (const [layout, cutText] of CUTS) {
+        const cut = concatBytes(whole, ascii(`\n${cutText}`));
+        const where = `${objectStreams ? 'xref stream' : 'classic xref'}, ${layout}`;
+        expect(isCutAfterLastTrailer(cut), where).toBe(true);
+        expectFailure(await unlockPdf(cut, 'user-secret'), 'damaged');
+      }
+    }
+  });
+
+  it('junk that only mentions objects after the end of a complete protected file is not a cut', async () => {
+    const tails = [
+      'found 2 objects',
+      '\nfound 2 objects in 1 0 objects\n',
+      '\n12 0 object\n',
+      '\n12 0 objx\n',
+      '\n12 0 ob',
+      '\n12 0\n',
+      '\n12 obj 0\n',
+      '\n12 a 0 obj\n',
+      'obj',
+      '\n 0 obj\n',
+    ];
+    for (const objectStreams of OBJECT_STREAMS) {
+      const whole = await makeProtectedPdf({ objectStreams });
+      expect(isCutAfterLastTrailer(whole)).toBe(false);
+      for (const tail of tails) {
+        const input = concatBytes(whole, ascii(tail));
+        expect(isCutAfterLastTrailer(input), JSON.stringify(tail)).toBe(false);
+        expectUnlocked(await unlockPdf(input, 'user-secret'));
       }
     }
   });

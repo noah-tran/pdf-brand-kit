@@ -269,15 +269,45 @@ function lastIndexOfAscii(bytes: Uint8Array, word: string): number {
   return -1;
 }
 
-/** True when `bytes` holds an object header (`12 0 obj`) at or after `from`. */
+/** PDF white space (ISO 32000-1 §7.2.3): NUL, tab, LF, FF, CR and space. */
+function isPdfWhitespace(byte: number): boolean {
+  return byte === 0x00 || byte === 0x09 || byte === 0x0a || byte === 0x0c || byte === 0x0d || byte === 0x20;
+}
+
+/** White space or a delimiter character ( ) < > [ ] { } / %: what may follow a keyword. */
+function endsKeyword(byte: number): boolean {
+  return isPdfWhitespace(byte) || '()<>[]{}/%'.includes(String.fromCharCode(byte));
+}
+
+function isDigit(byte: number): boolean {
+  return byte >= 0x30 && byte <= 0x39;
+}
+
+/**
+ * True when `bytes` holds an object header at or after `from`: a number, a generation number and
+ * `obj`, each separated by one or more white-space characters of any kind (`12 0 obj`,
+ * `12
+0
+obj`, `12	0  obj`), and `obj` followed by white space, a delimiter or the end of the file.
+ * Text like "found 2 objects" is not a header.
+ */
 function hasObjectHeaderFrom(bytes: Uint8Array, from: number): boolean {
-  const word = ' obj';
-  for (let i = Math.max(from, 1); i <= bytes.length - word.length; i++) {
-    const digit = bytes[i - 1]!;
-    if (digit < 0x30 || digit > 0x39) continue;
-    let j = 0;
-    while (j < word.length && bytes[i + j] === word.charCodeAt(j)) j++;
-    if (j === word.length) return true;
+  const start = Math.max(from, 0);
+  for (let i = start + 4; i + 3 <= bytes.length; i++) {
+    if (bytes[i] !== 0x6f || bytes[i + 1] !== 0x62 || bytes[i + 2] !== 0x6a) continue; // "obj"
+    if (i + 3 < bytes.length && !endsKeyword(bytes[i + 3]!)) continue;
+    // Walk back over the generation number and the object number, each with its white space.
+    let at = i;
+    let ok = true;
+    for (const matches of [isPdfWhitespace, isDigit, isPdfWhitespace, isDigit]) {
+      const end = at;
+      while (at > start && matches(bytes[at - 1]!)) at--;
+      if (at === end) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return true;
   }
   return false;
 }
@@ -286,7 +316,8 @@ function hasObjectHeaderFrom(bytes: Uint8Array, from: number): boolean {
  * True when objects follow the last `startxref`, whole or cut off: the file was cut after its last
  * trailer (a linearized first-page trailer or an earlier revision's trailer is followed by objects
  * whose own trailer is gone). The library then silently drops the cut objects. Plain junk after
- * the end of the file does not count.
+ * the end of the file does not count; junk that holds something shaped like an object header
+ * (`12 0 obj`) does, because a cut object cannot be told from it.
  */
 export function isCutAfterLastTrailer(input: Uint8Array): boolean {
   const trailer = lastIndexOfAscii(input, 'startxref');
