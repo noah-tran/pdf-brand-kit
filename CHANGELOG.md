@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Page geometry now matches what PDF viewers show: the visible area is the CropBox intersected with the MediaBox, a `/Rotate` that is not a multiple of 90 or not a number counts as 0, `/Rotate` is inherited from the page tree, a page with an unusable MediaBox is treated as US Letter instead of failing, and a page with `/UserUnit` other than 1 gives a `user-unit` warning. Header, footer and the overlap check now share one page plan; stamps on ordinary pages are unchanged from 0.1.2.
+- A PDF that is cut off before its last trailer (an incomplete download or copy) is refused with "Could not read this PDF…" instead of being stamped with pages or objects silently missing. This also covers protected PDFs whose password protection would otherwise be lost.
 
 ## [0.1.2] - 2026-12-05
 
