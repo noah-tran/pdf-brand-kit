@@ -2,16 +2,17 @@ import { arrayBufferToBase64, base64ToArrayBuffer, Modal, normalizePath, Notice,
 import {
   DEFAULT_KIT,
   KIT_SCHEMA_VERSION,
-  MAX_PACKAGE_BYTES,
+  buildKitPackage,
+  filesFromPackage,
   importErrorMessage,
   isAllowedPackagePath,
   isPackageSchemaSupported,
-  packKit,
+  kitFilesNotPackaged,
   parseKit,
   serializeKit,
   unpackKit,
 } from '../core';
-import type { KitPackageFile } from '../core';
+import type { KitFileBytes } from '../core';
 import { importRhinoThemes } from '../importers/rhino-theme';
 import { pickFileFromDisk } from '../platform/desktop-files';
 import type { KitSummary } from '../ports/kit-store';
@@ -19,7 +20,7 @@ import type BrandKitPlugin from './main';
 import { trackModal, untrackModal } from './modal-registry';
 import { askChoice, pickOne } from './pickers';
 import type { KitFileData } from './vault-kit-store';
-import { errorMessage, pathExists, sanitizeName, trashOrThrow, uniquePath } from './vault-utils';
+import { errorMessage, pathExists, sanitizeName, toArrayBuffer, trashOrThrow, uniquePath } from './vault-utils';
 
 const PACKAGE_EXT = '.brandkit.json';
 
@@ -97,23 +98,35 @@ export async function exportKitFlow(plugin: BrandKitPlugin, kitId?: string): Pro
 
   try {
     const loaded = await plugin.store.load(kit.id);
-    const files: KitPackageFile[] = [];
+    const entries: KitFileBytes[] = [];
     for (const f of plugin.store.listFiles(kit.id)) {
       const rel = plugin.store.relativePath(kit.id, f);
-      if (!rel.startsWith('assets/') && !rel.startsWith('blocks/')) continue;
-      const isText = rel.startsWith('blocks/') && /\.(md|txt)$/i.test(rel);
-      if (isText) files.push({ path: rel, text: await app.vault.read(f) });
-      else files.push({ path: rel, base64: arrayBufferToBase64(await app.vault.readBinary(f)) });
+      if (isAllowedPackagePath(rel)) entries.push({ path: rel, data: new Uint8Array(await app.vault.readBinary(f)) });
     }
-    const json = packKit(serializeKit(loaded.kit, loaded.extra), loaded.body, files);
-    if (json.length > MAX_PACKAGE_BYTES * 1.4) {
-      new Notice('This kit is too large to export (limit 20 MB).');
+    // The package is checked as the importer checks it, so nothing is written that cannot be imported again.
+    const built = buildKitPackage(
+      loaded.kit,
+      serializeKit(loaded.kit, loaded.extra),
+      loaded.body,
+      entries,
+      (data) => arrayBufferToBase64(toArrayBuffer(data)),
+    );
+    if (built.json === null) {
+      new Notice(built.error ?? 'Could not export the kit.');
       return;
     }
     const base = sanitizeName(loaded.kit.name) || kit.id;
     const path = await uniquePath(app, '', base, PACKAGE_EXT);
-    await app.vault.create(path, json);
-    new Notice(`Exported '${loaded.kit.name}' → ${path} (${files.length} file${files.length === 1 ? '' : 's'}).`);
+    await app.vault.create(path, built.json);
+    const count = built.packaged.length;
+    let message = `Exported '${loaded.kit.name}' → ${path} (${count} file${count === 1 ? '' : 's'}).`;
+    const { outside, missing } = built.leftOut;
+    // A logo, watermark image or letterhead outside assets/ is left out, so the imported kit would not find it.
+    if (outside.length > 0) {
+      message += ` Not included, because ${outside.length === 1 ? 'it is' : 'they are'} not in the assets folder: ${outside.join(', ')}.`;
+    }
+    if (missing.length > 0) message += ` Not found in the kit folder, so not included: ${missing.join(', ')}.`;
+    new Notice(message, outside.length + missing.length > 0 ? 10000 : undefined);
   } catch (e) {
     new Notice(`Could not export the kit: ${errorMessage(e)}`);
   }
@@ -220,12 +233,10 @@ export async function importKitFlow(plugin: BrandKitPlugin): Promise<void> {
       }
     }
 
-    const allowed = pkg.files.filter((f) => isAllowedPackagePath(f.path));
-    const skipped = pkg.files.length - allowed.length;
-    const files: KitFileData[] = allowed.map((f) => ({
-      path: f.path,
-      data: 'base64' in f ? new Uint8Array(base64ToArrayBuffer(f.base64)) : new TextEncoder().encode(f.text),
-    }));
+    const { files, skipped }: { files: KitFileData[]; skipped: number } = filesFromPackage(
+      pkg.files,
+      (base64) => new Uint8Array(base64ToArrayBuffer(base64)),
+    );
     const fm = serializeKit({ ...parsed.kit, name }, parsed.extra);
     // A replaced kit keeps its folder (and so its id), so a default kit or a `brand` reference to it stays valid.
     if (replaceId !== null) await replaceKit(plugin, replaceId, replaceId, fm, pkg.body, files);
@@ -240,6 +251,9 @@ export async function importKitFlow(plugin: BrandKitPlugin): Promise<void> {
     if (skipped > 0) {
       message += ` Skipped ${skipped} file${skipped === 1 ? '' : 's'} outside the assets and blocks folders.`;
     }
+    // A kit that names a file the package does not carry would stamp without it (a note says so at stamp time).
+    const missing = kitFilesNotPackaged(parsed.kit, names);
+    if (missing.length > 0) message += ` The package does not contain: ${missing.join(', ')}.`;
     new Notice(message, 10000);
   } catch (e) {
     new Notice(`Could not import the kit: ${errorMessage(e)}`);

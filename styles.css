@@ -151,8 +151,14 @@
 }
 
 .pdf-brand-kit-field-error:empty,
-.pdf-brand-kit-field-warning:empty {
+.pdf-brand-kit-field-warning:empty,
+.pdf-brand-kit-field-info:empty {
   display: none;
+}
+
+.pdf-brand-kit-field-info {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
 }
 
 .pdf-brand-kit-field-warning {
