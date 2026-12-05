@@ -26,8 +26,9 @@ import {
   type PageBox,
   type PageFrame,
 } from './layout';
-import { SLOTS, formatPageList, planPage, templateShown, type BandPlan } from './page-plan';
+import { SLOTS, formatPageList, planPage, templateShown, type BandPlan, type PagePlan } from './page-plan';
 import { fillPlaceholders } from './placeholders';
+import { applyShrink, createShrinkState, planShrink, shrinkReserves } from './shrink';
 import { NO_SIGNATURES, detectSignatures } from './signatures';
 import type {
   Kit,
@@ -204,21 +205,38 @@ export async function stampPdf(
 
   const userUnitPages: number[] = [];
 
-  pages.forEach((page, index) => {
-    const geometry = readPageGeometry(page);
-    const frame = geometry.frame;
-    if (geometry.userUnit !== 1) userUnitPages.push(index + 1);
-    // One plan per page: the frame, the numbering and the band extents all drawing below reads.
-    const plan = planPage({
+  const geometries = pages.map(readPageGeometry);
+  // One plan per page: the frame, the numbering and the band extents all drawing below reads.
+  const planOf = (index: number): PagePlan =>
+    planPage({
       kit,
-      frame,
+      frame: geometries[index]!.frame,
       pageNumber: index + 1,
       pageCount: total,
-      userUnit: geometry.userUnit,
+      userUnit: geometries[index]!.userUnit,
       hasLogo: logo !== null,
       logoHeight: logoH,
       textHeight: (size) => font.heightAtSize(size, { descender: false }),
     });
+
+  // Shrink (ADR-0007): the reserves are decided once for the whole document, so pages of one size
+  // share one scale. The stamp is drawn after the wrap and keeps its size.
+  const shrink = kit['shrink-content']
+    ? planShrink(
+        geometries.map((g) => g.frame),
+        shrinkReserves(kit, pages.map((_, i) => planOf(i)), RULE_GAP + RULE_THICKNESS),
+      )
+    : null;
+  const shrinkState = createShrinkState();
+  if (shrink) warnings.push(...shrink.warnings);
+
+  pages.forEach((page, index) => {
+    const geometry = geometries[index]!;
+    const frame = geometry.frame;
+    if (geometry.userUnit !== 1) userUnitPages.push(index + 1);
+    const plan = planOf(index);
+    const shrinkMap = shrink?.maps[index];
+    if (shrinkMap) applyShrink(doc, page, frame, shrinkMap, shrinkState);
     const pageNo = plan.pageNumber;
     const pageCtx = { ...ctx, page: pageNo, pages: total };
 

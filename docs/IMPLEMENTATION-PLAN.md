@@ -334,12 +334,12 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.4
 - **Scope / files:** `src/core/shrink.ts` (new), `src/core/stamp.ts`, `test/shrink.test.ts`
 - **Acceptance criteria:**
-  - [ ] Automatic and manual reserves as in TRD §5.5.2; `s` and `U` as in ADR-0007; one scale for all pages of one size.
-  - [ ] After shrinking, pdf.js text positions match `V(v)` within 0.5 pt on `/Rotate` 0, 90, 180 and 270, a CropBox offset, mixed sizes and a page with one unbalanced `q`; header and footer are not scaled.
-  - [ ] Content outside the old effective box stays hidden (clip test).
-  - [ ] Annotation keys `Rect`, `QuadPoints`, `L`, `Vertices`, `CL`, `InkList` and `Path` take `U`; `RD` takes the scale; an annotation shared by two pages is updated once.
-  - [ ] A scale below 0.5 leaves the page unchanged with a `shrink` warning; below 0.8 gives an informational warning.
-  - [ ] With shrink off, the output layout is unchanged.
+  - [x] Automatic and manual reserves as in TRD §5.5.2; `s` and `U` as in ADR-0007; one scale for all pages of one size.
+  - [x] After shrinking, pdf.js text positions match `V(v)` within 0.5 pt on `/Rotate` 0, 90, 180 and 270, a CropBox offset, mixed sizes and a page with one unbalanced `q`; header and footer are not scaled.
+  - [x] Content outside the old effective box stays hidden (clip test).
+  - [x] Annotation keys `Rect`, `QuadPoints`, `L`, `Vertices`, `CL`, `InkList` and `Path` take `U`; `RD` takes the scale; an annotation shared by two pages is updated once.
+  - [x] A scale below 0.5 leaves the page unchanged with a `shrink` warning; below 0.8 gives an informational warning.
+  - [x] With shrink off, the output layout is unchanged.
 - **Verification:** `npm test -- shrink stamp`
 
 #### Task 8.8: Shrink: destinations (Should)
