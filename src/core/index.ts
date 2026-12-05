@@ -91,7 +91,7 @@ export type {
 //   Pure decisions of the stamp dialog's password flow (APP-FLOW Flow 7): startStage(pre), checkPasswordInput(typed),
 //   stageAfterUnlock(info, result), stageAfterNewPassword(info, typed, kind, newPassword) (D28, through outputProtectionFor),
 //   protectionRow(info, usesNewPassword), keepsProtection(info, choice), featureState(info | null, kit), restrictKit(kit, perms) and coverState(info | null, kit, inputPages) (D29; the dialog cover line and pager offset),
-//   overwriteRule(flags, signedNote), resultNoticeText(fileName, protectedCopy), protectFailureMessage(error), SubmitGuard (one run of a
+//   overwriteRule(flags, signedNote), copyProtection(info, keep), resultNoticeText(fileName, protection), protectFailureMessage(error), SubmitGuard (one run of a
 //   step at a time), and the fixed user-facing strings.
 export {
   COVER_ADDED_TEXT,
@@ -109,6 +109,7 @@ export {
   UNSUPPORTED_ENCRYPTION_MESSAGE,
   WRONG_PASSWORD_MESSAGE,
   checkPasswordInput,
+  copyProtection,
   coverState,
   featureState,
   keepsProtection,
@@ -121,7 +122,7 @@ export {
   stageAfterUnlock,
   startStage,
 } from './password-flow';
-export type { CoverState, FeatureState, PasswordStage, ProtectionRow, StartStage } from './password-flow';
+export type { CopyProtection, CoverState, FeatureState, PasswordStage, ProtectionRow, StartStage } from './password-flow';
 
 // kit-package.ts
 //   packKit(kit: Record<string, unknown>, body: string, files: KitPackageFile[]): string   (JSON text)
@@ -152,6 +153,10 @@ export {
   MAX_PACKAGE_BYTES,
 } from './kit-package';
 export type { KitFileBytes, LeftOutFiles } from './kit-package';
+
+// asset-cleanup.ts
+//   assetsToRemove(copied, referenced): string[]   (files the kit editor copied into assets/ this session that no kept field refers to)
+export { assetsToRemove } from './asset-cleanup';
 
 // color.ts
 //   isHexColor(value: string): boolean

@@ -224,9 +224,23 @@ export function overwriteRule(flags: { protectedSource: boolean; signed: boolean
   return { disabled: false, note: null };
 }
 
-/** The result notice's first line; "(password-protected)" only when the written copy is protected. */
-export function resultNoticeText(fileName: string, protectedCopy: boolean): string {
-  return `Stamped → ${fileName}${protectedCopy ? ' (password-protected)' : ''}`;
+/** What the written copy needs to open it: a password, nothing (restrictions only), or no protection at all. */
+export type CopyProtection = 'password' | 'restrictions' | 'none';
+
+/**
+ * Which protection the written copy really has. `keep` is the dialog's toggle (`keepsProtection` applies
+ * the lock). A source without an open password (owner restrictions only) gives a copy with no open
+ * password either, so it is "restrictions" and never "password".
+ */
+export function copyProtection(info: EncryptionInfo, keep: boolean): CopyProtection {
+  if (!keepsProtection(info, keep)) return 'none';
+  return info.needsPassword ? 'password' : 'restrictions';
+}
+
+/** The result notice's first line; "(password-protected)" only when the copy needs a password to open it. */
+export function resultNoticeText(fileName: string, protection: CopyProtection): string {
+  const suffix = protection === 'password' ? ' (password-protected)' : protection === 'restrictions' ? ' (restrictions kept)' : '';
+  return `Stamped → ${fileName}${suffix}`;
 }
 
 /**

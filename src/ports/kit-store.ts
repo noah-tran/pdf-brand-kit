@@ -29,5 +29,7 @@ export interface KitStore {
   save(id: string, kit: Kit, body?: string): Promise<void>;
   readAsset(id: string, path: string): Promise<Uint8Array>;
   writeAsset(id: string, path: string, data: Uint8Array): Promise<void>;
+  /** Moves one asset file to the trash. Does nothing when it is not there; throws when it could not be removed. */
+  removeAsset(id: string, path: string): Promise<void>;
   remove(id: string): Promise<void>;
 }

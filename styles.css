@@ -145,6 +145,54 @@
   overflow-y: auto;
 }
 
+/*
+ * A file row of the kit editor (logo, letterheads, watermark image): the text sits on the full row width
+ * and the path field with its buttons goes on the line below, so the description is never squeezed into a
+ * narrow column. The buttons wrap under the field in a narrow modal.
+ */
+.pdf-brand-kit-file-row {
+  flex-wrap: wrap;
+  row-gap: var(--size-4-2);
+}
+
+.pdf-brand-kit-file-row > .setting-item-info {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.pdf-brand-kit-file-row > .setting-item-control {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.pdf-brand-kit-file-row > .setting-item-control input[type='text'] {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+/* A text row whose field uses the row width (the stamp dialog's output name) instead of the default narrow field. */
+.pdf-brand-kit-wide-text-row {
+  flex-wrap: wrap;
+  row-gap: var(--size-4-2);
+}
+
+.pdf-brand-kit-wide-text-row > .setting-item-info {
+  flex: 0 0 auto;
+}
+
+.pdf-brand-kit-wide-text-row > .setting-item-control {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+.pdf-brand-kit-wide-text-row > .setting-item-control input[type='text'] {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
 .pdf-brand-kit-field-error {
   color: var(--text-error);
   font-size: var(--font-ui-smaller);

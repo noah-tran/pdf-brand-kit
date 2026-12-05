@@ -1,6 +1,6 @@
 import { Modal, Notice, Platform, Setting, TFile } from 'obsidian';
 import type { ColorComponent, TextComponent } from 'obsidian';
-import { fillPlaceholders, inspectLetterhead, isHexColor, letterheadFieldState, validateKit } from '../core';
+import { assetsToRemove, fillPlaceholders, inspectLetterhead, isHexColor, kitFilePaths, letterheadFieldState, validateKit } from '../core';
 import type { FieldError, Kit, KitFont, LetterheadFit, LetterheadInfo, LetterheadLayer, LetterheadSlot, LogoPosition } from '../core';
 import { pickFileFromDisk } from '../platform/desktop-files';
 import type BrandKitPlugin from './main';
@@ -109,6 +109,13 @@ const PLACEHOLDER_KEYS: TextKey[] = [
 /** Form editor for one kit (F3). Writes `kit.md` through the kit store. */
 export class KitEditorModal extends Modal {
   private kit!: Kit;
+  /** The kit as it was on disk when the editor opened (never changed by editing). */
+  private loadedKit: Kit | null = null;
+  /** The kit as saved by this editor; null until a save succeeds. */
+  private savedKit: Kit | null = null;
+  /** Files this session copied into `assets/` (paths that did not exist before). Removed again when no kept field refers to them. */
+  private readonly copiedAssets = new Set<string>();
+  private closed = false;
   private readOnly = false;
   private parseIssues: FieldError[] = [];
   private readonly fieldErrors = new Map<string, HTMLElement>();
@@ -141,11 +148,52 @@ export class KitEditorModal extends Modal {
   override onClose(): void {
     untrackModal(this);
     this.contentEl.empty();
+    this.closed = true;
+    // Saved or not: a copy that the kit on disk does not refer to is not left behind.
+    void this.removeUnusedAssets(this.persistedPaths());
+  }
+
+  /** The files the kit on disk refers to: the saved kit after a save, else the kit as loaded. */
+  private persistedPaths(): string[] {
+    const persisted = this.savedKit ?? this.loadedKit;
+    return persisted ? kitFilePaths(persisted) : [];
+  }
+
+  /**
+   * Removes the files this session copied into `assets/` that neither `keep` nor anything else listed there
+   * refers to (the rule is `assetsToRemove`). A file that was in `assets/` before the editor opened is never
+   * in `copiedAssets`, so it is never removed.
+   */
+  private async removeUnusedAssets(keep: readonly string[]): Promise<void> {
+    for (const path of assetsToRemove(this.copiedAssets, keep)) {
+      this.copiedAssets.delete(path);
+      try {
+        await this.plugin.store.removeAsset(this.kitId, path);
+      } catch (e) {
+        new Notice(`Could not remove the unused file "${path}": ${errorMessage(e)}`);
+      }
+    }
+  }
+
+  /**
+   * Writes a picked file into `assets/` under a free name and records it as this session's copy. Null when the
+   * editor was closed meanwhile: the copy is removed again and nothing is set.
+   */
+  private async copyIntoAssets(fileName: string, bytes: Uint8Array): Promise<string | null> {
+    const rel = await this.freeAssetPath(fileName);
+    this.copiedAssets.add(rel);
+    await this.plugin.store.writeAsset(this.kitId, rel, bytes);
+    if (this.closed) {
+      void this.removeUnusedAssets(this.persistedPaths());
+      return null;
+    }
+    return rel;
   }
 
   private async load(): Promise<void> {
     try {
       const loaded = await this.plugin.store.load(this.kitId);
+      this.loadedKit = loaded.kit;
       this.kit = { ...loaded.kit };
       this.readOnly = loaded.readOnly;
       this.parseIssues = loaded.errors;
@@ -505,6 +553,7 @@ export class KitEditorModal extends Modal {
    */
   private imageFileField(parent: HTMLElement, key: ImageKey, name: string, desc: string, placeholder: string, noun: string): void {
     const setting = new Setting(parent).setName(name).setDesc(desc);
+    setting.settingEl.addClass('pdf-brand-kit-file-row');
     setting.addText((t) => {
       this.fileTexts.set(key, t);
       t.setPlaceholder(placeholder)
@@ -554,6 +603,7 @@ export class KitEditorModal extends Modal {
   private pdfFileField(parent: HTMLElement, key: PdfKey, name: string, desc: string, placeholder: string): void {
     const noun = key === 'letterhead' ? 'letterhead' : 'first-page letterhead';
     const setting = new Setting(parent).setName(name).setDesc(desc);
+    setting.settingEl.addClass('pdf-brand-kit-file-row');
     setting.addText((t) => {
       this.fileTexts.set(key, t);
       t.setPlaceholder(placeholder)
@@ -614,7 +664,22 @@ export class KitEditorModal extends Modal {
       if (this.inspections.get(key)?.read !== read) return; // a newer read, or a changed path, replaced this one
       this.inspections.set(key, { read, info });
       this.revalidate();
+      if (info.error !== null) this.dropRejectedCopy(key, path);
     })();
+  }
+
+  /**
+   * A file this session copied in that cannot be used (password-protected, not a PDF, no pages...) is
+   * removed at once and its field is cleared, with the reason in a notice. A file that was already in
+   * the kit is left alone: its error stays on the field.
+   */
+  private dropRejectedCopy(key: PdfKey, path: string): void {
+    if (this.closed || !this.copiedAssets.has(path) || this.kit[key] !== path) return;
+    const state = this.pdfState(key);
+    if (state.kind !== 'error') return;
+    this.setFile(key, '');
+    new Notice(state.text, 10000);
+    void this.removeUnusedAssets([...kitFilePaths(this.kit), ...this.persistedPaths()]);
   }
 
   private async choosePdfFromVault(key: PdfKey, noun: string): Promise<void> {
@@ -628,9 +693,8 @@ export class KitEditorModal extends Modal {
         this.setFile(key, file.path.slice(folder.length + 1));
         return;
       }
-      const rel = await this.freeAssetPath(file.name);
-      await this.plugin.store.writeAsset(this.kitId, rel, new Uint8Array(await this.app.vault.readBinary(file)));
-      this.setFile(key, rel);
+      const rel = await this.copyIntoAssets(file.name, new Uint8Array(await this.app.vault.readBinary(file)));
+      if (rel !== null) this.setFile(key, rel);
     } catch (e) {
       new Notice(`Could not copy the ${noun}: ${errorMessage(e)}`);
     }
@@ -644,9 +708,8 @@ export class KitEditorModal extends Modal {
       return;
     }
     try {
-      const rel = await this.freeAssetPath(picked.name);
-      await this.plugin.store.writeAsset(this.kitId, rel, picked.bytes);
-      this.setFile(key, rel);
+      const rel = await this.copyIntoAssets(picked.name, picked.bytes);
+      if (rel !== null) this.setFile(key, rel);
     } catch (e) {
       new Notice(`Could not import the ${noun}: ${errorMessage(e)}`);
     }
@@ -667,9 +730,8 @@ export class KitEditorModal extends Modal {
         this.setFile(key, file.path.slice(folder.length + 1));
         return;
       }
-      const rel = await this.freeAssetPath(file.name);
-      await this.plugin.store.writeAsset(this.kitId, rel, new Uint8Array(await this.app.vault.readBinary(file)));
-      this.setFile(key, rel);
+      const rel = await this.copyIntoAssets(file.name, new Uint8Array(await this.app.vault.readBinary(file)));
+      if (rel !== null) this.setFile(key, rel);
     } catch (e) {
       new Notice(`Could not copy the ${noun}: ${errorMessage(e)}`);
     }
@@ -683,9 +745,8 @@ export class KitEditorModal extends Modal {
       return;
     }
     try {
-      const rel = await this.freeAssetPath(picked.name);
-      await this.plugin.store.writeAsset(this.kitId, rel, picked.bytes);
-      this.setFile(key, rel);
+      const rel = await this.copyIntoAssets(picked.name, picked.bytes);
+      if (rel !== null) this.setFile(key, rel);
     } catch (e) {
       new Notice(`Could not import the ${noun}: ${errorMessage(e)}`);
     }
@@ -792,6 +853,7 @@ export class KitEditorModal extends Modal {
       new Notice(`Could not save the kit: ${errorMessage(e)}`);
       return;
     }
+    this.savedKit = { ...this.kit };
     await this.plugin.ensureDefaultKit(this.kitId);
     new Notice(`Kit '${this.kit.name}' saved.`);
     this.onSaved?.();

@@ -25,6 +25,7 @@ import {
   validateKit,
 } from '../core';
 import type {
+  CopyProtection,
   EncryptionInfo,
   FieldError,
   Kit,
@@ -414,14 +415,14 @@ export function defaultOutputName(plugin: BrandKitPlugin, baseName: string): str
  * Never throws: the file is already written, so a problem here must not be reported as a failed stamp.
  * The notice hides itself after 12 s (Obsidian's own timer; no timer of ours to clean up).
  */
-export function announceResult(plugin: BrandKitPlugin, file: TFile, warnings: string[], protectedCopy = false): void {
+export function announceResult(plugin: BrandKitPlugin, file: TFile, warnings: string[], protection: CopyProtection = 'none'): void {
   let notice: Notice | null = null;
   try {
     const shown = new Notice('', 12000);
     notice = shown;
     const box = shown.messageEl;
     box.empty();
-    box.createDiv({ text: resultNoticeText(file.name, protectedCopy) });
+    box.createDiv({ text: resultNoticeText(file.name, protection) });
     for (const w of warnings.slice(0, 4)) {
       box.createDiv({ text: w, cls: 'pdf-brand-kit-notice-warning' });
     }
@@ -437,7 +438,7 @@ export function announceResult(plugin: BrandKitPlugin, file: TFile, warnings: st
   } catch {
     try {
       notice?.hide();
-      new Notice(resultNoticeText(file.name, protectedCopy));
+      new Notice(resultNoticeText(file.name, protection));
     } catch {
       // Nothing more can be shown; the stamped file exists.
     }
