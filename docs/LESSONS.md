@@ -17,6 +17,12 @@ A running try-and-fail log recorded during development and **Stage 7 (Post-relea
 
 <!-- Add newest entries at the top -->
 
+### 2026-12-05 — Replacing an existing object with `PDFContext.assign` is lost in an incremental save
+
+- **What we tried:** the cover page shifts a flat, indirect `/PageLabels` list by building a new dictionary and calling `context.assign(ref, newDict)` on the existing reference.
+- **What happened:** with a plain full save it worked, so the first tests passed. On a signed input (loaded with `forIncrementalUpdate`) the increment did not contain the new object: `assign` does not register the change with the snapshot, and `IncrementalDocumentSnapshot` only writes new objects and the ones it was told changed. pdf.js then showed `I, II, III, IV` instead of `Cover, I, II, III`, with no error and no warning, for classic tables and xref streams alike. A test that only reads the full-save output cannot see it.
+- **What we do now:** change an existing indirect object through its own dictionary or array (`dict.set(...)`, which registers the change), never by `assign` on its ref. Creating a new object (`register`) and `catalog.set` are tracked. Any new feature that edits an existing object gets a signed-input test (classic xref and xref stream) that reads the result back with pdf.js and checks the original bytes stay a prefix. `src/core/encryption.ts` also calls `assign` on existing refs (restoring the metadata stream, hex-encoding bare strings, sealing strings), but only in the unlock and protect paths, which always load and save without `forIncrementalUpdate`, so they are not affected.
+
 ### 2026-12-05 — /Perms of an AES-256 file is never checked by the library
 
 - **What we tried:** trust the permissions that the password load reports for a revision 6 file, because the password is right and the file opens.

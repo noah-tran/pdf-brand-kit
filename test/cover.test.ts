@@ -11,6 +11,8 @@ import {
   PDFString,
   StandardFonts,
 } from '@cantoo/pdf-lib';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -36,6 +38,7 @@ import {
   COVER_TITLE_MAX_LINES,
   COVER_TITLE_MIN_SIZE,
   COVER_TITLE_SIZE,
+  createCoverPage,
   layoutCoverTitle,
 } from '../src/core/cover';
 import { MM } from '../src/core/layout';
@@ -623,6 +626,29 @@ describe('signed PDFs (incremental update)', () => {
     });
   }
 
+  // PDFContext.assign on an existing ref is not tracked by the incremental snapshot, so an indirect
+  // /PageLabels has to be changed through its own dictionary (docs/LESSONS.md).
+  for (const [layout, useObjectStreams] of [
+    ['classic xref table', false],
+    ['xref stream', true],
+  ] as const) {
+    it(`shifts an indirect flat /PageLabels list in the increment (${layout})`, async () => {
+      const base = await PDFDocument.load(await pagesOf(3), { updateMetadata: false });
+      const labels = base.context.register(
+        base.context.obj({ Nums: [0, base.context.obj({ S: PDFName.of('R') })] }),
+      );
+      base.catalog.set(PDFName.of('PageLabels'), labels);
+      const signed = await signPdf(await base.save({ useObjectStreams: false }), { useObjectStreams });
+      expect(await pageLabels(signed)).toEqual(['I', 'II', 'III']);
+      const { bytes, warnings } = await stampPdf(signed, COVER_KIT, {}, ctx);
+      expect(warnings).toEqual([]);
+      expect(hasPrefix(bytes, signed)).toBe(true);
+      expect(await pageLabels(bytes)).toEqual(['Cover', 'I', 'II', 'III']);
+      // Still one indirect object behind the same ref.
+      expect((await strict(bytes)).catalog.get(PDFName.of('PageLabels'))).toEqual(labels);
+    });
+  }
+
   it('keeps links and bookmarks on the same pages and shifts a flat label list', async () => {
     const base = await buildPerfDoc(6);
     base.catalog.set(
@@ -682,6 +708,32 @@ describe('protected PDFs', () => {
     const { bytes } = await stampPdf(unlocked.bytes, restricted, {}, ctx, { incremental: false });
     expect((await strict(bytes)).getPageCount()).toBe(PROTECTED_FIXTURE.pageCount);
     expect((await strict(bytes)).catalog.get(PDFName.of('PageLabels'))).toBeUndefined();
+  });
+});
+
+describe('createCoverPage on its own (the later dossier release)', () => {
+  const size = { width: A4[0], height: A4[1] };
+
+  it('tells a JPG logo from its bytes, whatever logoType says', async () => {
+    const jpg = new Uint8Array(readFileSync(fileURLToPath(new URL('./fixtures/logo.jpg', import.meta.url))));
+    const doc = await PDFDocument.load(await pagesOf(1), { updateMetadata: false });
+    await createCoverPage(doc, COVER_KIT, { logo: jpg, logoType: 'png' }, ctx, { size, index: 0 });
+    expect(await imageCounts(await doc.save())).toEqual([1, 0]);
+  });
+
+  it('passes the warning for an unreadable watermark image to the caller', async () => {
+    const doc = await PDFDocument.load(await pagesOf(1), { updateMetadata: false });
+    const kit = kitWith({ ...COVER_KIT, watermark: true, 'watermark-image': 'assets/watermark.png' });
+    const warned: StampWarning[] = [];
+    await createCoverPage(
+      doc,
+      kit,
+      { watermarkImage: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), watermarkImageType: 'png' },
+      ctx,
+      { size, index: 0, warn: (_key, w) => warned.push(w) },
+    );
+    expect(warned.map((w) => w.code)).toEqual(['watermark-image']);
+    expect(doc.getPageCount()).toBe(2);
   });
 });
 

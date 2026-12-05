@@ -25,6 +25,7 @@ import {
 } from '@cantoo/pdf-lib';
 import { hexToRgb01 } from './color';
 import { FONT_NAMES } from './fonts';
+import { sniffImage } from './image';
 import { MM, pageFrame } from './layout';
 import { fillPlaceholders } from './placeholders';
 import type { Kit, StampAssets, StampContext, StampWarning } from './types';
@@ -216,20 +217,26 @@ export async function createCoverPage(
   let logo: PDFImage | null = null;
   if (shared.logo !== undefined) logo = shared.logo;
   else if (assets.logo && assets.logo.length > 0 && kit['logo-position'] !== 'none') {
-    const bytes = assets.logo;
-    const png = bytes[0] === 0x89 && bytes[1] === 0x50;
-    const jpg = bytes[0] === 0xff && bytes[1] === 0xd8;
-    const type = png ? 'png' : jpg ? 'jpg' : assets.logoType;
+    const type = sniffImage(assets.logo) ?? assets.logoType;
     try {
-      logo = type === 'jpg' ? await doc.embedJpg(bytes) : await doc.embedPng(bytes);
+      logo = type === 'jpg' ? await doc.embedJpg(assets.logo) : await doc.embedPng(assets.logo);
     } catch {
       logo = null; // the stamp reports an unreadable logo; the cover just goes without
     }
   }
-  const watermarkImage =
-    shared.watermarkImage !== undefined
-      ? shared.watermarkImage
-      : await embedWatermarkImage(doc, kit, assets.watermarkImage, assets.watermarkImageType, []);
+  let watermarkImage: PDFImage | null;
+  if (shared.watermarkImage !== undefined) watermarkImage = shared.watermarkImage;
+  else {
+    const embedWarnings: StampWarning[] = [];
+    watermarkImage = await embedWatermarkImage(
+      doc,
+      kit,
+      assets.watermarkImage,
+      assets.watermarkImage ? (sniffImage(assets.watermarkImage) ?? assets.watermarkImageType) : undefined,
+      embedWarnings,
+    );
+    for (const w of embedWarnings) warn(`${w.code}:${w.message}`, w);
+  }
 
   const page = doc.insertPage(options.index, [width, height]);
   // No rotation, and no box that a page tree node could hand down: the cover is exactly this size.
@@ -360,8 +367,10 @@ export function addCoverPageLabels(doc: PDFDocument, warn: CoverWarn = () => und
   const firstKey = entries.length > 0 ? (entries[0] as PDFNumber).asNumber() : Infinity;
   const head: PDFObject[] = [PDFNumber.of(0), coverLabel(doc)];
   if (firstKey !== 1) head.push(PDFNumber.of(1), decimalLabel(doc));
-  const labels = doc.context.obj({ Nums: [...head, ...entries] });
-  // Keep an indirect `/PageLabels` indirect: other objects may point at it.
-  if (raw instanceof PDFRef) doc.context.assign(raw, labels);
-  else catalog.set(key, labels);
+  // Edit the existing root in place. `PDFContext.assign` on an existing ref is not tracked by an
+  // incremental save (the signed path), so replacing an indirect `/PageLabels` that way would be
+  // dropped from the increment (docs/LESSONS.md). A direct root is replaced through the catalog.
+  const shifted = doc.context.obj([...head, ...entries]);
+  if (raw instanceof PDFRef) root.set(PDFName.of('Nums'), shifted);
+  else catalog.set(key, doc.context.obj({ Nums: shifted }));
 }

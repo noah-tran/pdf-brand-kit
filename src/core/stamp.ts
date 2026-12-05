@@ -20,6 +20,7 @@ import { createCoverPage } from './cover';
 import { hexToRgb01 } from './color';
 import { inspectEncryption, lostEncryption, unsupportedEncryptionInfo } from './encryption';
 import { FONT_NAMES } from './fonts';
+import { sniffImage } from './image';
 import {
   MM,
   effectiveBox,
@@ -110,15 +111,6 @@ function dropUnreadableAnnots(page: PDFPage): boolean {
   if (value === undefined || value instanceof PDFArray || value === PDFNull) return false;
   page.node.delete(key);
   return true;
-}
-
-/** Detect a PNG or JPEG by magic bytes; null when neither. */
-function sniffImage(bytes: Uint8Array): 'png' | 'jpg' | null {
-  if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
-    return 'png';
-  }
-  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
-  return null;
 }
 
 /**
