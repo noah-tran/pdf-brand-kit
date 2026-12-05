@@ -41,6 +41,13 @@ export { stampPdf, preflight, UNREADABLE_PDF_MESSAGE } from './stamp';
 //   isSigned(info): boolean; signatureWarning(info, incremental): string | null; SIGNED_OVERWRITE_NOTE
 export { detectSignatures, isSigned, signatureWarning, SIGNED_OVERWRITE_NOTE, NO_SIGNATURES } from './signatures';
 
+// encryption.ts
+//   inspectEncryption(input: Uint8Array): Promise<EncryptionInfo | null>   (null: not encrypted; never needs a password)
+//   unlockPdf(input: Uint8Array, password: string): Promise<UnlockResult>   (never throws; the result never holds the password)
+//   unsupportedEncryptionInfo(): EncryptionInfo   (nothing known, nothing allowed)
+export { inspectEncryption, unlockPdf, unsupportedEncryptionInfo } from './encryption';
+export type { EncryptionInfo, PdfPermissions, UnlockFailure, UnlockResult } from './encryption';
+
 // kit-package.ts
 //   packKit(kit: Record<string, unknown>, body: string, files: KitPackageFile[]): string   (JSON text)
 //   unpackKit(json: string): { pkg: KitPackage | null; error: string | null }

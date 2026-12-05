@@ -199,7 +199,7 @@ export async function makeTitledPdf(title: string | null): Promise<Uint8Array> {
 // `makeEncryptedTextPdf` above stay as they are: they are enough for detection tests.
 // ---------------------------------------------------------------------------------------------
 
-export type ProtectedAlgorithm = 'AES-256' | 'AES-128' | 'RC4-128';
+export type ProtectedAlgorithm = 'AES-256' | 'AES-128' | 'RC4-128' | 'RC4-40';
 
 export interface ProtectedPdfOptions {
   /** Default 'AES-256'. */
@@ -215,6 +215,11 @@ export interface ProtectedPdfOptions {
    * denies every omitted key, so the helper starts from `ALL_PERMISSIONS`).
    */
   permissions?: SecurityOptions['permissions'];
+  /**
+   * Add one object whose bytes are not valid PDF syntax (written as they are, never encrypted), so
+   * it is invalid both in a raw load and in a decrypting load. Default false.
+   */
+  invalidObject?: boolean;
 }
 
 /** Every permission granted: the base `makeProtectedPdf` applies `options.permissions` over. */
@@ -302,6 +307,7 @@ export async function makeProtectedPdf(options: ProtectedPdfOptions = {}): Promi
   doc.setAuthor(PROTECTED_FIXTURE.author);
 
   const ctx = doc.context;
+  if (options.invalidObject) ctx.register(PDFInvalidObject.of(new TextEncoder().encode('<< /Broken [ ) >>')));
   doc.catalog.set(PDFName.of('Lang'), PDFString.of(PROTECTED_FIXTURE.language));
   const outlines = ctx.nextRef();
   const item = ctx.nextRef();
@@ -320,7 +326,7 @@ export async function makeProtectedPdf(options: ProtectedPdfOptions = {}): Promi
     ownerPassword: options.ownerPassword ?? 'owner-secret',
     permissions: { ...ALL_PERMISSIONS, ...options.permissions },
     algorithm,
-    allowWeakCryptography: algorithm === 'RC4-128',
+    allowWeakCryptography: algorithm.startsWith('RC4'),
   });
   const security = ctx.security;
   if (!security) throw new Error('encrypt() did not set up the security handler');
@@ -333,4 +339,27 @@ export async function makeProtectedPdf(options: ProtectedPdfOptions = {}): Promi
     else if (obj instanceof PDFDict || obj instanceof PDFArray) encryptStrings(obj, fn);
   }
   return doc.save({ useObjectStreams: objectStreams });
+}
+
+/**
+ * A PDF whose /Encrypt names a security handler that is not the Standard one (a vendor plug-in
+ * handler). No reader without that plug-in can open it, so the plugin must report it as
+ * unsupported. The page content is NOT encrypted: the file only claims to be.
+ */
+export async function makeCustomHandlerPdf(): Promise<Uint8Array> {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  doc.addPage(A4);
+  const ctx = doc.context;
+  ctx.trailerInfo.Encrypt = ctx.register(
+    ctx.obj({
+      Filter: 'SomeCustomHandler',
+      SubFilter: 'Custom.v1',
+      V: 0,
+      Length: 128,
+      CustomData: PDFHexString.of('00112233445566778899aabbccddeeff'),
+    }),
+  );
+  const id = PDFHexString.of('0123456789abcdef0123456789abcdef');
+  ctx.trailerInfo.ID = ctx.obj([id, id]);
+  return doc.save({ useObjectStreams: false });
 }

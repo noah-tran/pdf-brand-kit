@@ -1,0 +1,296 @@
+// Password-protected PDFs: inspect the encryption and unlock a file (TRD §5.5.4, F17). PURE: bytes
+// in, bytes out; no Obsidian, Node or DOM APIs.
+//
+// Security rules for this module (TRD §5.8):
+// - The password is only ever handed to the library's `load`. It is never stored, logged, put in a
+//   result, or put in an error message: every library error is reduced to a fixed reason code and
+//   its message is dropped.
+// - Unlocked bytes are returned to the caller and kept nowhere else.
+// - Every path that cannot be shown to be correct fails closed (`unsupported` or `damaged`).
+import { PDFArray, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFNumber, PDFRef, PDFStream, type PDFObject } from '@cantoo/pdf-lib';
+
+/** What the owner allows (ISO 32000-1 Table 22). */
+export interface PdfPermissions {
+  /** `low` is degraded printing: bit 3 set, bit 12 clear. */
+  print: 'none' | 'low' | 'high';
+  modify: boolean;
+  copy: boolean;
+  annotate: boolean;
+  fillForms: boolean;
+  accessibility: boolean;
+  assemble: boolean;
+}
+
+export interface EncryptionInfo {
+  /** Standard security handler with /V 1, 2, 4 or 5 and crypt filters the library can undo. */
+  supported: boolean;
+  /** false when the user password is empty (owner restrictions only). */
+  needsPassword: boolean;
+  permissions: PdfPermissions;
+  /** At least one permission is denied. */
+  restricted: boolean;
+}
+
+export type UnlockFailure = 'needs-password' | 'wrong-password' | 'unsupported' | 'damaged';
+
+export type UnlockResult =
+  | { ok: true; bytes: Uint8Array } // unlocked, unencrypted PDF; kept in memory only
+  | { ok: false; reason: UnlockFailure };
+
+/**
+ * Lenient loads: the unlock path decides itself which invalid objects it tolerates, and the
+ * library must not print anything. `throwOnInvalidObject` is left false on purpose: the broken
+ * cross-reference stream of an encrypted file (TRD §5.1 item 2) would make a strict load fail.
+ */
+const RAW_LOAD = { updateMetadata: false, ignoreEncryption: true, warnOnInvalidObjects: false } as const;
+const STRICT_LOAD = { updateMetadata: false, throwOnInvalidObject: true, warnOnInvalidObjects: false } as const;
+
+const SAVE_OPTIONS = { useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false } as const;
+
+/** Crypt filter methods the library implements (`buildCipherConstructor`). */
+const KNOWN_CRYPT_METHODS = new Set(['/None', '/V2', '/AESV2', '/AESV3']);
+const SUPPORTED_VERSIONS = new Set([1, 2, 4, 5]);
+
+const DENIED: PdfPermissions = {
+  print: 'none',
+  modify: false,
+  copy: false,
+  annotate: false,
+  fillForms: false,
+  accessibility: false,
+  assemble: false,
+};
+
+/** Nothing is known and nothing is allowed: the answer for a handler this plugin cannot read. */
+export function unsupportedEncryptionInfo(): EncryptionInfo {
+  return { supported: false, needsPassword: true, permissions: { ...DENIED }, restricted: true };
+}
+
+function name(key: string): PDFName {
+  return PDFName.of(key);
+}
+
+/** Map a library error to a reason. Only the fixed library messages are compared; nothing is kept. */
+function failureReason(e: unknown): UnlockFailure {
+  const message = e instanceof Error ? e.message : '';
+  if (message === 'NEEDS PASSWORD') return 'needs-password';
+  if (message === 'Password incorrect') return 'wrong-password';
+  if (message === 'unknown encryption method' || message === 'unsupported encryption algorithm') return 'unsupported';
+  return 'damaged';
+}
+
+type Loaded = { doc: PDFDocument } | { reason: UnlockFailure };
+
+async function loadWithPassword(input: Uint8Array, password: string): Promise<Loaded> {
+  try {
+    return { doc: await PDFDocument.load(input, { updateMetadata: false, warnOnInvalidObjects: false, password }) };
+  } catch (e) {
+    return { reason: failureReason(e) };
+  }
+}
+
+/** The raw, undecrypted view of a file: trailer entries and object types. null when unreadable. */
+async function loadRaw(input: Uint8Array): Promise<PDFDocument | null> {
+  try {
+    return await PDFDocument.load(input, RAW_LOAD);
+  } catch {
+    return null;
+  }
+}
+
+function isCryptFilterSupported(dict: PDFDict, key: string, filters: PDFObject | undefined): boolean {
+  const filterName = dict.lookup(name(key));
+  if (filterName === undefined) return true; // the library treats a missing entry as Identity
+  if (!(filterName instanceof PDFName)) return false;
+  if (filterName === name('Identity')) return true;
+  const filter = filters instanceof PDFDict ? filters.lookup(filterName) : undefined;
+  if (!(filter instanceof PDFDict)) return false;
+  const method = filter.lookup(name('CFM'));
+  return method instanceof PDFName && KNOWN_CRYPT_METHODS.has(method.asString());
+}
+
+/** Standard security handler, a version the library implements, and crypt filters it understands. */
+function isSupportedHandler(dict: PDFDict): boolean {
+  if (dict.lookup(name('Filter')) !== name('Standard')) return false;
+  const version = dict.lookup(name('V'));
+  if (!(version instanceof PDFNumber) || !SUPPORTED_VERSIONS.has(version.asNumber())) return false;
+  if (version.asNumber() < 4) return true;
+  const filters = dict.lookup(name('CF'));
+  if (!isCryptFilterSupported(dict, 'StmF', filters) || !isCryptFilterSupported(dict, 'StrF', filters)) return false;
+  // The library decrypts embedded files with /StmF. A different /EFF would come out as garbage.
+  const embedded = dict.lookup(name('EFF'));
+  return embedded === undefined || embedded === dict.lookup(name('StmF'));
+}
+
+/** Permission bits of /P (ISO 32000-1 Table 22, bit 1 is the least significant). */
+function readPermissions(dict: PDFDict): PdfPermissions {
+  const flags = dict.lookup(name('P'));
+  const revision = dict.lookup(name('R'));
+  if (!(flags instanceof PDFNumber) || !(revision instanceof PDFNumber)) return { ...DENIED };
+  const p = flags.asNumber();
+  const bit = (n: number): boolean => (p & (1 << (n - 1))) !== 0;
+  if (revision.asNumber() < 3) {
+    // Revision 2 has no bits 9 to 12: form filling goes with bit 6, accessibility with copying (5),
+    // assembling with modifying (4), and printing is all or nothing.
+    return {
+      print: bit(3) ? 'high' : 'none',
+      modify: bit(4),
+      copy: bit(5),
+      annotate: bit(6),
+      fillForms: bit(6),
+      accessibility: bit(5),
+      assemble: bit(4),
+    };
+  }
+  return {
+    print: bit(3) ? (bit(12) ? 'high' : 'low') : 'none',
+    modify: bit(4),
+    copy: bit(5),
+    annotate: bit(6),
+    fillForms: bit(9),
+    accessibility: bit(10),
+    assemble: bit(11),
+  };
+}
+
+function isRestricted(p: PdfPermissions): boolean {
+  return p.print !== 'high' || !p.modify || !p.copy || !p.annotate || !p.fillForms || !p.accessibility || !p.assemble;
+}
+
+/**
+ * Read the encryption of a PDF: whether this plugin can open it, whether it needs a password, and
+ * what the owner allows. null when the file is not encrypted (or cannot be parsed at all; the
+ * strict load of `preflight` reports that). Never throws and never needs a password.
+ */
+export async function inspectEncryption(input: Uint8Array): Promise<EncryptionInfo | null> {
+  const raw = await loadRaw(input);
+  if (!raw) return null;
+  const entry = raw.context.lookup(raw.context.trailerInfo.Encrypt);
+  if (entry === undefined) return hasOrphanEncryptionDict(raw) ? unsupportedEncryptionInfo() : null;
+  if (!(entry instanceof PDFDict)) return unsupportedEncryptionInfo();
+
+  const permissions = readPermissions(entry);
+  const info = (supported: boolean, needsPassword: boolean): EncryptionInfo => ({
+    supported,
+    needsPassword,
+    permissions,
+    restricted: isRestricted(permissions),
+  });
+  if (!isSupportedHandler(entry)) return info(false, true);
+
+  // The key check happens before any object is decoded, so a file that gets past it with the empty
+  // password is open to everyone; a later failure is damage, not a missing password.
+  const probe = await loadWithPassword(input, '');
+  if ('doc' in probe) return info(true, false);
+  switch (probe.reason) {
+    case 'unsupported':
+      return info(false, true);
+    case 'damaged':
+      return info(true, false);
+    default:
+      return info(true, true);
+  }
+}
+
+/**
+ * An encryption dictionary (Standard handler keys) that the trailer does not point to: the file is
+ * encrypted but lost its trailer, so every reader that trusts the trailer sees scrambled data.
+ */
+function hasOrphanEncryptionDict(doc: PDFDocument): boolean {
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    if (obj instanceof PDFDict && obj.has(name('Filter')) && obj.has(name('O')) && obj.has(name('U')) && obj.has(name('P'))) return true;
+  }
+  return false;
+}
+
+/** Every complete PDF ends with `startxref`; a cut file that the library "recovers" does not. */
+function hasStartXref(input: Uint8Array): boolean {
+  return new TextDecoder('latin1').decode(input.subarray(Math.max(0, input.length - 2048))).includes('startxref');
+}
+
+function isXRefStream(obj: PDFObject | undefined): boolean {
+  return obj instanceof PDFStream && obj.dict.lookup(name('Type')) === name('XRef');
+}
+
+/**
+ * Workaround A for the library's cross-reference stream bug (TRD §5.1 item 2, §5.5.4). The
+ * decrypting parse also "decrypts" the cross-reference stream, which the standard never
+ * encrypts. That leaves an invalid object and drops the trailer's /Info and /ID. The raw pass has
+ * them right, so restore both and drop the broken stream. Any other invalid object is damage.
+ * Returns false when the file must be refused.
+ */
+function applyXRefWorkaround(doc: PDFDocument, raw: PDFDocument): boolean {
+  const trailer = doc.context.trailerInfo;
+  const rawTrailer = raw.context.trailerInfo;
+  // /Info: only the reference is taken from the raw pass; its dictionary is the decrypted one.
+  if (trailer.Info === undefined && rawTrailer.Info instanceof PDFRef && doc.context.lookup(rawTrailer.Info) instanceof PDFDict) {
+    trailer.Info = rawTrailer.Info;
+  }
+  // /ID strings are never encrypted, and in a cross-reference stream the array is direct.
+  if (trailer.ID === undefined && rawTrailer.ID instanceof PDFArray) trailer.ID = rawTrailer.ID;
+
+  const broken: PDFRef[] = [];
+  for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFInvalidObject)) continue;
+    if (!isXRefStream(raw.context.lookup(ref))) return false;
+    broken.push(ref);
+  }
+  for (const ref of broken) doc.context.delete(ref);
+  return true;
+}
+
+/** The output is plain: no /Encrypt in the trailer and no orphaned encryption dictionary. */
+function removeEncryption(doc: PDFDocument, raw: PDFDocument): void {
+  for (const entry of [doc.context.trailerInfo.Encrypt, raw.context.trailerInfo.Encrypt]) {
+    if (entry instanceof PDFRef) doc.context.delete(entry);
+  }
+  delete doc.context.trailerInfo.Encrypt;
+}
+
+async function unlock(input: Uint8Array, password: string): Promise<UnlockResult> {
+  const raw = await loadRaw(input);
+  if (!raw) return { ok: false, reason: 'damaged' };
+  const entry = raw.context.lookup(raw.context.trailerInfo.Encrypt);
+  if (entry === undefined) {
+    // Nothing to unlock, if the trailer is right. A truncated or damaged encrypted file can lose its
+    // trailer and look like this too: it must pass the strict load that stamping will use, and it
+    // must not still carry an encryption dictionary that nothing points to.
+    await PDFDocument.load(input, STRICT_LOAD);
+    if (hasOrphanEncryptionDict(raw) || !hasStartXref(input)) return { ok: false, reason: 'damaged' };
+    return { ok: true, bytes: input };
+  }
+  if (!(entry instanceof PDFDict) || !isSupportedHandler(entry)) return { ok: false, reason: 'unsupported' };
+
+  const loaded = await loadWithPassword(input, password);
+  if ('reason' in loaded) return { ok: false, reason: loaded.reason };
+  const doc = loaded.doc;
+
+  if (!applyXRefWorkaround(doc, raw)) return { ok: false, reason: 'damaged' };
+  const pageCount = doc.getPageCount();
+  removeEncryption(doc, raw);
+  const bytes = await doc.save(SAVE_OPTIONS);
+
+  // Self-check: what leaves this function reloads strictly, with no password, and has every page.
+  const check = await PDFDocument.load(bytes, STRICT_LOAD);
+  if (check.context.lookup(check.context.trailerInfo.Encrypt) !== undefined || check.getPageCount() !== pageCount) {
+    return { ok: false, reason: 'damaged' };
+  }
+  return { ok: true, bytes };
+}
+
+/**
+ * Unlock a protected PDF with its user or owner password (`''` for a file with an empty user
+ * password). The result is an unencrypted PDF that keeps Title, Author, bookmarks, links, named
+ * destinations and /ID. A file that is not encrypted comes back unchanged. Never throws; the
+ * result names only a reason, never the password or a library message.
+ *
+ * Permissions are not checked here: the caller decides from `inspectEncryption` (TRD §5.5.4,
+ * policy D12). The library does not say whether the user or the owner password matched.
+ */
+export async function unlockPdf(input: Uint8Array, password: string): Promise<UnlockResult> {
+  try {
+    return await unlock(input, password);
+  } catch {
+    return { ok: false, reason: 'damaged' };
+  }
+}
