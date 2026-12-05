@@ -40,7 +40,7 @@ export type StampSource =
 const TIP =
   "Tip: the default kit fits Obsidian's built-in export with Default margins. If you add a logo or use Minimal or None margins, increase the export margins or expect an overlap warning. If your export plugin prints its own header and footer, turn them off.";
 
-/** Stamp dialog (F5, F6, F10, F13): kit picker, output options, first-page preview. */
+/** Stamp dialog (F5, F6, F10, F13, F24): kit picker, output options, multi-page preview with a pager. */
 export class StampModal extends Modal {
   private kits: KitSummary[] = [];
   private kitId: string | null = null;

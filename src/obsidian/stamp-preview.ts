@@ -112,8 +112,15 @@ export class StampPreview {
   private updatePager(): void {
     const state = pagerState(this.page, this.doc?.pageCount ?? 1);
     this.labelEl.setText(state.label);
-    this.previousEl.disabled = !state.canPrevious;
-    this.nextEl.disabled = !state.canNext;
+    // A button that gets disabled while it has focus would drop the focus: hand it to the other one first.
+    const focused = this.pagerEl.ownerDocument.activeElement;
+    // Enable first (a disabled button cannot take focus), then move the focus, then disable.
+    if (state.canPrevious) this.previousEl.disabled = false;
+    if (state.canNext) this.nextEl.disabled = false;
+    if (!state.canPrevious && focused === this.previousEl && state.canNext) this.nextEl.focus();
+    if (!state.canNext && focused === this.nextEl && state.canPrevious) this.previousEl.focus();
+    if (!state.canPrevious) this.previousEl.disabled = true;
+    if (!state.canNext) this.nextEl.disabled = true;
   }
 
   private async renderCurrent(isStale: () => boolean): Promise<void> {

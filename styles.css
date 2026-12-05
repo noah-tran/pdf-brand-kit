@@ -47,6 +47,12 @@
   color: var(--link-color-hover);
 }
 
+/* The rule above clears Obsidian's focus ring (box-shadow); bring a visible one back for the keyboard. */
+.pdf-brand-kit-check-status button.pdf-brand-kit-link-button:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+  border-radius: var(--radius-s);
+}
+
 .pdf-brand-kit-warnings {
   display: flex;
   flex-direction: column;
@@ -108,6 +114,11 @@
 
 .pdf-brand-kit-warnings button.pdf-brand-kit-page-link:hover {
   color: var(--link-color-hover);
+}
+
+.pdf-brand-kit-warnings button.pdf-brand-kit-page-link:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+  border-radius: var(--radius-s);
 }
 
 .pdf-brand-kit-preview-canvas {
