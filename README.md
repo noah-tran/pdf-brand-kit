@@ -233,7 +233,7 @@ Before you stamp, the plugin looks for existing text where the header, footer or
 
 ### Header and footer fit
 
-The stamp also checks its own header and footer. If the items of a row (the left, center and right text, and the logo) overlap each other or run past the page edge, for example because of a long `{title}` or `{file}` or on a narrow page such as A6, the dialog shows one warning per band with a page list: "Header items overlap or run past the page edge on pages 1–4. Shorten the text or use a smaller font size." The page numbers are links that show that page. Nothing is moved or shortened. Text width is measured as it is drawn, without kerning. For a PDF over 10 MB, and for **Stamp** on the new-PDF notice, the warning appears only in the result notice.
+The stamp also checks its own header and footer. If the items of a row (the left, center and right text, and the logo) overlap each other or run past the page edge, for example because of a long `{title}` or `{file}` or on a narrow page such as A6, the dialog shows one warning per band with a page list: "Header items overlap or run past the page edge on pages 1–4. Shorten the text or use a smaller font size." The page numbers are links that show that page. Nothing is moved or shortened. Text width is measured as it is drawn, without kerning. For a PDF over 10 MB, and for **Stamp** on the new-PDF notice when it stamps without opening the dialog, the warning appears only in the result notice.
 
 ## Password-protected PDFs
 
