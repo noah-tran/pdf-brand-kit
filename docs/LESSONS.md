@@ -17,6 +17,12 @@ A running try-and-fail log recorded during development and **Stage 7 (Post-relea
 
 <!-- Add newest entries at the top -->
 
+### 2026-12-05 — Checking a protected output by reading it back with the same library
+
+- **What we tried:** after `protectPdf` seals every string, reload the output with the library and the password and compare a per-object fingerprint (strings and stream sizes) with the plain input.
+- **What happened:** two library quirks made the first comparison fail or hide problems. The decrypting parse also "decrypts" a signature's `/Contents`, which the standard never encrypts, so it comes back garbled. A plain input saved with object streams keeps its object stream containers and its cross-reference stream in the context, and the writer silently drops them. And a reader that skipped a string's decryption would make the reload look identical while the bytes held plaintext.
+- **What we do now:** the fingerprint skips signature `/Contents` and the dropped containers, and a second check reads the output without decrypting: it needs `/Encrypt` to be V 5 R 6 with the requested permissions and every string to be AES-shaped (at least 32 bytes, whole blocks). Both checks have a forced-failure test, and each was mutation-checked.
+
 ### 2026-12-04 — Rendering PDFs with pdf.js in Node for tests
 
 - **What we tried:** `pdfjs-dist` 4 with our own `@napi-rs/canvas` canvas, then pdfjs 5 with globals (`Path2D`, `DOMMatrix`) copied from `@napi-rs/canvas`.
