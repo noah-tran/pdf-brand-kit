@@ -1,7 +1,8 @@
-Status: Approved
+Status: Draft
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); the 0.2.0 section is not approved yet
 Last updated: 2026-12-05
+Change log: 2026-12-05 added §3 "Release 0.2.0 additions" as a draft for owner approval; §1 and §2 are the approved v0.1 strategy, unchanged.
 
 # Testing Guide — Brand Kit
 
@@ -110,8 +111,120 @@ Set-up: a test vault with the plugin symlinked into `.obsidian/plugins/<id>/`, d
 
 - [ ] N1 No network request in dev tools during all of the above.
 
-## 3. Done when
+## 3. Release 0.2.0 additions (draft)
+
+How 0.2.0 ([PRD §5](PRD.md#5-release-020-draft-for-approval), design in [TRD §5](TRD.md#5-release-020-design-draft)) is verified. Everything in §2 still applies; the tasks that create each test are in [IMPLEMENTATION-PLAN §3](IMPLEMENTATION-PLAN.md#3-release-020-draft).
+
+### 3.1 Layers and commands (additions)
+
+| Layer | Covers | Command |
+| --- | --- | --- |
+| Unit (core) | Schema v2 and migration, page plan, shrink math, annotation and destination updates, permission bits, signature walk, mirroring, cover layout and page labels, letterhead matrices, the overlap time-budget helper | `npm test -- kit-schema shrink encryption signatures letterhead cover overlap` |
+| Integration (core + generated PDFs) | `stampPdf` with each new feature on rotated, cropped and mixed-size pages; unlock and protect round trips; incremental save of signed PDFs; preservation checks with a cover page | `npm test -- stamp shrink encryption letterhead cover` |
+| Canary | The two library behaviours the workarounds rely on ([TRD §5.1](TRD.md#51-library-feasibility), items 2 and 3) | `npm test -- library-canary` |
+| Performance | The budgets of [TRD §5.7](TRD.md#57-performance-budget-and-tests-f21) | `npm test -- perf` |
+
+All of these run in `npm test` and in CI.
+
+### 3.2 New core tests
+
+**Schema v2 and migration.** Every new key: default, type coercion, range or enum error, clearable keys, note overrides (allowed keys apply, file paths never). A v1 kit parses to the v2 defaults with no error; schema 3 opens read-only; packages with `kitSchema` 1 and 2 import and keep `formatVersion` 1.
+
+**Regression snapshot.** Text positions of a v1 kit stamped by 0.1.2 on the existing fixtures are stored once; the 0.2.0 output must match them within 0.5 pt.
+
+**Page geometry.** On `/Rotate` 0, 90, 180 and 270, an inherited `/Rotate`, `/Rotate 45` (counts as 0), a CropBox offset, a CropBox larger than the MediaBox and mixed A4, Letter and landscape pages: header, footer, text and image watermark, shrunk content, letterhead and cover land where pdf.js shows them (position check of §2.2, extended to each feature). `/UserUnit 2` gives a `user-unit` warning.
+
+**Shrink.** Scale and offset match ADR-0007 for automatic and manual reserves; pdf.js positions after shrinking match `V(v)` within 0.5 pt; the stamp is not scaled; content outside the old crop stays hidden; a page with one unbalanced `q` still gets the stamp at the right place; a scale below 0.5 leaves the page unchanged with a warning. Annotations: each geometry key is updated, `RD` is only scaled, a shared annotation is updated once. Destinations: `/XYZ`, `/FitH`, `/FitBH`, `/FitV`, `/FitBV` and `/FitR` are updated in bookmarks, links, `/Dests`, the `/Names` tree (with `/Kids`) and `/OpenAction`; `null` values stay; on `chromium-outline.pdf` every bookmark lands on its heading within 2 pt.
+
+**Overlap.** Bands follow the page plan (first page, mirrored even pages); boxes are mapped by the shrink map; warnings are grouped per band with compressed page lists; the time-budget helper stops between pages and reports `checked` and `total` (injected clock).
+
+**Encryption.** `inspectEncryption` on each encrypted fixture (§3.3) reports support, password need and permissions. `unlockPdf`: user and owner passwords; wrong password; an owner-only file with `""`; metadata, bookmarks, links, named destinations and `/ID` kept; strict reload without a password; an invalid object that is not the cross-reference stream gives `damaged`. `protectPdf`: pdf.js opens the output only with the user password (or without one when it is empty) and reads Title, bookmark titles, link URIs and named destinations; the permission bits match the source; the library reloads it strictly; a forced self-check failure throws. Privacy: no error message and no console output contains the password (console spied).
+
+**Signatures.** Signed, unsigned signature field, signature in `/Kids` with an inherited `/FT`, reference cycle, certified (`/Perms /DocMDP`), no AcroForm (the output must not gain one). Incremental save: the output starts with the exact input bytes; pdf.js reads the stamp; the preservation checks of §2.2 pass.
+
+**Watermark and mirroring.** The image is centered with the set width, angle and opacity on every fixture page; a PNG keeps its alpha; `first-page-watermark: false` hides any watermark on page 1 only; a missing image gives a note and no watermark. With mirroring, even pages swap slots, logo and side bands.
+
+**Letterhead.** One Form XObject per template in the output; `under` is the first stream of `/Contents`, `over` comes before the watermark; `fit` and `stretch` positions; a template with `/Rotate 90` and a CropBox comes out upright; the first-page template and `first-page-letterhead: false`; one `letterhead-size` warning on aspect mismatch; at stamp time, missing, protected, empty and unreadable templates are skipped with a note naming the reason, and `inspectLetterhead` reports the same errors for the editor.
+
+**Cover.** Title wrapping and shrinking, placeholders and WinAnsi warnings on the cover; no header, footer, page number or letterhead on it; the watermark when on; page numbers and parity exclude it; page labels added, shifted, or left alone with a warning; bookmarks and links still resolve to the same page objects.
+
+**Preservation with 0.2.0 features.** The checks of §2.2 run on outputs with shrink, letterhead, cover, image watermark and protection on. With a cover, the page count grows by exactly one and every destination still points at the page object it pointed at before.
+
+### 3.3 Fixtures (0.2.0)
+
+The edge-case fixtures of §2.3 (`encrypted.pdf`, `rotated-90.pdf` and so on) are generated in memory by `test/helpers/fixtures.ts`; they are not files in the repository. 0.2.0 keeps that approach. No fixture contains real customer data; all sample text is English.
+
+| Fixture | How it is made | Tests |
+| --- | --- | --- |
+| Rotated pages: `/Rotate` 0, 90, 180, 270, inherited, 45 | `makePdf` page specs | geometry, shrink, watermark image, letterhead |
+| CropBox offset; CropBox larger than the MediaBox | `makePdf` | effective box |
+| Mixed sizes: A4, Letter, landscape page in a portrait document | `makePdf` | every per-page feature |
+| Unbalanced graphics state (`q` without `Q`) | `makePdf` with `leakCtm` | shrink, stamp placement |
+| Text 3 mm from the top edge (Minimal margins) | new helper | overlap, shrink |
+| Encrypted: AES-256, AES-128, RC4-128, each with and without object streams; owner-only; modify denied; printing denied; a non-Standard security handler | new helper with correctly encrypted strings (task 8.2) | encryption, canary |
+| Signed (placeholder `/ByteRange`, no real certificate), unsigned signature field, certified, no AcroForm | new helper | signatures, incremental save |
+| Letterhead templates: A4 portrait; stored with `/Rotate 90` and a CropBox; two pages; empty page; protected | new helper | letterhead |
+| Letterhead mismatch: A4 template on Letter and landscape pages | new helper | letterhead fit |
+| Tagged export with outline and links | `chromium-outline.pdf` (committed) | destinations, artifacts, preservation |
+| 20- and 200-page text documents (45 lines and one link per page) | perf helper, generated in `beforeAll` | performance |
+| PNG with alpha for the watermark | `test/helpers/png.ts` | watermark image |
+
+### 3.4 Performance tests
+
+`test/perf.test.ts` generates its documents in `beforeAll`, runs one warm-up stamp that is not timed, then times each scenario of [TRD §5.7](TRD.md#57-performance-budget-and-tests-f21) once with `performance.now()` and prints the timings. Budgets: 20 pages < 2 s and 200 pages < 15 s with every feature on; unlock, stamp and protect of a 200-page protected PDF < 15 s; pdf.js text extraction of 200 pages < 10 s. The budgets are more than ten times the 2026-12-05 baseline, so CI noise does not fail them while a real regression (for example work that grows with pages × objects) does. The kit used grows with the milestones: tasks 9.1 and 9.3 add the letterhead and the cover.
+
+### 3.5 Manual checklist additions (Obsidian)
+
+Same set-up as §2.4. Use sample files only (D25 covers the owner's real files).
+
+**Stamping (0.2.0)**
+
+- [ ] S10 PDF with an open password → password step; a wrong password → inline error and retry; the right one → the branded copy opens with the same password.
+- [ ] S11 "Keep password protection" off on a PDF without restrictions → the copy opens without a password.
+- [ ] S12 PDF whose owner forbids changes → refusal message; nothing written.
+- [ ] S13 Owner-only PDF with printing denied → no password asked; the protection toggle cannot be turned off; the copy keeps the restriction (viewer's document properties).
+- [ ] S14 Signed PDF → warning, "Stamp anyway", overwrite disabled; open the copy in a viewer that checks signatures and record what it reports.
+- [ ] S15 Export with Minimal margins → overlap warning; shrink on → the warning is gone; links and bookmarks still land on their headings.
+- [ ] S16 Shrink on a document with a landscape (rotated) page → content scaled and centered on every page; stamp upright.
+- [ ] S17 A 200-page PDF → progress "N of M" shows; the check ends within 10 s or says "Checked N of M pages".
+
+**Watermark and pages**
+
+- [ ] W1 Image watermark → centered, at the set width, rotation and opacity.
+- [ ] W2 "Watermark on the first page" off → no watermark on page 1 only.
+- [ ] W3 Watermark image file deleted → a note in the dialog; the stamp goes on without a watermark.
+- [ ] O1 Mirroring on → on even pages the left and right texts, the logo and the side margins swap.
+
+**Letterhead**
+
+- [ ] L1 Pick a letterhead from the vault and from disk → each is copied into the kit's `assets/`; the editor shows size and page count.
+- [ ] L2 First-page template and later-page template → page 1 and the other pages show the right design.
+- [ ] L3 An A4 template on a Letter PDF → fits without distortion; Stretch fills the page.
+- [ ] L4 A scanned PDF → "Under the content" is hidden by the scan; "Over the content" shows it.
+- [ ] L5 Export the kit, import it into a second vault → same output.
+- [ ] L6 A protected template → inline error in the editor; Save disabled.
+
+**Cover**
+
+- [ ] V1 Cover on → page 1 shows logo, title, subtitle and date; no header, footer or page number on it.
+- [ ] V2 Footer numbering starts at 1 on the page after the cover; the viewer's page labels show "Cover, 1, 2, …".
+- [ ] V3 Bookmarks and links still open the right pages.
+
+**Preview**
+
+- [ ] P3 The pager reaches every page; changing the kit keeps the current page.
+- [ ] P4 A page number in an overlap warning shows that page in the preview.
+
+**Performance, policy and real files**
+
+- [ ] T1 A 20-page PDF stamps in < 2 s on a mid-range laptop, from the Stamp click to the result notice.
+- [ ] N2 After S10 to S13, search `data.json`, the kit folders and the developer console for the typed password: no match.
+- [ ] R1 The owner's real PDFs (D25) stamp with shrink on and off; problems are filed as tasks.
+
+## 4. Done when
 
 - [x] Unit, integration and guard commands exist and pass in CI.
 - [ ] Manual checklist completed on Windows and macOS (mobile items deferred until mobile support).
-- [x] Header `Status` is set to `Approved` with approver name and date.
+- [ ] Header `Status` is set to `Approved` with approver name and date (back to `Draft` on 2026-12-05 for §3).
+- [ ] 0.2.0: the canary, encryption and performance tests exist and pass in CI.
+- [ ] 0.2.0: the manual additions of §3.5 are completed on Windows and macOS.

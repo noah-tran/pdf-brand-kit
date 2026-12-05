@@ -1,7 +1,8 @@
-Status: Approved
+Status: Draft
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04
+Approved by / date: Project owner, 2026-12-04 (v0.1 plan); the 0.2.0 section is not approved yet
 Last updated: 2026-12-05
+Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10) as a draft for owner approval; §1 and §2 are the approved v0.1 plan, unchanged.
 
 # Implementation Plan — Brand Kit
 
@@ -243,9 +244,317 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
   - [ ] `docs/RELEASE.md` filled; release built by CI; submission PR to the community directory prepared by the owner.
 - **Verification:** `docs/RELEASE.md` checklist
 
-## 3. Done when
+## 3. Release 0.2.0 (draft)
+
+**Gate.** No task below starts before the owner approves the 0.2.0 sections of [PRD](PRD.md#5-release-020-draft-for-approval), [APP-FLOW](APP-FLOW.md#26-release-020-flows-and-states-draft), [TRD](TRD.md#5-release-020-design-draft), this plan and [TESTING-GUIDE](TESTING-GUIDE.md#3-release-020-additions-draft), and answers decisions D11 to D26 ([PRD §5.6](PRD.md#56-needs-decision-020)). AGENTS.md rule 3 applies.
+
+**Order.** Milestone A (M8) is built and gated first; M9 starts when M8 is done. Both ship in one release, 0.2.0 (D22), with one schema bump done at the start (task 8.3). `minAppVersion` 1.13.0 is set by another branch and assumed here; `isDesktopOnly` stays `true`.
+
+**Tiers.** `fast-worker`: the spec in the TRD or an ADR is precise enough to hand off. `deep-reasoner`: design or security review needed. `user`: owner action. A task marked **Should** can move to a later release without blocking 0.2.0.
+
+**Size.** M8 has 18 tasks, about 15 to 18 agent sessions, or 2.5 to 3.5 weeks of calendar time including reviews. M9 has 6 tasks, about 6 to 8 sessions, or 1.5 to 2 weeks. M10 takes 2 to 3 days. Total: about 4 to 6 weeks. These are estimates.
+
+| Milestone | Goal | Ships |
+| --- | --- | --- |
+| M8 | Milestone A: robust stamping on real PDFs | F14 to F21 |
+| M9 | Milestone B: letterhead, cover, multi-page preview | F22 to F24 |
+| M10 | Release 0.2.0 | Community directory update |
+
+### M8: Robust stamping on real PDFs (milestone A)
+
+#### Task 8.1: Owner approval and decisions
+
+- **Tier:** `user`
+- **Depends on:** this draft
+- **Scope / files:** `docs/PRD.md` §5.6, the 0.2.0 sections of the five lifecycle docs, ADR-0007 and ADR-0008
+- **Acceptance criteria:**
+  - [ ] D11 to D26 answered and recorded in PRD §5.6; documents adjusted where an answer differs from the draft default.
+  - [ ] The five lifecycle docs are `Approved` again; ADR-0007 and ADR-0008 are `Accepted` (or replaced).
+- **Verification:** doc headers and the index in `docs/decisions/README.md`.
+
+#### Task 8.2: Library pin and canary tests
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.1 (D23)
+- **Scope / files:** `package.json`, `package-lock.json`, `test/library-canary.test.ts`, `test/helpers/fixtures.ts`, the dependency table in `docs/TRD.md` §3
+- **Acceptance criteria:**
+  - [ ] `@cantoo/pdf-lib` pinned to exactly `2.11.1`; `npm ci`, `npm test` and `npm run build` pass.
+  - [ ] Canary 1: `encrypt()` then `save()` leaves the Info Title unencrypted (the bug is present). The test fails when an update starts encrypting strings.
+  - [ ] Canary 2: unlocking a correctly encrypted AES-256 file that uses object and cross-reference streams loses the trailer `/Info` (the bug is present). The test fails when an update fixes it.
+  - [ ] A helper writes correctly encrypted fixtures: strings encrypted; with and without object streams; AES-256, AES-128, RC4-128; owner-only; restricted permissions. The existing `makeEncryptedPdf` stays for detection tests.
+- **Verification:** `npm test -- library-canary`
+
+#### Task 8.3: Kit schema v2 and migration
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.1
+- **Scope / files:** `src/core/types.ts`, `src/core/kit-schema.ts`, `src/core/kit-package.ts`, `src/obsidian/kit-sharing.ts`, `test/kit-schema.test.ts`, `test/kit-package.test.ts`
+- **Acceptance criteria:**
+  - [ ] The 16 keys of TRD §5.3 exist with their type, default, range or enum, and the clearable and overridable lists; `KIT_SCHEMA_VERSION` is 2; `MIGRATIONS[1]` is registered.
+  - [ ] A v1 `kit.md` parses with no errors and the v2 defaults; saving writes schema 2 and keeps unknown keys and the body.
+  - [ ] Schema 3 opens read-only; packages with `kitSchema` 1 and 2 import; `formatVersion` stays 1.
+  - [ ] `letterhead` and `letterhead-first` must end in `.pdf`, `watermark-image` in `.png`, `.jpg` or `.jpeg`; all must be safe relative paths.
+- **Verification:** `npm test -- kit-schema kit-package kit-merge`
+
+#### Task 8.4: Page plan and geometry fixes
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.3
+- **Scope / files:** `src/core/layout.ts`, `src/core/page-plan.ts` (new), `src/core/overlap.ts`, `src/core/stamp.ts`, `test/helpers/fixtures.ts`, tests
+- **Acceptance criteria:**
+  - [ ] Effective box = CropBox ∩ MediaBox (the MediaBox when empty); a `/Rotate` that is not a multiple of 90 counts as 0; `/UserUnit` other than 1 gives a `user-unit` warning.
+  - [ ] One page plan (frame, page number, first, even, band extents) feeds drawing and the overlap check; every v0.1 test passes unchanged.
+  - [ ] A stored snapshot of text positions from 0.1.2 matches the 0.2.0 output for a v1 kit (tolerance 0.5 pt).
+  - [ ] New fixtures: a CropBox larger than the MediaBox, `/Rotate 45`, an inherited `/Rotate`, a landscape page in a portrait document.
+- **Verification:** `npm test -- stamp overlap`
+
+#### Task 8.5: Watermark: first-page option and image
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.4
+- **Scope / files:** `src/core/watermark.ts` (new, moved out of `stamp.ts`), `src/core/stamp.ts`, `src/obsidian/stamp-service.ts` (load the image), `src/obsidian/kit-editor-modal.ts` (Watermark section), tests
+- **Acceptance criteria:**
+  - [ ] `first-page-watermark: false` hides the text or image watermark on page 1 only; the default keeps v0.1 behaviour.
+  - [ ] The image watermark is centered on rotated, cropped and mixed-size pages; its width is the set percentage of the visible width; angle and opacity apply; a PNG keeps its transparency.
+  - [ ] A missing image gives no watermark and a note; the editor's picker copies the file into `assets/`.
+- **Verification:** `npm test -- stamp watermark` and manual W1 to W3
+
+#### Task 8.6: Odd and even pages
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.4
+- **Scope / files:** `src/core/page-plan.ts`, `src/core/overlap.ts`, `src/obsidian/kit-editor-modal.ts` (Pages section), tests
+- **Acceptance criteria:**
+  - [ ] With `mirror-even-pages`, even pages swap the left and right slots, the logo side and the side bands; odd pages and center slots are unchanged; the overlap check uses the mirrored bands.
+- **Verification:** `npm test -- stamp overlap` and manual O1
+
+#### Task 8.7: Shrink core
+
+- **Tier:** `fast-worker` (the spec is ADR-0007 and TRD §5.5.2)
+- **Depends on:** 8.4
+- **Scope / files:** `src/core/shrink.ts` (new), `src/core/stamp.ts`, `test/shrink.test.ts`
+- **Acceptance criteria:**
+  - [ ] Automatic and manual reserves as in TRD §5.5.2; `s` and `U` as in ADR-0007; one scale for all pages of one size.
+  - [ ] After shrinking, pdf.js text positions match `V(v)` within 0.5 pt on `/Rotate` 0, 90, 180 and 270, a CropBox offset, mixed sizes and a page with one unbalanced `q`; header and footer are not scaled.
+  - [ ] Content outside the old effective box stays hidden (clip test).
+  - [ ] Annotation keys `Rect`, `QuadPoints`, `L`, `Vertices`, `CL`, `InkList` and `Path` take `U`; `RD` takes the scale; an annotation shared by two pages is updated once.
+  - [ ] A scale below 0.5 leaves the page unchanged with a `shrink` warning; below 0.8 gives an informational warning.
+  - [ ] With shrink off, the output layout is unchanged.
+- **Verification:** `npm test -- shrink stamp`
+
+#### Task 8.8: Shrink: destinations (Should)
+
+- **Tier:** `fast-worker` (spec: ADR-0007)
+- **Depends on:** 8.7
+- **Scope / files:** `src/core/shrink.ts`, `test/shrink.test.ts`
+- **Acceptance criteria:**
+  - [ ] Explicit destinations that point at shrunk pages are updated in bookmarks, link annotations, `/Dests`, the `/Names /Dests` tree (with `/Kids`) and `/OpenAction`; each array once; `null` kept; destinations to other pages untouched.
+  - [ ] On `fixtures/chromium-outline.pdf`, every bookmark's target lands on its heading within 2 pt after shrinking.
+- **Verification:** `npm test -- shrink`
+
+#### Task 8.9: Shrink in the dialog, editor and overlap check
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.7
+- **Scope / files:** `src/core/overlap.ts`, `src/obsidian/stamp-modal.ts`, `src/obsidian/stamp-service.ts`, `src/obsidian/kit-editor-modal.ts` (Make room section)
+- **Acceptance criteria:**
+  - [ ] Dialog toggle "Shrink content to make room", defaulting to the kit and note value; toggling refreshes preview and overlap without reading text boxes again.
+  - [ ] The overlap check maps boxes with the shrink map: a fixture with text 3 mm from the top warns without shrink and not with it.
+  - [ ] Editor fields for the three shrink keys with the help text "0 = automatic".
+- **Verification:** `npm test -- overlap` and manual S15, S16
+
+#### Task 8.10: Overlap check on all pages with a time budget
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.4
+- **Scope / files:** `src/obsidian/pdf-preview.ts`, `src/obsidian/stamp-service.ts`, `src/obsidian/stamp-modal.ts`, `src/core/overlap.ts`
+- **Acceptance criteria:**
+  - [ ] Pages are read in order until all are read or 10 s have passed; progress "N of M"; Stamp disabled meanwhile, with **Skip check**; an incomplete check says "Checked N of M pages (time limit)".
+  - [ ] Warnings are grouped per band with compressed page lists ("1–3, 9").
+  - [ ] The budget logic is a pure helper, unit-tested with an injected clock.
+  - [ ] `quickStamp` runs the same check.
+- **Verification:** `npm test -- overlap` and manual S17
+
+#### Task 8.11: Signature detection and warning
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.4
+- **Scope / files:** `src/core/signatures.ts` (new), `src/core/stamp.ts` (`preflight`), `src/obsidian/stamp-modal.ts`, `src/obsidian/stamp-service.ts`, tests
+- **Acceptance criteria:**
+  - [ ] Detects signed fields (with `/Kids`, an inherited `/FT` and reference cycles), ignores unsigned signature fields, and detects certification (`/Perms /DocMDP`).
+  - [ ] Detection on a PDF without an AcroForm adds none (the stamped output has no `/AcroForm`).
+  - [ ] Dialog warning and "Stamp anyway"; overwrite disabled with its explanation; `quickStamp` opens the dialog.
+- **Verification:** `npm test -- signatures stamp` and manual S14
+
+#### Task 8.12: Signed PDFs saved as an incremental update (Should, D14)
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.11, 8.7
+- **Scope / files:** `src/core/stamp.ts`, tests
+- **Acceptance criteria:**
+  - [ ] A signed, unprotected input gives an output that starts with the exact input bytes; pdf.js reads the stamp; a strict reload works; also with shrink on.
+  - [ ] The preservation checks of TESTING-GUIDE §2.2 pass on this output.
+  - [ ] A 200-page signed fixture stays within the performance budget (timing recorded in the test output).
+- **Verification:** `npm test -- signatures stamp perf`
+
+#### Task 8.13: Encryption core: inspect and unlock
+
+- **Tier:** `fast-worker` to implement (spec: TRD §5.5.4); `deep-reasoner` security review of the diff before the gate
+- **Depends on:** 8.2
+- **Scope / files:** `src/core/encryption.ts` (new), `src/core/stamp.ts` (`preflight`), `src/core/index.ts`, `test/encryption.test.ts`
+- **Acceptance criteria:**
+  - [ ] `inspectEncryption` reports support, the need for a password and the permissions for AES-256, AES-128 and RC4-128 files, owner-only files and restricted files, and `supported: false` for a non-Standard security handler.
+  - [ ] `unlockPdf` with the user or the owner password returns bytes that reload strictly without a password and keep Title, Author, bookmark titles, link URIs, named destinations and `/ID`.
+  - [ ] Wrong password → `wrong-password`; an invalid object other than the cross-reference stream → `damaged`.
+  - [ ] No error message and no console output contains the password (console spied).
+- **Verification:** `npm test -- encryption`
+
+#### Task 8.14: Encryption core: protect
+
+- **Tier:** `fast-worker` to implement (spec: TRD §5.5.4); `deep-reasoner` security review before the gate
+- **Depends on:** 8.13
+- **Scope / files:** `src/core/encryption.ts`, `test/encryption.test.ts`
+- **Acceptance criteria:**
+  - [ ] The output of `protectPdf` opens in pdf.js with the user password (or with none when the user password is empty), shows Title, bookmark titles, link URIs and named destinations correctly, keeps the permission bits, and reloads strictly in the library with the password; without a password it does not open.
+  - [ ] The random owner password differs on every call and never appears in errors or in the output's metadata.
+  - [ ] The `/Contents` string of a signature dictionary stays unencrypted.
+  - [ ] A failing self-check throws (forced in a test).
+  - [ ] Round trip unlock → stamp → protect on every encrypted fixture.
+- **Verification:** `npm test -- encryption`
+
+#### Task 8.15: Password flow in the stamp dialog
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.14, 8.10
+- **Scope / files:** `src/obsidian/stamp-modal.ts`, `src/obsidian/stamp-service.ts`
+- **Acceptance criteria:**
+  - [ ] Flow 7 and the password rows of the state matrix in APP-FLOW §2.6: password step, inline wrong-password error with retry, unsupported and restricted messages, protection toggle rules, overwrite disabled, notice "(password-protected)".
+  - [ ] Preview and overlap check read the unlocked bytes; pdf.js never receives the password.
+  - [ ] Closing the dialog drops the password and the unlocked bytes; the new-PDF notice still skips protected PDFs.
+- **Verification:** manual S10 to S13 and N2
+
+#### Task 8.16: Stamped content marked as artifacts (Should, D24)
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.5
+- **Scope / files:** `src/core/stamp.ts`, `src/core/watermark.ts`, tests
+- **Acceptance criteria:**
+  - [ ] All stamp drawing is wrapped in `/Artifact BMC … EMC`; text extraction with pdf.js is unchanged.
+  - [ ] The tagged fixture `chromium-outline.pdf` keeps its structure tree after stamping.
+- **Verification:** `npm test -- stamp`
+
+#### Task 8.17: Performance tests
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.7, 8.14
+- **Scope / files:** `test/perf.test.ts` (new), `test/helpers/fixtures.ts`
+- **Acceptance criteria:**
+  - [ ] Generated 20- and 200-page fixtures; budgets of TRD §5.7 for the milestone A features and for unlock, stamp and protect; timings printed; part of `npm test`.
+- **Verification:** `npm test -- perf`
+
+#### Task 8.18: Real-world PDF pass for milestone A
+
+- **Tier:** `user` with `fast-worker`
+- **Depends on:** 8.15, 8.17
+- **Scope / files:** none committed unless license-clean (D25)
+- **Acceptance criteria:**
+  - [ ] The owner's PDFs (scanned, protected, signed, rotated, mixed sizes, a tagged export) stamp with shrink on and off; every problem found becomes a task.
+- **Verification:** manual R1
+
+### M9: Letterhead, cover and multi-page preview (milestone B)
+
+#### Task 9.1: Letterhead core
+
+- **Tier:** `fast-worker` (the spec is ADR-0008 and TRD §5.5.8)
+- **Depends on:** M8
+- **Scope / files:** `src/core/letterhead.ts` (new), `src/core/stamp.ts`, `src/obsidian/stamp-service.ts` (load the templates), `test/letterhead.test.ts`, `test/perf.test.ts`
+- **Acceptance criteria:**
+  - [ ] Each template is embedded once per stamp (one Form XObject per template in the output).
+  - [ ] `under` adds a stream at index 0 of `/Contents`; `over` draws before the watermark; with shrink on, the letterhead is not scaled.
+  - [ ] `fit` and `stretch` matrices; the template's `/Rotate` and CropBox are honored; positions checked with pdf.js on A4, Letter, `/Rotate 90` and `/Rotate 270` pages.
+  - [ ] First-page template, `first-page-letterhead: false`, and one `letterhead-size` warning on aspect mismatch.
+  - [ ] At stamp time, a missing, protected, empty or unreadable template is skipped with a note naming the reason, never a crash; `inspectLetterhead` reports page count, size and these errors for the editor.
+  - [ ] The performance test kit includes a letterhead; budgets still met.
+- **Verification:** `npm test -- letterhead stamp perf`
+
+#### Task 9.2: Letterhead in the kit editor and in kit sharing
+
+- **Tier:** `fast-worker`
+- **Depends on:** 9.1
+- **Scope / files:** `src/obsidian/kit-editor-modal.ts`, `src/obsidian/kit-sharing.ts`, `test/kit-package.test.ts`
+- **Acceptance criteria:**
+  - [ ] Letterhead section with two pickers (vault, disk, clear; files copied into `assets/`), the template's size and page count, inline errors, and the fit and layer choices.
+  - [ ] Export then import on a second vault gives the same output on fixture pages (text positions and one XObject per template).
+- **Verification:** `npm test -- kit-package` and manual L1 to L6
+
+#### Task 9.3: Cover page core
+
+- **Tier:** `fast-worker` (spec: TRD §5.5.9)
+- **Depends on:** M8
+- **Scope / files:** `src/core/cover.ts` (new), `src/core/stamp.ts`, `test/cover.test.ts`, `test/perf.test.ts`
+- **Acceptance criteria:**
+  - [ ] `createCoverPage` lays out logo, title (wrapping and shrinking), subtitle and date as specified; placeholders and WinAnsi warnings work on the cover.
+  - [ ] Page numbers and odd/even parity exclude the cover; the cover has no header, footer, page number or letterhead, and has the watermark when it is on.
+  - [ ] Page labels: added when absent; a flat `/Nums` list is shifted by one; a tree with `/Kids` is left alone with a `page-labels` warning.
+  - [ ] Bookmarks, links and named destinations still resolve to the same page objects; the signed (incremental) and protected paths work with a cover.
+  - [ ] The performance test kit includes a cover; budgets still met.
+- **Verification:** `npm test -- cover stamp perf`
+
+#### Task 9.4: Cover in the editor, the dialog and note overrides
+
+- **Tier:** `fast-worker`
+- **Depends on:** 9.3
+- **Scope / files:** `src/obsidian/kit-editor-modal.ts`, `src/obsidian/stamp-modal.ts`
+- **Acceptance criteria:**
+  - [ ] Cover section in the editor; the dialog says "Adds a cover page" when the resolved kit has one.
+  - [ ] `brand-cover: true` on a note adds the cover; `brand-cover-title` and the other cover keys override per note.
+- **Verification:** `npm test -- kit-merge` and manual V1 to V3
+
+#### Task 9.5: Multi-page preview
+
+- **Tier:** `fast-worker`
+- **Depends on:** 8.10
+- **Scope / files:** `src/obsidian/pdf-preview.ts`, `src/obsidian/stamp-modal.ts`, `styles.css`
+- **Acceptance criteria:**
+  - [ ] A `PreviewDocument` handle opens the stamped bytes once, renders any page on request and is destroyed on close or when the result changes.
+  - [ ] Pager (previous, next, "Page N of M"); page numbers in overlap warnings show that page.
+  - [ ] Page 1 renders within 1 s for a 20-page PDF; the message above 10 MB is unchanged; a failure never blocks Stamp.
+- **Verification:** manual P1 to P4
+
+#### Task 9.6: README for 0.2.0
+
+- **Tier:** `fast-worker`
+- **Depends on:** 9.1 to 9.5
+- **Scope / files:** `README.md`
+- **Acceptance criteria:**
+  - [ ] Sections for shrink, protected PDFs, signed PDFs, the image watermark, mirroring, the letterhead, the cover and the preview pager, with their limits (no Unicode fonts, one logo, template links not kept, the time limit of the overlap check); sample data only; no brand names.
+- **Verification:** review; `npx markdownlint-cli2 README.md`
+
+### M10: Release 0.2.0
+
+#### Task 10.1: Manual checklist on Windows and macOS
+
+- **Tier:** `user`
+- **Depends on:** M9
+- **Scope / files:** `docs/TESTING-GUIDE.md` §2.4 and §3.5
+- **Acceptance criteria:**
+  - [ ] The v0.1 checklist and the 0.2.0 additions pass on Windows and macOS, including N1 and N2.
+- **Verification:** the checklists, ticked
+
+#### Task 10.2: Release prep
+
+- **Tier:** `fast-worker` and `user`
+- **Depends on:** 10.1
+- **Scope / files:** `manifest.json`, `package.json`, `versions.json`, `CHANGELOG.md`, `docs/RELEASE.md` checklist
+- **Acceptance criteria:**
+  - [ ] Version 0.2.0 everywhere, with `minAppVersion` 1.13.0 (from the other branch); CHANGELOG entries moved under `[0.2.0]`; CI green; the RELEASE.md checklist followed.
+- **Verification:** `docs/RELEASE.md` checklist
+
+## 4. Done when
 
 - [x] Every PRD feature is covered by at least one task.
 - [x] Every task has scope, acceptance criteria and a verification step.
 - [x] Dependencies are explicit and acyclic.
-- [x] Header `Status` is set to `Approved` with approver name and date.
+- [ ] Header `Status` is set to `Approved` with approver name and date (back to `Draft` on 2026-12-05 for §3).
+- [x] 0.2.0: every scope item F14 to F24 has at least one task; every task has a tier.
+- [ ] 0.2.0: §3 approved by the owner.

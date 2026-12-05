@@ -1,7 +1,8 @@
-Status: Approved
+Status: Draft
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04
-Last updated: 2026-12-04
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); the 0.2.0 section is not approved yet
+Last updated: 2026-12-05
+Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states" as a draft for owner approval; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged.
 
 # Application Flow — Brand Kit
 
@@ -140,9 +141,135 @@ Rhino theme import (F9): pick Rhino's theme JSON (`.obsidian/rhino-pdf-themes.js
 | Kit picker | "No kits" | — | — |
 | Import | — | "Importing…" | Invalid file → "Not a brand kit file." Newer schema → "This kit was made with a newer version of the plugin." |
 
+### 2.6 Release 0.2.0 flows and states (draft)
+
+This section adds the 0.2.0 scope ([PRD §5](PRD.md#5-release-020-draft-for-approval), F14 to F24) to the flows above. The technical design is in [TRD §5](TRD.md#5-release-020-design-draft). There is no new view, sidebar or command: everything happens in the kit editor and the stamp dialog, and every v0.1 flow keeps working as described above.
+
+#### What changes where
+
+```text
+Kit editor (modal)
+├── Watermark          + Image (PNG/JPG, replaces the text) · Image width (% of page) · Watermark on the first page
+├── Pages (new)        Mirror left and right on even pages
+├── Make room (new)    Shrink page content · Space at the top (mm, 0 = automatic) · Space at the bottom (mm, 0 = automatic)
+├── Letterhead (new)   Letterhead PDF · First-page letterhead PDF · Letterhead on the first page
+│                      · When sizes differ: Fit / Stretch · Layer: Under / Over the content
+└── Cover (new)        Add a cover page · Title · Subtitle · Date
+
+Stamp dialog (modal)
+├── Password step      only for PDFs that need a password to open
+├── Protection row     only for protected PDFs
+├── Signature warning  only for signed PDFs
+├── Options            Shrink content to make room (this stamp) · Overwrite original (disabled for protected and signed PDFs)
+├── Warnings           overlap on every page, with progress and page numbers
+└── Preview            any page, with a pager
+```
+
+Kit folder in 0.2.0 (all new files are optional and live in `assets/`, so a kit export carries them):
+
+```text
+Brand kits/
+└── Client A/
+    ├── kit.md                     # brand-kit-schema: 2
+    ├── assets/
+    │   ├── logo.png
+    │   ├── watermark.png          # image watermark (F18)
+    │   ├── letterhead-first.pdf   # letterhead for page 1 (F22)
+    │   └── letterhead.pdf         # letterhead for later pages (F22)
+    └── blocks/
+```
+
+Stamp dialog layout in 0.2.0 (rows appear only when they apply):
+
+```text
+Stamp "report.pdf"
+  [Password step: shown alone until the PDF is unlocked]
+Kit          [Client A ▾]   Using 'Client A' from note properties (2 overrides)
+Output       [report (branded)] .pdf
+Options      [x] Shrink content to make room    [ ] Overwrite original
+Protection   [x] Keep password protection (the copy opens with the same password)
+Warnings     ! This PDF is digitally signed. …
+             ! Existing text overlaps the header band on pages 1–3, 9.
+Preview      [ page image ]
+             ‹  Page 2 of 41  ›
+                                              [Cancel]  [Stamp anyway]
+```
+
+#### Flow 7 — Stamp a password-protected PDF (F17)
+
+1. The user starts a stamp as in Flow 2 (file menu, a stamp command, or **Stamp a PDF from disk…**).
+2. The dialog checks the file. If the PDF needs a password to open, the dialog shows only the password step: "This PDF is password-protected. Enter its password to stamp a copy. The password is used for this stamp only and is never saved." It has a masked field and **Unlock**.
+3. **Unlock** shows "Unlocking…", then:
+   - wrong password → inline "Wrong password."; the field keeps its text, selected, for another try; there is no limit on tries;
+   - an encryption the plugin cannot open (for example certificate-based) → "This PDF uses an encryption method the plugin cannot open." with only **Close**.
+4. If the PDF's owner forbids changes (with or without an open password), the dialog says "The owner of this PDF does not allow changes, so it cannot be stamped." Nothing is written.
+5. Otherwise the normal dialog appears (Flow 2, step 3) with a **Protection** row: "Keep password protection", on by default, with "The branded copy opens with the password you entered and keeps this PDF's restrictions." If the PDF restricts anything (printing, copying, …), the toggle cannot be turned off and says why. A protected PDF that opens without a password (owner restrictions only) skips steps 2 and 3.
+6. "Overwrite original" is off and disabled: "Protected PDFs are always stamped to a new file."
+7. **Stamp** writes `report (branded).pdf`. Notice: "Stamped → report (branded).pdf (password-protected)", with **Open**.
+8. Closing the dialog forgets the password and the unlocked copy. Stamping the same file again asks again.
+
+The new-PDF notice (Flow 3) still skips protected PDFs.
+
+#### Flow 8 — Stamp a signed PDF (F20)
+
+1. The dialog checks the file and finds a digital signature.
+2. A warning that cannot be dismissed: "This PDF is digitally signed. The stamp is added as a change after signing, so signature checks will report that the document was modified after it was signed. The original file is not changed." A certified PDF says instead: "This PDF is certified. Stamping breaks the certification." A signed and password-protected PDF says: "Stamping makes the signature invalid." (The first message assumes decision D14, the incremental save; without it, every signed PDF gets the last message.)
+3. "Overwrite original" is off and disabled: "Signed PDFs are always stamped to a new file, so the signed original is kept."
+4. The Stamp button reads **Stamp anyway**.
+5. **Stamp** on the new-PDF notice opens this dialog for a signed PDF instead of stamping right away.
+
+#### Flow 9 — Make room for the stamp (F14, F15)
+
+1. The dialog checks every page for text in the bands the kit will draw: "Checking pages for overlap… 12 of 40". Stamp is disabled during the check; **Skip check** ends it.
+2. Overlaps are listed per band with page numbers: "Existing text overlaps the header band on pages 1–3, 9." Each page number shows that page in the preview.
+3. The user turns on **Shrink content to make room** (or the kit has it on). The preview updates: the page content is scaled down and centered so it starts below the header band and ends above the footer band; header, footer, watermark and letterhead keep their size. The overlap list is recomputed for the shrunk pages without reading the PDF again.
+4. If the check hit its time limit: "Checked 85 of 300 pages (time limit). Later pages were not checked."
+5. Shrink is set per kit in the editor (**Make room**) or per note (`brand-shrink-content: true`); the dialog toggle applies to this stamp only.
+
+#### Flow 10 — Set up a letterhead and a cover (F22, F23, F18, F19)
+
+1. Kit editor → **Letterhead** → **Letterhead PDF**: pick a vault PDF or a file from disk. The file is copied into the kit's `assets/` folder. The editor shows the template's size and page count, for example "A4 portrait, 1 page" (only the first page is used).
+2. Optional: **First-page letterhead PDF** (same picker), and "Letterhead on the first page" off.
+3. **When sizes differ**: Fit (default; scaled to fit and centered, never distorted) or Stretch (fills the page). **Layer**: Under the content (default) or Over the content (for scans and PDFs with an opaque background).
+4. A hint under the section: "To keep body text clear of the letterhead's art, turn on Make room and set the space at the top and bottom."
+5. **Cover**: "Add a cover page", Title (default `{title}`), Subtitle, Date (default `{date}`).
+6. **Watermark**: an optional image (copied into `assets/`), its width in percent of the page, and "Watermark on the first page".
+7. **Pages**: "Mirror left and right on even pages".
+8. **Save** writes `kit.md` with `brand-kit-schema: 2`. Exporting the kit (Flow 5) carries the letterhead PDFs and the images in the `.brandkit.json` file.
+
+#### Flow 11 — Preview pages (F24)
+
+1. The preview shows page 1 of the stamped result (the cover, when one is added).
+2. A pager sits under it: **‹** "Page 2 of 41" **›**. Each page renders when it is shown.
+3. Changing the kit, the shrink toggle or the overrides stamps again and keeps the current page number when it still exists.
+
+#### Screens in 0.2.0
+
+| Screen | Change | Key data shown |
+| --- | --- | --- |
+| Kit editor (modal) | New sections Pages, Make room, Letterhead and Cover; Watermark gains an image and a first-page option | Template size and page count; inline errors for files |
+| Stamp dialog (modal) | Password step; Protection row; signature warning; shrink toggle; overlap progress and page lists; pager | Protection and signature state; pages checked; current page |
+| Notices | The result notice adds "(password-protected)" when protection is kept | Result and output path |
+
+#### State matrix in 0.2.0
+
+| Screen | Empty | Loading | Error |
+| --- | --- | --- | --- |
+| Stamp dialog: password step | Empty field → **Unlock** says "Enter the password." | "Unlocking…" | Wrong password → inline "Wrong password." (retry). Unsupported encryption → "This PDF uses an encryption method the plugin cannot open." Owner forbids changes → "The owner of this PDF does not allow changes, so it cannot be stamped." Damaged file → the v0.1 message for unreadable PDFs |
+| Stamp dialog: overlap check | The kit draws no band → no check, no message | "Checking pages for overlap… N of M" (Stamp disabled, **Skip check**) | The check fails → skipped silently, as in v0.1. Time limit → "Checked N of M pages (time limit)" |
+| Stamp dialog: signature | — | — | Signed, certified, or signed and protected → the warnings of Flow 8 |
+| Stamp dialog: preview | — | A spinner while a page renders | "Preview unavailable" (never blocks Stamp); over 10 MB → the v0.1 message |
+| Stamp dialog: stamping | — | "Stamping…" notice for files over 5 MB | Shrink left a page unchanged → warning with the page number. A letterhead or the watermark image is missing → a note, and the stamp goes on without it. Protecting the copy failed → "Could not protect the branded copy, so nothing was written." |
+| Kit editor: Letterhead | "No letterhead" | "Reading the letterhead…" | File missing; not a PDF; password-protected ("Save an unprotected copy of the letterhead first."); first page empty. More than one page → info "Only the first page is used." |
+| Kit editor: Watermark image | "No image: the text watermark is used" | — | File missing; not PNG or JPG |
+| Kit editor: Make room | "0 = automatic" | — | Outside 0–100 mm → inline error, Save disabled |
+| Kit editor: Cover | Cover off | — | An unknown placeholder is a warning only, as in header slots |
+
 ## 3. Done when
 
 - [x] Every v1 scope item in `PRD.md` maps to a flow and a screen.
 - [x] All screens have empty, loading and error states.
 - [x] Navigation is unambiguous.
-- [x] Header `Status` is set to `Approved` with approver name and date.
+- [ ] Header `Status` is set to `Approved` with approver name and date (back to `Draft` on 2026-12-05 for §2.6).
+- [x] 0.2.0: every user-facing scope item (F14, F15, F17 to F20, F22 to F24) maps to a flow (7 to 11) and a screen, with empty, loading and error states (§2.6). F16 (page geometry) and F21 (performance tests) have no flow of their own.
+- [ ] 0.2.0: §2.6 approved by the owner.

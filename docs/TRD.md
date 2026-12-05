@@ -1,7 +1,8 @@
-Status: Approved
+Status: Draft
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); the 0.2.0 section is not approved yet
 Last updated: 2026-12-05
+Change log: 2026-12-05 added §5 "Release 0.2.0 design" as a draft for owner approval; sections 1 to 4 are the approved v0.1 design, unchanged.
 
 # Technical Requirements Document (TRD) — Brand Kit
 
@@ -303,10 +304,371 @@ Excluded: `mupdf` (AGPL-3.0). No code is copied from Advanced PDF Export (GPL-3.
 | `loadPdfJs()` returns a pdf.js version with a changed API | Low | Low | Preview only; feature-detect; preview failure never blocks stamping |
 | Overlap with existing `letterhead` plugin | Unknown | Medium | Product review (D8) |
 
-## 5. Done when
+## 5. Release 0.2.0 design (draft)
+
+Draft for owner approval. It designs the 0.2.0 scope in [PRD §5](PRD.md#5-release-020-draft-for-approval) and the flows in [APP-FLOW §2.6](APP-FLOW.md#26-release-020-flows-and-states-draft). Two ADRs hold the main design choices: [ADR-0007](decisions/0007-shrink-content-with-a-wrapped-transform.md) (content shrink) and [ADR-0008](decisions/0008-letterhead-pdf-asset-drawn-under-each-page.md) (letterhead). Open decisions are D11 to D26 in [PRD §5.6](PRD.md#56-needs-decision-020).
+
+Library behaviour was checked on 2026-12-05 against `@cantoo/pdf-lib` 2.11.1. File paths in §5.1 are relative to `node_modules/@cantoo/pdf-lib/src/`. The checks were throwaway experiments whose output was read back with `pdfjs-dist` 5.7 (the dev dependency) and with the library itself. Anything not checked is marked UNVERIFIED.
+
+### 5.1 Library feasibility
+
+| # | Capability | Finding | Evidence | Consequence |
+| --- | --- | --- | --- | --- |
+| 1 | Open a protected PDF with its password | Works with the Standard security handler, `/V` 1, 2, 4 and 5 (RC4 40 and 128 bit, AES-128, AES-256), with the user or the owner password. The password `""` opens files whose user password is empty. Verified: AES-256, AES-128 and RC4-128 with both passwords; owner-only files with `""`. RC4-40: UNVERIFIED. The library does not say whether the user or the owner password matched. | `api/PDFDocumentOptions.ts` line 37 (`password`); `api/PDFDocument.ts` lines 219–236 (decrypting re-parse); `core/crypto.ts` lines 1610–1623 (filter and algorithm checks), 1727 (`NEEDS PASSWORD`), 1749 (`Password incorrect`) | Unlock in the core (§5.5.4). |
+| 2 | Library bug: decryption and cross-reference streams | When a protected file uses a cross-reference stream, the parser also decrypts that stream, which the PDF standard never encrypts. The stream becomes an invalid object and the trailer loses `/Info` and `/ID`: Title, Author and the file ID disappear, and strict loading (`throwOnInvalidObject`) fails. Verified. | `core/parser/PDFObjectParser.ts` lines 272–277 (every stream is decrypted); `core/parser/PDFParser.ts` lines 186–199 (the xref stream is parsed after that) | Workaround A (§5.5.4). Verified: its output reloads in strict mode without a password; pdf.js reads Title, bookmarks, links and named destinations. |
+| 3 | Library bug: writing protected output | `encrypt()` followed by `save()` encrypts streams only, never strings. Title, bookmark titles, link URIs and named destinations come out as garbage in pdf.js. With object streams some strings are encrypted and some are not, and the library cannot reload its own file. Verified. | `core/writers/PDFWriter.ts` lines 276–286 (`encrypt()` handles `PDFStream` only); `api/PDFDocument.ts` line 1906 | Workaround B (§5.5.4) with the public `getEncryptFn()` (`core/security/PDFSecurity.ts` line 437). Verified with pdf.js (user and owner password) and with a strict reload in the library. |
+| 4 | Detect digital signatures | A raw walk of `/AcroForm /Fields` and `/Kids` for `/FT /Sig` whose `/V` has `/ByteRange`, plus `/SigFlags` and the catalog's `/Perms`, works. `getForm()` must not be used: it adds an AcroForm to a PDF that has none, and it deletes XFA form data. Verified. | `api/PDFDocument.ts` line 382 (`getForm`); `core/structures/PDFCatalog.ts` line 47 (`getOrCreateAcroForm`) | Core module `signatures.ts` (§5.5.5). |
+| 5 | Incremental update | `load(bytes, { forIncrementalUpdate: true })` then `save()` appends the changes, and the original bytes stay an exact prefix of the output. Stamped text, the shrink wrap and an inserted cover page all work in this mode, for inputs with a classic xref table and with xref streams: pdf.js reads the result and the library reloads it strictly. Verified with a fake signature (no real certificate). How signature validators word the change: UNVERIFIED. Changes inside an object are tracked by scanning every object of the file, which is slow on large files. | `api/PDFDocument.ts` lines 196–253 (option) and 1994–2022 (save appends); `core/PDFContext.ts` lines 395–420 (change tracking) | Signed PDFs (§5.5.5, D14). |
+| 6 | Page boxes and rotation | `getCropBox()` falls back to the MediaBox and orders the corners, but it does not intersect with the MediaBox. `/Rotate` is inherited. pdf.js shows `CropBox ∩ MediaBox`, treats a `/Rotate` that is not a multiple of 90 as 0, and honors `/UserUnit`. Verified. | `api/PDFPage.ts` lines 160–163 and 504–507; `core/objects/PDFArray.ts` line 118 (`asRectangle`); `get view()` and `get rotate()` in `pdfjs-dist/legacy/build/pdf.worker.mjs` | §5.5.1 aligns the core with the viewer. |
+| 7 | Transform existing page content (shrink) | Works. `normalize()` wraps the existing content in one `q`/`Q` pair; a new stream with `q`, a `cm` matrix and a clip inserted after it, and a `Q` stream before its end, scale the content while later drawing stays unscaled. `scaleContent()` and `translateContent()` are unsuitable: they also wrap the stream the stamp is drawn into. `scaleAnnot()` only multiplies. Verified with pdf.js on A4, `/Rotate 90`, CropBox-offset and state-leaking pages: positions matched the math exactly. | `core/structures/PDFPageLeaf.ts` lines 125 (`wrapContentStreams`) and 204 (`normalize`); `core/parser/PDFObjectParser.ts` line 231 (parsed pages normalize); `api/PDFPage.ts` lines 588, 646, 678 and 1740 | [ADR-0007](decisions/0007-shrink-content-with-a-wrapped-transform.md). |
+| 8 | Annotations are not in the content stream | They must be moved separately: `Rect`, `QuadPoints`, `L`, `Vertices`, `CL`, `InkList` and `Path` take the full transform, `RD` takes the scale only. Verified for a link `Rect`; the other keys follow the same code path [inferred]. | Experiment only | ADR-0007. |
+| 9 | Draw a page of another PDF (letterhead) | `embedPage(page, box)` creates a Form XObject. The default box is the MediaBox (pass the effective box instead). Embedding ignores the template's `/Rotate` (our matrix handles it). A page without content throws `MissingPageContentsEmbeddingError`. `embedPdf()` loads with default options, so a protected template fails. A stream inserted at index 0 of `/Contents` draws under the page. Verified with pdf.js: a template with `/Rotate 90` and a CropBox, drawn under A4, Letter (fit scale 0.94) and `/Rotate 90` and `270` pages, came out upright where expected. | `core/embedders/PDFPageEmbedder.ts` lines 40–60 and 85–106; `api/PDFDocument.ts` lines 1755–1773, 1807 and 1849; `api/PDFPage.ts` line 1192; `api/operations.ts` line 171 | [ADR-0008](decisions/0008-letterhead-pdf-asset-drawn-under-each-page.md). |
+| 10 | Marked content | `beginMarkedContent()` and `endMarkedContent()` exist. | `api/operators.ts` lines 364–367 | §5.5.11. |
+
+Nothing in the 0.2.0 scope is infeasible with the library. Items 2 and 3 are library bugs with small workarounds that use public API only; §5.7 adds canary tests so a library update cannot silently break them.
+
+### 5.2 Architecture changes
+
+```text
+src/core/
+├── stamp.ts            # orchestrates the page plan; full save, or incremental save for signed PDFs
+├── page-plan.ts        # NEW: per page: frame (effective box, rotation), page number, first/even, mirrored slots, band extents
+├── layout.ts           # effective box (CropBox ∩ MediaBox); rotation rule aligned with pdf.js
+├── shrink.ts           # NEW (ADR-0007): reserves, matrix, content wrap, annotations, destinations
+├── watermark.ts        # NEW: text and image watermark (moved out of stamp.ts)
+├── letterhead.ts       # NEW (ADR-0008): inspect, embed once, fit matrix, under or over
+├── cover.ts            # NEW: createCoverPage(), page labels; reusable by the later dossier release
+├── encryption.ts       # NEW: inspect, unlock (workaround A), protect (workaround B), permissions
+├── signatures.ts       # NEW: signature and certification detection (raw walk, never getForm())
+├── overlap.ts          # all pages; shrink-aware; mirrored bands; grouped warnings
+├── kit-schema.ts       # schema v2, migration 1 → 2
+└── types.ts            # new types (§5.6)
+src/obsidian/
+├── stamp-modal.ts      # password step, protection row, signature warning, shrink toggle, overlap progress, pager
+├── stamp-service.ts    # unlock and protect calls, new assets (watermark image, letterheads), output rules
+├── pdf-preview.ts      # PreviewDocument (open once, render any page); extractTextBoxes with a time budget
+└── kit-editor-modal.ts # sections: Watermark (image), Pages, Make room, Letterhead, Cover
+```
+
+The rules of §2.2 stay: the core stays pure (import guard), pdf.js is used only in `pdf-preview.ts`, there is no network. The password and the unlocked bytes live only in the stamp dialog's memory (§5.8).
+
+Data flow for a stamp in 0.2.0:
+
+```text
+PDF bytes ─► preflight ─► protected? ─► password (dialog) ─► unlockPdf ─► plain bytes (memory only)
+                         signed?    ─► warning; new file only; incremental save
+plain bytes ─► pdf-preview: text boxes of all pages, time budget ─► core/overlap (shrink-aware) ─► warnings
+plain bytes + resolved kit + assets (logo, watermark image, letterhead PDFs) ─► stampPdf ─► stamped bytes ─► preview pager
+stamped bytes ─► keep protection? ─► protectPdf ─► createBinary "<name> (branded).pdf"
+```
+
+### 5.3 Kit schema v2
+
+`KIT_SCHEMA_VERSION` becomes 2. All new keys of both milestones arrive in this one bump. As in v1, a missing key takes its default silently, and every default below reproduces the v0.1 behaviour.
+
+| Key | Type | Default | Validation | Note override | Milestone |
+| --- | --- | --- | --- | --- | --- |
+| `shrink-content` | boolean | `false` | boolean | yes | A |
+| `shrink-top-mm` | number | `0` | 0–100; `0` means automatic | no | A |
+| `shrink-bottom-mm` | number | `0` | 0–100; `0` means automatic | no | A |
+| `watermark-image` | string | `""` | safe relative path ending in `.png`, `.jpg` or `.jpeg`; the editor checks the file; clearable | no | A |
+| `watermark-image-width-pct` | number | `50` | 5–100 (percent of the visible page width) | no | A |
+| `first-page-watermark` | boolean | `true` | boolean | yes | A |
+| `mirror-even-pages` | boolean | `false` | boolean | no | A |
+| `letterhead` | string | `""` | safe relative path ending in `.pdf`; the editor checks that the file opens without a password and that its page 1 has content; clearable | no | B |
+| `letterhead-first` | string | `""` | as `letterhead`; `""` means `letterhead` is used on page 1 too | no | B |
+| `first-page-letterhead` | boolean | `true` | boolean | yes | B |
+| `letterhead-fit` | enum | `fit` | `fit` or `stretch` | no | B |
+| `letterhead-layer` | enum | `under` | `under` or `over` | no | B |
+| `cover` | boolean | `false` | boolean | yes | B |
+| `cover-title` | string | `"{title}"` | placeholders as in header slots; clearable | yes | B |
+| `cover-subtitle` | string | `""` | as `cover-title` | yes | B |
+| `cover-date` | string | `"{date}"` | as `cover-title` | yes | B |
+
+Rules:
+
+- Paths use `isSafeRelativePath` and the extension check. The editor stores picked files under `assets/`. A path elsewhere in the kit folder is a warning in the editor, because a kit package carries only `assets/` and `blocks/`.
+- When `watermark-image` is set, it replaces the text watermark (D19). `watermark-opacity` and `watermark-angle` apply to both; `watermark-text`, `watermark-size` and `watermark-color` only to text.
+- `CLEARABLE_KEYS` gains `watermark-image`, `letterhead`, `letterhead-first`, `cover-title`, `cover-subtitle` and `cover-date`.
+- `OVERRIDABLE_KEYS` gains `shrink-content`, `first-page-watermark`, `first-page-letterhead`, `cover`, `cover-title`, `cover-subtitle` and `cover-date`. File paths are never overridable from a note.
+- Package: `.brandkit.json` keeps `formatVersion: 1`; its `kitSchema` is 2. Letterhead PDFs and the watermark image travel under `assets/` and count toward the 20 MB limit.
+- Older plugins: 0.1.x refuses a package with `kitSchema` 2 with its existing "newer version" message. It opens a v2 `kit.md` read-only and stamps with its existing warning "Results may differ" (letterhead, cover, shrink, mirroring and the image watermark are then missing).
+
+Frontmatter added by schema v2 (all v1 keys stay as they are):
+
+```yaml
+brand-kit-schema: 2
+shrink-content: false
+shrink-top-mm: 0                 # 0 = automatic: room for the header row
+shrink-bottom-mm: 0              # 0 = automatic: room for the footer row
+watermark-image: ""              # e.g. assets/watermark.png; replaces the text watermark
+watermark-image-width-pct: 50
+first-page-watermark: true
+mirror-even-pages: false
+letterhead: ""                   # e.g. assets/letterhead.pdf: later pages, and page 1 when letterhead-first is empty
+letterhead-first: ""             # e.g. assets/letterhead-first.pdf
+first-page-letterhead: true
+letterhead-fit: fit              # fit | stretch
+letterhead-layer: under          # under | over
+cover: false
+cover-title: "{title}"
+cover-subtitle: ""
+cover-date: "{date}"
+```
+
+### 5.4 Migration from schema 1 to 2
+
+- `MIGRATIONS[1]` upgrades v1 frontmatter to v2. It changes no existing key and adds none: the defaults of the new keys reproduce v0.1 behaviour (for example `first-page-watermark: true` keeps the watermark on page 1). The step is registered so the migration runner, its tests and the schema number stay explicit.
+- Load: a v1 kit is migrated in memory. Nothing is written until the user saves in the kit editor, which then writes `brand-kit-schema: 2` and every key.
+- A kit with a schema above 2 opens read-only, as today.
+- Regression guarantee (test): a v1 kit stamped by 0.2.0 puts every header, footer, logo and watermark item at the same position as 0.1.2 did (pdf.js text positions against a stored snapshot, tolerance 0.5 pt).
+
+### 5.5 Feature design
+
+#### 5.5.1 Page geometry on real PDFs (F16)
+
+- Effective box = CropBox ∩ MediaBox; the MediaBox when the intersection is empty (the pdf.js rule). Every feature uses it instead of `getCropBox()`.
+- A `/Rotate` that is not a multiple of 90 counts as 0, as in pdf.js; other values are normalized to 0, 90, 180 or 270 as today.
+- `/UserUnit` other than 1: stamp in default units and add a `user-unit` warning for those pages, because sizes given in mm will look scaled in viewers that honor it. Such files are rare (large-format drawings); scaling every computation is not worth it.
+- Mixed sizes: every per-page value (bands, shrink scale, watermark position and image width, letterhead fit) comes from that page's frame. The cover takes page 1's visible size.
+- `page-plan.ts` computes for each page: frame, page number (the PDF's own numbering), `isFirst`, `isEven`, mirrored slots and side bands, and band extents. Drawing, shrink and the overlap check all read this plan, so they cannot disagree.
+
+#### 5.5.2 Content shrink (F14)
+
+The model, matrix, content wrap, annotation and destination updates and limits are in [ADR-0007](decisions/0007-shrink-content-with-a-wrapped-transform.md). In addition:
+
+- Automatic top reserve: `band-top-mm` + row height (header size, or the logo height when the logo sits in the header) + rule gap and thickness when `header-rule` is on + 2 mm. Automatic bottom reserve: `band-bottom-mm` + row height + 2 mm. A band the kit draws on no page reserves 0. Computed once per stamp.
+- The stamp dialog has a per-stamp toggle "Shrink content to make room"; its default is the resolved kit value (kit plus note override). Toggling it re-runs the stamp for the preview and the overlap check; the text boxes of the input are reused.
+- Warning code `shrink`: a page was left unchanged because its scale would be below 0.5, or (informational) its scale is below 0.8.
+
+#### 5.5.3 Overlap check on all pages (F15)
+
+- `extractTextBoxes(bytes, { budgetMs, onProgress, isStale })` in `pdf-preview.ts` reads pages in order until all are read or the budget is spent; the budget is checked between pages, and the existing 30 s pdf.js timeout still stops a page that hangs. It returns `{ pages, checked, total }`.
+- Budget: 10 s, a constant (D20). In Node, reading the text of a generated 200-page PDF took about 1 s on 2026-12-05.
+- The dialog shows "Checking pages for overlap… N of M". Stamp is disabled until the check ends; a **Skip check** link ends it early. An incomplete check shows "Checked N of M pages (time limit)".
+- `findBandOverlaps` reads the page plan (first page, mirrored bands) and maps the boxes with the shrink map when shrink is on. Warnings are grouped per band with a page list ("header band: pages 1–3, 9"), not one warning per page.
+- Text boxes are cached per input for the dialog's lifetime; changing kit, override or shrink reuses them.
+- `quickStamp` (the new-PDF notice) runs the same check; any overlap opens the dialog, as today.
+
+#### 5.5.4 Password-protected PDFs (F17)
+
+Core module `encryption.ts`:
+
+```ts
+export interface PdfPermissions {
+  print: 'none' | 'low' | 'high';
+  modify: boolean;
+  copy: boolean;
+  annotate: boolean;
+  fillForms: boolean;
+  accessibility: boolean;
+  assemble: boolean;
+}
+export interface EncryptionInfo {
+  supported: boolean;      // Standard security handler with /V 1, 2, 4 or 5
+  needsPassword: boolean;  // false when the user password is empty (owner restrictions only)
+  permissions: PdfPermissions;
+  restricted: boolean;     // at least one permission is denied
+}
+export type UnlockResult =
+  | { ok: true; bytes: Uint8Array } // unlocked, unencrypted PDF; kept in memory only
+  | { ok: false; reason: 'needs-password' | 'wrong-password' | 'unsupported' | 'damaged' };
+export interface OutputProtection {
+  userPassword: string;
+  permissions: PdfPermissions;
+}
+export function inspectEncryption(input: Uint8Array): Promise<EncryptionInfo | null>; // null: not encrypted
+export function unlockPdf(input: Uint8Array, password: string): Promise<UnlockResult>;
+export function protectPdf(plain: Uint8Array, protection: OutputProtection): Promise<Uint8Array>;
+```
+
+`inspectEncryption` loads with `ignoreEncryption` and reads `/Filter`, `/V` and `/P`. Permission bits follow ISO 32000-1 Table 22: 3 print, 4 modify, 5 copy, 6 annotate, 9 fill forms, 10 accessibility, 11 assemble, 12 high-quality print. It then tries to unlock with `""` to learn whether an open password is needed.
+
+`unlockPdf` (workaround A for §5.1 item 2):
+
+1. Load with `ignoreEncryption` (raw pass: trailer `/Info` and `/ID`, object types).
+2. Load with `password` (lenient parse).
+3. Restore trailer `/Info` and `/ID` from the raw pass when they are missing.
+4. Drop invalid objects that are cross-reference streams in the raw pass. Any other invalid object fails as `damaged`, which keeps the strict behaviour of v0.1.
+5. Save without encryption (object streams on) and return the bytes.
+
+Library errors map to reasons: `NEEDS PASSWORD` → `needs-password`; `Password incorrect` → `wrong-password`; `unknown encryption method` and `unsupported encryption algorithm` → `unsupported`; anything else → `damaged`. Messages never contain the password.
+
+`protectPdf` (workaround B for §5.1 item 3):
+
+1. Load the stamped plain bytes strictly.
+2. Call `encrypt({ userPassword, ownerPassword, permissions, algorithm: 'AES-256' })`. The owner password is 32 random bytes from `crypto.getRandomValues`, as hex; it is never stored or shown.
+3. For every indirect object except the `/Encrypt` dictionary, replace each string (also inside stream dictionaries, arrays and nested dictionaries) with a hex string encrypted by `security.getEncryptFn(objectNumber, generationNumber)`. The `/Contents` string of a signature dictionary is left as it is (ISO 32000-2 §7.6.2 [inferred, not re-read]).
+4. Save without object streams.
+5. Self-check: reload with the user password and compare the page count. On failure throw, so a broken file is never written.
+
+Policy (D12, D13):
+
+- Refuse when the modify permission (bit 4) is denied: "The owner of this PDF does not allow changes, so it cannot be stamped."
+- "Keep password protection", on by default: AES-256; user password = the password the user typed (`""` for owner-only files); the source's permissions; a random owner password. The branded copy opens with the typed password. The owner of the original keeps the original file.
+- Turning protection off is allowed only when the source denies no permission; otherwise the toggle stays on, with a note that says why.
+- Protected inputs are always stamped to a new file (no overwrite), so the protected original stays as it was.
+- The new-PDF notice keeps skipping protected PDFs.
+- pdf.js never receives the password: the preview and the overlap check read the unlocked bytes held in memory.
+- `@cantoo/pdf-lib` is pinned to exactly 2.11.1 (D23), and canary tests (§5.7) fail if an update changes the behaviour either workaround depends on.
+
+#### 5.5.5 Signed PDFs (F20)
+
+- `signatures.ts` walks `/AcroForm /Fields` and `/Kids` (cycle-safe) for `/FT /Sig` (the field type can be inherited) whose `/V` dictionary has `/ByteRange`. It also reports certification (catalog `/Perms` with `/DocMDP`). It never calls `getForm()` (§5.1 item 4).
+- `PreflightResult.signatures` is `{ count, certified }`. For a protected file it is filled after unlocking.
+- Dialog: a warning that cannot be dismissed; the Stamp button reads "Stamp anyway"; overwrite is disabled ("Signed PDFs are always stamped to a new file").
+- Save (D14): a signed, unprotected input is saved as an incremental update (`forIncrementalUpdate`). The signed bytes stay an exact prefix, so the signature still covers its revision, and validators report changes after signing (their exact wording is UNVERIFIED). A signed and protected input is fully rewritten, and the warning says the signature will no longer be valid.
+- Signature dictionaries are never removed or edited.
+- `quickStamp` on a signed PDF opens the dialog.
+
+#### 5.5.6 Watermark (F18)
+
+- The watermark code moves to `watermark.ts`. Text works as in v0.1.
+- Image (`watermark-image`, PNG or JPG): centered on the visible page; width = `watermark-image-width-pct` percent of the visible width; height from the image's aspect; rotated by `watermark-angle` around its center; `watermark-opacity`. A PNG keeps its transparency. The image replaces the text (D19).
+- `first-page-watermark: false` hides the watermark (text or image) on page 1 of the PDF.
+- Drawing order: letterhead (when `over`), watermark, then header and footer, as today.
+- A missing or unreadable image: no watermark, and a note in the dialog (the logo pattern).
+
+#### 5.5.7 Odd and even pages (F19)
+
+- `mirror-even-pages: true`: on even pages (by the PDF's own page number), swap the `*-left` and `*-right` slots of header and footer, the logo side, and `band-left-mm` with `band-right-mm`. Center slots do not change. The page plan carries the mirrored values, so the overlap check and the drawing agree (D18).
+
+#### 5.5.8 Letterhead (F22)
+
+The storage and drawing design is in [ADR-0008](decisions/0008-letterhead-pdf-asset-drawn-under-each-page.md). Core API:
+
+```ts
+export interface LetterheadInfo {
+  pageCount: number;
+  width: number;   // visible size of page 1, points
+  height: number;
+  error: 'encrypted' | 'empty' | 'unreadable' | null;
+}
+export function inspectLetterhead(bytes: Uint8Array): Promise<LetterheadInfo>; // for the kit editor
+// letterhead.ts also exports the helpers stamp.ts uses: embed each template once, then draw it per page.
+```
+
+- `StampAssets` gains `letterhead` and `letterheadFirst` (bytes), read by `prepareStamp` from the kit folder.
+- At stamp time, a template that is missing, password-protected, empty or unreadable is skipped and the dialog shows a note naming the reason (the logo pattern); the preview makes the gap visible. The kit editor already refuses to save such a template, so this only happens when files change outside the editor.
+- Warning code `letterhead-size`: the template's aspect differs from a page's by more than 1 % (reported once, with the pages).
+
+#### 5.5.9 Cover page (F23)
+
+```ts
+export interface CoverOptions {
+  size: { width: number; height: number }; // visible size of the PDF's page 1
+  index: number;                            // insert position; 0 for the stamp
+}
+export function createCoverPage(
+  doc: PDFDocument, kit: Kit, assets: StampAssets, ctx: StampContext, options: CoverOptions,
+): Promise<PDFPage>;
+```
+
+- Layout (constants in `cover.ts`): the kit logo centered, 25 mm high, its top edge at 20 % of the page height from the top. The title in the bold variant of the kit font, primary color, 28 pt, wrapped between the side bands, at most 4 lines; a longer title shrinks in 2 pt steps down to 16 pt and is then cut with "…". The title starts 15 mm below the logo (at 35 % from the top without a logo). The subtitle in the regular font, secondary color, 14 pt, at most 2 lines, 8 mm below the title. The date in the regular font, secondary color, 11 pt, above the bottom band.
+- Text goes through placeholders and WinAnsi like every slot. On the cover, `{page}` is empty and `{pages}` is the PDF's own page count.
+- Rules (D17): the cover is inserted at index 0, with page 1's visible size and no rotation. It never gets a header, footer, page number or letterhead. It gets the watermark when `watermark` is on. First-page options keep meaning the PDF's own first page. `{page}`, `{pages}` and the odd/even parity count the PDF's own pages only.
+- Page labels: when the input has no `/PageLabels`, add `0 → /P (Cover)` and `1 → /S /D /St 1`, so viewers show "Cover, 1, 2, …". When it has a flat `/Nums` array, shift every key by one and add the cover label. A label tree with `/Kids` is left as it is, with a `page-labels` warning.
+- Bookmarks, links and named destinations need no change: they reference page objects, not page indexes.
+- Reuse: the later dossier release calls `createCoverPage` on its merged document; nothing in it depends on the stamp loop.
+
+#### 5.5.10 Multi-page preview (F24)
+
+- `pdf-preview.ts` gets a `PreviewDocument` handle: it opens the stamped bytes once (via `loadPdfJs()`), renders any page on request (`render(pageIndex, host, isStale)`) and is destroyed when the dialog closes or the stamped result changes.
+- A pager sits under the preview: previous, next, "Page N of M". The overlap warning's page numbers show that page in the preview.
+- Limits stay: no preview above 10 MB; a failure shows "Preview unavailable" and never blocks stamping.
+
+#### 5.5.11 Stamped content marked as artifacts (D24)
+
+The stamp's own drawing (letterhead, watermark, header, footer, logo) is wrapped in `/Artifact BMC … EMC`. Assistive technology then skips it in tagged PDFs, and the tags of the original content stay intact. The content of the generated cover page is not tagged; this is a known limitation for tagged PDFs.
+
+### 5.6 Contracts (0.2.0)
+
+```ts
+// core/types.ts additions (draft)
+export type StampWarningCode =
+  | 'unsupported-characters' | 'unknown-placeholder' | 'overlap'
+  | 'shrink' | 'letterhead-size' | 'page-labels' | 'user-unit';
+export interface SignatureInfo { count: number; certified: boolean; }
+export interface PreflightResult {
+  encrypted: boolean;
+  encryption: EncryptionInfo | null;
+  pageCount: number;
+  title: string | null;
+  signatures: SignatureInfo; // count 0 for a protected file until it is unlocked
+  error: string | null;
+}
+export interface StampAssets {
+  logo?: Uint8Array; logoType?: 'png' | 'jpg';
+  watermarkImage?: Uint8Array; watermarkImageType?: 'png' | 'jpg';
+  letterhead?: Uint8Array; letterheadFirst?: Uint8Array;
+}
+export interface StampOptions {
+  shrink?: boolean;      // per-stamp toggle; default: the resolved kit value
+  incremental?: boolean; // signed, unprotected inputs (D14)
+}
+
+// core/stamp.ts
+export function stampPdf(
+  input: Uint8Array, kit: Kit, assets: StampAssets, ctx: StampContext, options?: StampOptions,
+): Promise<StampResult>;
+
+// core/overlap.ts
+export function findBandOverlaps(kit: Kit, pages: PageTextBoxes[], options?: { shrink?: boolean }): StampWarning[];
+```
+
+### 5.7 Performance budget and tests (F21)
+
+| Scenario (Node on the CI runner) | Budget | Baseline, 2026-12-05 |
+| --- | --- | --- |
+| 20-page PDF, every feature on (header, footer, logo, page numbers, image watermark, shrink, letterhead, cover, mirroring) | < 2 s | about 0.1 s |
+| 200-page PDF, same kit | < 15 s | about 0.8 s |
+| 200-page protected PDF: unlock, stamp, protect | < 15 s | not measured (UNVERIFIED; expected about 2 s) |
+| Overlap text extraction, 200 pages (pdf.js) | < 10 s (the dialog's budget) | about 1 s |
+
+The baseline was measured on a developer machine (Node 22) with library calls that approximate the 0.2.0 pipeline (text stamping, the shrink wrap with annotation updates, a letterhead drawn under each page), not with `stampPdf` itself.
+
+- The tests live in `test/perf.test.ts` and run in `npm test` (D21). Fixtures are generated in `beforeAll` (45 lines of text and one link per page), not committed. One warm-up run is excluded from timing; the timings are printed.
+- Budgets more than ten times the baseline keep CI from flaking, while a real regression (for example a walk that grows with pages × objects) still fails.
+- The PRD metric (< 2 s for 20 pages on a mid-range laptop, from the Stamp click to the notice) is checked by hand ([TESTING-GUIDE §3.5](TESTING-GUIDE.md#35-manual-checklist-additions-obsidian)).
+- Canary tests (`test/library-canary.test.ts`) assert the two library bugs of §5.1 are still present in the pinned version. If an update fixes one, the test fails and the matching workaround is removed before release.
+
+### 5.8 Security and privacy (0.2.0)
+
+- **Password.** Typed into a masked field in the stamp dialog; held only by that dialog; used to unlock; dropped when the dialog closes (field cleared, references released). Never written to settings (`data.json`), kits, notes, file names or the output's metadata. Never logged, never shown in a notice, never put in an error or exception message, never passed to pdf.js. JavaScript cannot wipe a string from memory; this is accepted.
+- **Unlocked bytes.** Memory only; never written to the vault, a backup or a temp file. When protection is kept, the output is written only after `protectPdf` succeeds.
+- **Owner password of a protected output.** Random and never stored.
+- **Permissions are honored** (D12); the plugin never removes a restriction.
+- **Signed inputs** are never overwritten; signature dictionaries are never edited.
+- **Templates and images** are untrusted input like any PDF: parsed with caught errors and the existing size limits; a template that needs a password is rejected.
+- **No network** (unchanged; the network guard covers the bundle).
+- **Tests:** the error messages of unlock, protect and stamp never contain the password, and nothing is logged during the encryption tests (console spied).
+
+### 5.9 Dependencies (0.2.0)
+
+No new runtime or dev dependency. `@cantoo/pdf-lib` moves from `^2.11.1` to exactly `2.11.1` (D23), because the two workarounds depend on its current behaviour. Upgrades go through the canary tests. The dependency table in §3 is updated when the pin lands.
+
+### 5.10 Risks (0.2.0)
+
+| Risk | Likelihood | Impact | Mitigation |
+| --- | --- | --- | --- |
+| A library update fixes string encryption and workaround B encrypts strings twice | Medium | High | Exact pin; canary test fails the build; round-trip tests with pdf.js |
+| A library update changes how cross-reference streams are decrypted | Medium | Medium | Canary test; workaround A fails closed (`damaged`) |
+| Shrink misplaces content on unusual PDFs (several unbalanced `q`, NoZoom annotations) | Low | Medium | Shrink is opt-in; preview; real-world fixtures (D25) |
+| Signature validators word the change after signing more harshly than the warning says | Medium | Low | The warning says checks will report the change; the signed original is always kept |
+| Incremental save is slow on large signed PDFs (change tracking scans every object) | Low | Low | Signed PDFs are usually short; a 200-page signed fixture in the performance tests (timing UNVERIFIED) |
+| A letterhead drawn under the content is hidden by an opaque page background (scans) | Medium | Medium | `letterhead-layer: over`; hint in the editor; preview |
+| Passwords with non-ASCII characters are rejected for older encryption (RC4, AES-128) | Low | Low | UNVERIFIED; documented limitation; the user sees "Wrong password" |
+| The overlap check misses pages of huge PDFs | Medium | Low | The dialog says how many pages were checked |
+| The cover shifts the input's own page labels | Low | Low | Flat label lists are shifted; otherwise a warning |
+| Decision numbers (D11 and later) clash with another branch | Low | Low | Renumber when merging |
+
+## 6. Done when
 
 - [x] Stack chosen and justified.
 - [x] Data model and contracts cover every flow in `APP-FLOW.md`.
 - [x] Security, validation and environments defined.
 - [x] `Project facts` in `AGENTS.md` filled with real commands.
-- [x] Header `Status` set to `Approved` with approver name and date.
+- [ ] Header `Status` set to `Approved` with approver name and date (back to `Draft` on 2026-12-05 for the 0.2.0 section).
+- [x] 0.2.0: every new kit key has a type, default and validation, and a migration from schema 1 (§5.3, §5.4).
+- [x] 0.2.0: library feasibility checked with file references; unverified points marked (§5.1).
+- [ ] 0.2.0: owner decisions D11 to D26 recorded in PRD §5.6.

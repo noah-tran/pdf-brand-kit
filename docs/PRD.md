@@ -1,7 +1,8 @@
-Status: Approved
+Status: Draft
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); the 0.2.0 section is not approved yet
 Last updated: 2026-12-05
+Change log: 2026-12-05 added §5 "Release 0.2.0" as a draft for owner approval; sections 1 to 4 are the approved v0.1 content, unchanged.
 
 # Product Requirements Document (PRD) — Brand Kit
 
@@ -119,10 +120,117 @@ Related plugins and their licenses: [research Q12](research/brand-kit-findings.m
 - Works next to other plugins through files only. Never calls into another plugin's internals; never copies another plugin's code.
 - No company or brand names in code, docs, README or plugin name.
 
-## 5. Done when
+## 5. Release 0.2.0 (draft for approval)
+
+The owner decided the scope of 0.2.0 on 2026-12-05. No 0.2.0 code is written before this section, the 0.2.0 sections of [APP-FLOW](APP-FLOW.md#26-release-020-flows-and-states-draft), [TRD](TRD.md#5-release-020-design-draft), [IMPLEMENTATION-PLAN](IMPLEMENTATION-PLAN.md#3-release-020-draft) and [TESTING-GUIDE](TESTING-GUIDE.md#3-release-020-additions-draft), and the decisions in §5.6 are approved (AGENTS.md rule 3).
+
+### 5.1 Problem statement
+
+v0.1 stamps clean exports well, but real PDFs break it in predictable ways:
+
+- When an export has small margins, or an exporter prints its own header, the stamp collides with the page content. v0.1 warns but offers no fix, and it checks only the first 3 pages.
+- Password-protected PDFs are refused.
+- A digitally signed PDF is stamped without a word, although the change makes its signature fail verification.
+- The watermark can only be text, and it always appears on page 1.
+- Documents printed double-sided need the outer elements (page number, logo) to alternate between the right and the left edge.
+
+The most requested kind of branding is not covered at all: putting a document on the organization's letterhead (a designed page with logo, address and footer art) and giving it a simple cover page.
+
+### 5.2 Target users
+
+The users of §2.2, with two sharper cases:
+
+- People who must send documents on an official letterhead (small offices, consultants, associations) and today paste their text into a word-processor template to do so.
+- People who receive protected or signed PDFs and need a branded copy, for example a quote signed by Client A that goes into their own project folder.
+
+### 5.3 Scope
+
+Milestone A (robust stamping on real PDFs) is built before milestone B (letterhead). Both ship together as 0.2.0. Levels as in §2.4.
+
+| ID | Requirement | Level |
+| --- | --- | --- |
+| F14 | Optional shrink of the page content so it clears the header and footer bands: a kit setting, a note override and a per-stamp toggle in the stamp dialog. Links, bookmarks and form fields move with the content. | Must |
+| F15 | The overlap check covers every page, within a time limit; pages left unchecked are reported. | Must |
+| F16 | Rotated pages, cropped pages (CropBox) and mixed page sizes work with every feature: header, footer, watermark, shrink, letterhead, cover and preview. | Must |
+| F17 | Password-protected PDFs: ask for the password, and ask whether the branded copy keeps the protection. The password is never stored or logged. PDFs whose owner forbids changes are refused. | Must |
+| F18 | Image watermark (PNG or JPG). The watermark gets a first-page option, like header, footer and page number. | Must |
+| F19 | Odd and even pages: on even pages, the left and right slots, the logo and the side bands swap. | Must |
+| F20 | A warning before a digitally signed PDF is stamped; the signed original is always kept. | Must |
+| F21 | Automated performance tests: 20 pages in < 2 s, 200 pages in < 15 s. | Must |
+| F22 | Letterhead: a page of a PDF drawn under every page, with a separate template for the first page; size mismatches handled; templates kept in the kit's `assets/` folder and carried by `.brandkit.json`. | Must |
+| F23 | A simple cover page generated from the kit (logo, title, subtitle, date), built so the later dossier release can reuse it. | Must |
+| F24 | Preview of any page in the stamp dialog (a pager, not a studio). | Must |
+
+Kit schema: every new key of both milestones arrives in one bump of `brand-kit-schema` from 1 to 2, with an automatic migration that keeps existing kits working as before ([TRD §5.3](TRD.md#53-kit-schema-v2)). `.brandkit.json` keeps `formatVersion` 1. Constraints that still hold: local only, pure core, standard PDF fonts only, desktop-only (`minAppVersion` 1.13.0 is set by another branch and assumed here).
+
+### 5.4 Acceptance criteria for 0.2.0
+
+A 0.2.0 build is accepted when all of these hold on desktop (Windows and macOS):
+
+1. **F14.** A PDF exported with Minimal margins shows an overlap warning; with shrink on, the warning is gone, the page content is scaled uniformly (one factor for all pages of one size) and centered, and header, footer, watermark and letterhead keep their size. Link areas and bookmark targets still land on the same text. With shrink off, the layout is the same as in 0.1.2.
+2. **F15.** The overlap check reads every page of a 200-page PDF. If the 10-second limit stops it, the dialog says "Checked N of M pages". Overlaps are listed per band with page numbers.
+3. **F16.** On fixtures with `/Rotate` 0, 90, 180 and 270, a CropBox offset, a CropBox larger than the MediaBox and mixed A4, Letter and landscape pages, every stamped item lands where pdf.js shows it, on every page.
+4. **F17.** A PDF with an open password asks for it; a wrong password shows an inline error and allows a retry; the right one stamps. With "Keep password protection" on, the copy opens with the same password and has the same restrictions. A PDF whose owner forbids changes is refused with a clear message and nothing is written. The password never appears in settings, kit files, notes, logs, the console, notices, file names or the output (checked by a test and by hand).
+5. **F18.** An image watermark is centered, sized as a percentage of the page width, rotated and transparent as set. `first-page-watermark: false` hides any watermark on page 1 only; existing kits keep the watermark on page 1.
+6. **F19.** With mirroring on, even pages show the left slot's text at the right edge (and the reverse), and the logo and side bands swap; odd pages are unchanged.
+7. **F20.** A signed PDF shows a warning and a "Stamp anyway" button; "Overwrite original" is disabled. With D14 as recommended, the output starts with the exact bytes of the signed original.
+8. **F21.** `npm test` includes performance tests that fail above the budgets of [TRD §5.7](TRD.md#57-performance-budget-and-tests-f21).
+9. **F22.** The letterhead appears under the content of every page, the first-page template on page 1. An A4 template on a Letter page fits without distortion by default. A template stored rotated or cropped appears upright. Exporting the kit and importing it in another vault gives the same output. A protected or empty template shows an inline error in the kit editor.
+10. **F23.** The cover is page 1 of the output, with logo, title, subtitle and date. It never has a header, footer, page number or letterhead. Page numbers in footers count the PDF's own pages. Bookmarks and links still open the same pages.
+11. **F24.** A pager shows any page of the stamped result; page 1 appears within 1 s for a 20-page PDF.
+12. **Regression.** Every v0.1 criterion of §2.5 still holds. A v1 kit migrates to schema 2 with no user action and stamps the same as in 0.1.2.
+13. **Local only.** No network request at any time (unchanged).
+
+### 5.5 Non-goals for 0.2.0
+
+- **Several logos per kit, and SVG logos.** Dropped on 2026-12-05. A kit has one logo (PNG or JPG); a letterhead template can carry several logos.
+- **Unicode fonts and non-Latin scripts in stamped text.** Dropped on 2026-12-05. [ADR-0002](decisions/0002-english-only-standard-fonts.md) stays: text outside Windows-1252 becomes `?` with a warning.
+- A drag-and-drop studio or editing on the preview; the multi-page preview is a pager.
+- Mobile: 0.2.0 stays desktop-only ([ADR-0003](decisions/0003-desktop-only-first-release.md)); mobile is planned for 0.3.0.
+- Merging several notes or PDFs (the dossier); planned for a later release, which will reuse the cover page.
+- Removing a PDF owner's restrictions, recovering passwords, or stamping PDFs whose owner forbids changes.
+- Creating, repairing or re-applying digital signatures.
+- Reflowing content: shrink is a uniform scale, not a new layout.
+- Page manipulation other than adding the generated cover page (reorder, delete and rotate stay non-goals).
+- Network, accounts, telemetry (unchanged).
+
+For 0.2.0 this section replaces two v1 non-goals of §2.6: "PDF templates" (now the letterhead, F22) and, for the single generated cover page, "page manipulation".
+
+### 5.6 Needs decision (0.2.0)
+
+Each row has a recommendation and a draft default that the design documents assume. Nothing here is approved until the owner answers.
+
+| # | Decision | Recommendation (draft default) | Details |
+| --- | --- | --- | --- |
+| D11 | Protected output ("Keep password protection") needs our own string encryption, because the library's is broken. Build it in 0.2.0, or write only unprotected copies for now? | Build it: verified with pdf.js and the library, about 60 lines, guarded by an exact version pin and canary tests. | [TRD §5.5.4](TRD.md#554-password-protected-pdfs-f17) |
+| D12 | Permission policy | Refuse when the owner forbids changes; when protection is kept, keep every restriction; allow removing protection only when the source has no restriction. | TRD §5.5.4 |
+| D13 | Protection default and overwrite | "Keep password protection" on by default; protected and signed PDFs are always stamped to a new file. | TRD §5.5.4 |
+| D14 | Signed PDFs | Warn and require "Stamp anyway"; save as an incremental update so the signed revision stays intact (unprotected inputs); never remove signatures. | [TRD §5.5.5](TRD.md#555-signed-pdfs-f20) |
+| D15 | Shrink model | Uniform whole-page scale; automatic room from the bands, with manual millimetre values; note override for `shrink-content`; per-stamp toggle in the dialog. | [ADR-0007](decisions/0007-shrink-content-with-a-wrapped-transform.md) |
+| D16 | Letterhead options | Two template keys (first page, later pages) plus `first-page-letterhead`; mismatch default `fit` (option `stretch`); layer default `under` (option `over`); links inside templates are not kept. | [ADR-0008](decisions/0008-letterhead-pdf-asset-drawn-under-each-page.md) |
+| D17 | Cover rules | First-page options keep meaning the PDF's own first page; the cover gets the watermark when it is on, never header, footer, page number or letterhead; page numbers exclude the cover; viewers show "Cover, 1, 2, …". | [TRD §5.5.9](TRD.md#559-cover-page-f23) |
+| D18 | Odd and even pages | One mirror toggle (left and right swap on even pages, parity by the PDF's own page number), not separate even-page slots. | TRD §5.5.7 |
+| D19 | Image and text watermark together | The image replaces the text when set. | TRD §5.5.6 |
+| D20 | Overlap time limit | 10 s; Stamp waits with progress and a "Skip check" link. | TRD §5.5.3 |
+| D21 | Where performance tests run | In `npm test` on every CI run, with budgets far above the baseline. | TRD §5.7 |
+| D22 | Release shape | One release, 0.2.0, with both milestones and one schema bump; no separate public beta unless the owner wants early feedback on milestone A. | [IMPLEMENTATION-PLAN §3](IMPLEMENTATION-PLAN.md#3-release-020-draft) |
+| D23 | Library version | Pin `@cantoo/pdf-lib` to exactly 2.11.1; upgrades only through the canary tests. | [TRD §5.9](TRD.md#59-dependencies-020) |
+| D24 | Accessibility of stamped content | Mark all stamped drawing as artifacts so tagged PDFs keep clean tags. | TRD §5.5.11 |
+| D25 | Real-world test files | The owner provides a few anonymized real PDFs (scanned, protected, signed, rotated, mixed sizes) for manual checks; they stay outside the repository unless they are license-clean. | [TESTING-GUIDE §3](TESTING-GUIDE.md#3-release-020-additions-draft) |
+| D26 | Library bugs | The owner may report the two library bugs upstream with a minimal reproduction (no project data). Optional; it does not block 0.2.0. | TRD §5.1 |
+
+### 5.7 Success metrics for 0.2.0
+
+- The performance budgets (F21) pass in CI on every commit.
+- Zero reports of a lost or corrupted original PDF, and zero reports of a password being stored or shown.
+- At least 3 GitHub issues or discussions about the letterhead or the cover within 8 weeks of the release (gathered without telemetry, as in §2.8).
+- The owner's real-world PDFs (D25) stamp without errors, with shrink on and off.
+
+## 6. Done when
 
 - [x] Problem statement is clear and solution-agnostic.
 - [x] Target users are defined.
 - [ ] v1 scope and non-goals are agreed with no major open questions (see 2.7).
 - [x] Success metrics are measurable.
-- [x] Header `Status` is set to `Approved` with approver name and date.
+- [ ] Header `Status` is set to `Approved` with approver name and date (back to `Draft` on 2026-12-05 for §5).
+- [ ] 0.2.0 scope, non-goals and decisions D11 to D26 are agreed (§5).
