@@ -20,7 +20,7 @@ import {
 } from '@cantoo/pdf-lib';
 import type { PDFObject, SecurityOptions } from '@cantoo/pdf-lib';
 
-type EncryptFn = (buffer: Uint8Array) => Uint8Array;
+export type EncryptFn = (buffer: Uint8Array) => Uint8Array;
 
 export const A4: [number, number] = [595.28, 841.89];
 export const LETTER: [number, number] = [612, 792];
@@ -220,6 +220,11 @@ export interface ProtectedPdfOptions {
    * it is invalid both in a raw load and in a decrypting load. Default false.
    */
   invalidObject?: boolean;
+  /**
+   * Add a stream with its own /Crypt filter (alone or in a filter array). The library does not
+   * apply per-stream crypt filters, so such a file is unsupported. Default none.
+   */
+  cryptFilterStream?: 'single' | 'array';
 }
 
 /** Every permission granted: the base `makeProtectedPdf` applies `options.permissions` over. */
@@ -257,7 +262,7 @@ function encryptValue(value: PDFObject, fn: EncryptFn): PDFObject {
 }
 
 /** Replace every string in `obj` (through direct arrays and dictionaries) with its encrypted hex form. */
-function encryptStrings(obj: PDFDict | PDFArray, fn: EncryptFn): void {
+export function encryptStrings(obj: PDFDict | PDFArray, fn: EncryptFn): void {
   if (obj instanceof PDFDict) {
     for (const [key, value] of obj.entries()) {
       const next = encryptValue(value, fn);
@@ -277,7 +282,7 @@ function encryptStrings(obj: PDFDict | PDFArray, fn: EncryptFn): void {
  * are encrypted as part of that stream, so their strings must stay plain; every other object
  * needs its strings encrypted. This mirrors the library's object stream writer.
  */
-function isWrittenUncompressed(ref: PDFRef, obj: PDFObject): boolean {
+export function isWrittenUncompressed(ref: PDFRef, obj: PDFObject): boolean {
   return (
     obj instanceof PDFStream ||
     obj instanceof PDFInvalidObject ||
@@ -307,6 +312,10 @@ export async function makeProtectedPdf(options: ProtectedPdfOptions = {}): Promi
   doc.setAuthor(PROTECTED_FIXTURE.author);
 
   const ctx = doc.context;
+  if (options.cryptFilterStream) {
+    const filter = options.cryptFilterStream === 'single' ? 'Crypt' : ['FlateDecode', 'Crypt'];
+    ctx.register(ctx.stream(new Uint8Array([1, 2, 3]), { Filter: filter }));
+  }
   if (options.invalidObject) ctx.register(PDFInvalidObject.of(new TextEncoder().encode('<< /Broken [ ) >>')));
   doc.catalog.set(PDFName.of('Lang'), PDFString.of(PROTECTED_FIXTURE.language));
   const outlines = ctx.nextRef();

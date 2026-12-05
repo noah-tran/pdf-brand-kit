@@ -7,7 +7,7 @@
 //   its message is dropped.
 // - Unlocked bytes are returned to the caller and kept nowhere else.
 // - Every path that cannot be shown to be correct fails closed (`unsupported` or `damaged`).
-import { PDFArray, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFNumber, PDFRef, PDFStream, type PDFObject } from '@cantoo/pdf-lib';
+import { PDFArray, PDFBool, PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFNumber, PDFRef, PDFStream, type PDFObject } from '@cantoo/pdf-lib';
 
 /** What the owner allows (ISO 32000-1 Table 22). */
 export interface PdfPermissions {
@@ -38,9 +38,11 @@ export type UnlockResult =
   | { ok: false; reason: UnlockFailure };
 
 /**
- * Lenient loads: the unlock path decides itself which invalid objects it tolerates, and the
- * library must not print anything. `throwOnInvalidObject` is left false on purpose: the broken
- * cross-reference stream of an encrypted file (TRD §5.1 item 2) would make a strict load fail.
+ * Lenient loads: the unlock path decides itself which invalid objects it tolerates.
+ * `throwOnInvalidObject` is left false on purpose: the broken cross-reference stream of an
+ * encrypted file (TRD §5.1 item 2) would make a strict load fail. `warnOnInvalidObjects` is off,
+ * but the library can still warn to the console with content taken from the file (for example an
+ * oversized number); it never has the password.
  */
 const RAW_LOAD = { updateMetadata: false, ignoreEncryption: true, warnOnInvalidObjects: false } as const;
 const STRICT_LOAD = { updateMetadata: false, throwOnInvalidObject: true, warnOnInvalidObjects: false } as const;
@@ -98,9 +100,8 @@ async function loadRaw(input: Uint8Array): Promise<PDFDocument | null> {
   }
 }
 
-function isCryptFilterSupported(dict: PDFDict, key: string, filters: PDFObject | undefined): boolean {
-  const filterName = dict.lookup(name(key));
-  if (filterName === undefined) return true; // the library treats a missing entry as Identity
+/** A crypt filter whose method the library implements (`/Identity` means no encryption at all). */
+function isCryptFilterSupported(filterName: PDFObject, filters: PDFObject | undefined): boolean {
   if (!(filterName instanceof PDFName)) return false;
   if (filterName === name('Identity')) return true;
   const filter = filters instanceof PDFDict ? filters.lookup(filterName) : undefined;
@@ -109,17 +110,40 @@ function isCryptFilterSupported(dict: PDFDict, key: string, filters: PDFObject |
   return method instanceof PDFName && KNOWN_CRYPT_METHODS.has(method.asString());
 }
 
-/** Standard security handler, a version the library implements, and crypt filters it understands. */
+/**
+ * Standard security handler, a version and revision the library implements, and crypt filters it
+ * understands. The library decrypts strings, streams and embedded files all with the string
+ * filter (/StrF), so a file that names a different filter for streams (/StmF) or embedded files
+ * (/EFF) would come out wrongly decrypted, with no error. Those files are refused.
+ */
 function isSupportedHandler(dict: PDFDict): boolean {
   if (dict.lookup(name('Filter')) !== name('Standard')) return false;
   const version = dict.lookup(name('V'));
+  const revision = dict.lookup(name('R'));
   if (!(version instanceof PDFNumber) || !SUPPORTED_VERSIONS.has(version.asNumber())) return false;
-  if (version.asNumber() < 4) return true;
-  const filters = dict.lookup(name('CF'));
-  if (!isCryptFilterSupported(dict, 'StmF', filters) || !isCryptFilterSupported(dict, 'StrF', filters)) return false;
-  // The library decrypts embedded files with /StmF. A different /EFF would come out as garbage.
-  const embedded = dict.lookup(name('EFF'));
-  return embedded === undefined || embedded === dict.lookup(name('StmF'));
+  if (!(revision instanceof PDFNumber)) return false;
+  const v = version.asNumber();
+  const r = revision.asNumber();
+  if (v < 5 ? r < 2 || r > 4 : r !== 5 && r !== 6) return false;
+  if (v < 4) return true;
+  const identity = name('Identity');
+  const strF = dict.lookup(name('StrF')) ?? identity;
+  const stmF = dict.lookup(name('StmF')) ?? identity;
+  const eff = dict.lookup(name('EFF')) ?? stmF;
+  if (strF !== stmF || eff !== strF) return false;
+  return isCryptFilterSupported(strF, dict.lookup(name('CF')));
+}
+
+/** A stream with its own /Crypt filter: the library does not apply per-stream crypt filters. */
+function hasCryptFilterStream(raw: PDFDocument): boolean {
+  const crypt = name('Crypt');
+  for (const [, obj] of raw.context.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFStream)) continue;
+    const filter = obj.dict.lookup(name('Filter'));
+    if (filter === crypt) return true;
+    if (filter instanceof PDFArray && filter.asArray().some((f) => raw.context.lookup(f) === crypt)) return true;
+  }
+  return false;
 }
 
 /** Permission bits of /P (ISO 32000-1 Table 22, bit 1 is the least significant). */
@@ -176,20 +200,14 @@ export async function inspectEncryption(input: Uint8Array): Promise<EncryptionIn
     permissions,
     restricted: isRestricted(permissions),
   });
-  if (!isSupportedHandler(entry)) return info(false, true);
+  if (!isSupportedHandler(entry) || hasCryptFilterStream(raw)) return info(false, true);
 
-  // The key check happens before any object is decoded, so a file that gets past it with the empty
-  // password is open to everyone; a later failure is damage, not a missing password.
+  // Only a load that succeeds proves the empty password is accepted: when the probe fails for any
+  // other reason, claiming "no password needed" would be a guess, so the answer is "needs one".
   const probe = await loadWithPassword(input, '');
   if ('doc' in probe) return info(true, false);
-  switch (probe.reason) {
-    case 'unsupported':
-      return info(false, true);
-    case 'damaged':
-      return info(true, false);
-    default:
-      return info(true, true);
-  }
+  if (probe.reason === 'unsupported') return info(false, true);
+  return info(true, true);
 }
 
 /**
@@ -203,9 +221,25 @@ function hasOrphanEncryptionDict(doc: PDFDocument): boolean {
   return false;
 }
 
-/** Every complete PDF ends with `startxref`; a cut file that the library "recovers" does not. */
-function hasStartXref(input: Uint8Array): boolean {
-  return new TextDecoder('latin1').decode(input.subarray(Math.max(0, input.length - 2048))).includes('startxref');
+/** Position of the last ASCII `word` in `bytes`, or -1. Searches backwards and copies nothing. */
+function lastIndexOfAscii(bytes: Uint8Array, word: string): number {
+  for (let i = bytes.length - word.length; i >= 0; i--) {
+    let j = 0;
+    while (j < word.length && bytes[i + j] === word.charCodeAt(j)) j++;
+    if (j === word.length) return i;
+  }
+  return -1;
+}
+
+/**
+ * True for a file that a strict load accepted although it lost its encryption: it still carries an
+ * encryption dictionary that nothing points to, or no `startxref` follows its last object (it was
+ * cut before its trailer). Without the trailer the library cannot tell the file is encrypted and
+ * treats scrambled streams as plain, so such a file must never be stamped.
+ */
+export function lostEncryption(doc: PDFDocument, input: Uint8Array): boolean {
+  if (hasOrphanEncryptionDict(doc)) return true;
+  return lastIndexOfAscii(input, 'startxref') < lastIndexOfAscii(input, 'endobj');
 }
 
 function isXRefStream(obj: PDFObject | undefined): boolean {
@@ -219,9 +253,10 @@ function isXRefStream(obj: PDFObject | undefined): boolean {
  * them right, so restore both and drop the broken stream. Any other invalid object is damage.
  * Returns false when the file must be refused.
  */
-function applyXRefWorkaround(doc: PDFDocument, raw: PDFDocument): boolean {
+function applyXRefWorkaround(doc: PDFDocument, raw: PDFDocument, encryptMetadata: boolean): boolean {
   const trailer = doc.context.trailerInfo;
   const rawTrailer = raw.context.trailerInfo;
+  if (!encryptMetadata) restoreMetadata(doc, raw);
   // /Info: only the reference is taken from the raw pass; its dictionary is the decrypted one.
   if (trailer.Info === undefined && rawTrailer.Info instanceof PDFRef && doc.context.lookup(rawTrailer.Info) instanceof PDFDict) {
     trailer.Info = rawTrailer.Info;
@@ -236,7 +271,32 @@ function applyXRefWorkaround(doc: PDFDocument, raw: PDFDocument): boolean {
     broken.push(ref);
   }
   for (const ref of broken) doc.context.delete(ref);
+
+  // Without the trailer's /Root the decrypting parse picks a catalog by scanning, the one with the
+  // highest object number. That must be the catalog the trailer names, and the only one when a
+  // cross-reference stream was lost, or an appended decoy catalog would replace the real document.
+  if (!(rawTrailer.Root instanceof PDFRef) || String(trailer.Root) !== String(rawTrailer.Root)) return false;
+  if (broken.length > 0 && countCatalogs(doc) !== 1) return false;
   return true;
+}
+
+function countCatalogs(doc: PDFDocument): number {
+  let count = 0;
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    if (obj instanceof PDFDict && obj.lookup(name('Type')) === name('Catalog')) count++;
+  }
+  return count;
+}
+
+/**
+ * With /EncryptMetadata false the document's XMP stream is stored in the clear, but the library
+ * decrypts it anyway and ruins it. The raw pass has the right bytes: put that object back.
+ */
+function restoreMetadata(doc: PDFDocument, raw: PDFDocument): void {
+  const ref = doc.catalog.get(name('Metadata'));
+  if (!(ref instanceof PDFRef)) return;
+  const original = raw.context.lookup(ref);
+  if (original instanceof PDFStream) doc.context.assign(ref, original);
 }
 
 /** The output is plain: no /Encrypt in the trailer and no orphaned encryption dictionary. */
@@ -255,17 +315,20 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
     // Nothing to unlock, if the trailer is right. A truncated or damaged encrypted file can lose its
     // trailer and look like this too: it must pass the strict load that stamping will use, and it
     // must not still carry an encryption dictionary that nothing points to.
-    await PDFDocument.load(input, STRICT_LOAD);
-    if (hasOrphanEncryptionDict(raw) || !hasStartXref(input)) return { ok: false, reason: 'damaged' };
+    const plain = await PDFDocument.load(input, STRICT_LOAD);
+    if (lostEncryption(plain, input)) return { ok: false, reason: 'damaged' };
     return { ok: true, bytes: input };
   }
-  if (!(entry instanceof PDFDict) || !isSupportedHandler(entry)) return { ok: false, reason: 'unsupported' };
+  if (!(entry instanceof PDFDict) || !isSupportedHandler(entry) || hasCryptFilterStream(raw)) {
+    return { ok: false, reason: 'unsupported' };
+  }
 
   const loaded = await loadWithPassword(input, password);
   if ('reason' in loaded) return { ok: false, reason: loaded.reason };
   const doc = loaded.doc;
 
-  if (!applyXRefWorkaround(doc, raw)) return { ok: false, reason: 'damaged' };
+  const encryptMetadata = entry.lookup(name('EncryptMetadata')) !== PDFBool.False;
+  if (!applyXRefWorkaround(doc, raw, encryptMetadata)) return { ok: false, reason: 'damaged' };
   const pageCount = doc.getPageCount();
   removeEncryption(doc, raw);
   const bytes = await doc.save(SAVE_OPTIONS);

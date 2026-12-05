@@ -1,5 +1,5 @@
 // Encryption core: inspect and unlock (TRD §5.5.4, TESTING-GUIDE §3.2, task 8.13).
-import { PDFArray, PDFDocument, PDFHexString, PDFName, PDFString } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from '@cantoo/pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -12,6 +12,15 @@ import {
   type EncryptionInfo,
   type UnlockResult,
 } from '../src/core';
+import {
+  BODY,
+  DECOY_TEXT,
+  XMP_TITLE,
+  makeDecoyCatalogPdf,
+  makeEncryptMetadataFalsePdf,
+  makeSplitEmbeddedFilePdf,
+  makeSplitFilterPdf,
+} from './helpers/encryption-fixtures';
 import { extractText } from './helpers/pdfjs';
 import {
   PROTECTED_FIXTURE,
@@ -368,6 +377,123 @@ describe('unlockPdf: failures', () => {
     const input = await makeProtectedPdf({ objectStreams: true });
     expect(decoder.decode(input)).toContain('/XRef');
     expectUnlocked(await unlockPdf(input, 'user-secret'));
+  });
+});
+
+/** Title, first-page text and XMP title as a real reader sees them (with a password when given). */
+async function readBasic(bytes: Uint8Array, password?: string): Promise<{ title: unknown; text: string; xmpTitle: unknown }> {
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(bytes), password, useSystemFonts: false, verbosity: 0 }).promise;
+  try {
+    const meta = await pdf.getMetadata();
+    const page = await pdf.getPage(1);
+    const text = (await page.getTextContent()).items.map((i) => ('str' in i ? i.str : '')).join(' ');
+    return { title: (meta.info as Record<string, unknown>)['Title'], text, xmpTitle: meta.metadata?.get('dc:title') ?? null };
+  } finally {
+    await pdf.destroy();
+  }
+}
+
+describe('files the library would mishandle without an error (security review)', () => {
+  it('a decoy catalog with a higher object number cannot replace the real document', async () => {
+    const input = await makeDecoyCatalogPdf();
+    // Fixture check: a real reader, with the password, shows the real pages and never the decoy.
+    const source = await readBasic(input, 'u');
+    expect(source.text).toContain('Real page 1');
+    expect(source.text).not.toContain(DECOY_TEXT);
+    expect(await inspectEncryption(input)).toMatchObject({ supported: true, needsPassword: true });
+    expectFailure(await unlockPdf(input, 'u'), 'damaged');
+    expectFailure(await unlockPdf(input, 'o'), 'damaged');
+  });
+
+  for (const algorithm of ['AES-128', 'AES-256'] as const) {
+    for (const kind of ['strf-identity', 'stmf-identity'] as const) {
+      it(`${algorithm} ${kind}: streams and strings use different filters, so the file is unsupported`, async () => {
+        const input = await makeSplitFilterPdf(kind, algorithm);
+        // Fixture check: the file is correct, a real reader shows the body text with the password.
+        expect((await readBasic(input, 'u')).text).toContain(BODY);
+        expect(await inspectEncryption(input)).toMatchObject({ supported: false });
+        expectFailure(await unlockPdf(input, 'u'), 'unsupported');
+        expectFailure(await unlockPdf(input, 'wrong'), 'unsupported');
+      });
+    }
+  }
+
+  it('an embedded-file filter that differs from the stream filter is unsupported', async () => {
+    const input = await makeSplitEmbeddedFilePdf();
+    expect(await inspectEncryption(input)).toMatchObject({ supported: false });
+    expectFailure(await unlockPdf(input, 'u'), 'unsupported');
+  });
+
+  it('a stream with its own /Crypt filter makes the file unsupported', async () => {
+    for (const cryptFilterStream of ['single', 'array'] as const) {
+      for (const objectStreams of OBJECT_STREAMS) {
+        const input = await makeProtectedPdf({ cryptFilterStream, objectStreams });
+        expect(await inspectEncryption(input), `${cryptFilterStream} ${String(objectStreams)}`).toMatchObject({ supported: false });
+        expectFailure(await unlockPdf(input, 'user-secret'), 'unsupported');
+      }
+    }
+  });
+
+  /** An AES-256 or RC4 file whose /R is changed (inspect and unlock read the dictionary, not the keys). */
+  async function withRevision(algorithm: ProtectedAlgorithm, revision: number | null): Promise<Uint8Array> {
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    doc.encrypt({ userPassword: 'u', ownerPassword: 'o', algorithm, allowWeakCryptography: algorithm.startsWith('RC4') });
+    const dict = doc.context.lookup(doc.context.trailerInfo.Encrypt, PDFDict);
+    if (revision === null) dict.delete(PDFName.of('R'));
+    else dict.set(PDFName.of('R'), PDFNumber.of(revision));
+    return doc.save({ useObjectStreams: false });
+  }
+
+  it('accepts only the revisions that belong to the version', async () => {
+    const cases: Array<[ProtectedAlgorithm, number | null, boolean]> = [
+      ['AES-256', 6, true],
+      ['AES-256', 5, true],
+      ['AES-256', 7, false],
+      ['AES-256', 4, false],
+      ['AES-256', null, false],
+      ['AES-128', 4, true],
+      ['AES-128', 6, false],
+      ['AES-128', 1, false],
+      ['RC4-128', 3, true],
+      ['RC4-128', 6, false],
+      ['RC4-40', 2, true],
+      ['RC4-40', 5, false],
+    ];
+    for (const [algorithm, revision, supported] of cases) {
+      const input = await withRevision(algorithm, revision);
+      const where = `${algorithm} /R ${String(revision)}`;
+      expect((await inspectEncryption(input))?.supported, where).toBe(supported);
+      if (!supported) expectFailure(await unlockPdf(input, 'u'), 'unsupported');
+    }
+  });
+
+  it('a file whose empty-password probe fails with damage still reports that it needs a password', async () => {
+    // No /ID: the library cannot even derive the key, so "no password needed" would be a guess.
+    const doc = await PDFDocument.create({ updateMetadata: false });
+    doc.addPage([595, 842]);
+    doc.encrypt({ userPassword: '', ownerPassword: 'o' });
+    delete doc.context.trailerInfo.ID;
+    const input = await doc.save({ useObjectStreams: false });
+    expect(await inspectEncryption(input)).toMatchObject({ supported: true, needsPassword: true });
+    expectFailure(await unlockPdf(input, ''), 'damaged');
+  });
+
+  for (const objectStreams of OBJECT_STREAMS) {
+    it(`/EncryptMetadata false ${objectStreams ? 'with' : 'without'} object streams: the XMP stream survives unlocking`, async () => {
+      const input = await makeEncryptMetadataFalsePdf(objectStreams);
+      // Fixture check: a real reader with the password sees the XMP title.
+      expect(await readBasic(input, 'u')).toEqual({ title: 'Plain Title', text: BODY, xmpTitle: XMP_TITLE });
+      expect(await inspectEncryption(input)).toMatchObject({ supported: true, needsPassword: true });
+      const bytes = expectUnlocked(await unlockPdf(input, 'u'));
+      expect(await readBasic(bytes)).toEqual({ title: 'Plain Title', text: BODY, xmpTitle: XMP_TITLE });
+      await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: true });
+    });
+  }
+
+  it('a file without /EncryptMetadata false is left as the library decrypts it', async () => {
+    const bytes = expectUnlocked(await unlockPdf(await makeProtectedPdf({ objectStreams: true }), 'user-secret'));
+    expect(await readWithPdfjs(bytes)).toEqual(EXPECTED_VIEW);
   });
 });
 
