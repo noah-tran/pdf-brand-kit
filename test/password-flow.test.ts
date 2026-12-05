@@ -3,11 +3,17 @@ import { describe, expect, it } from 'vitest';
 import {
   COVER_DENIED_NOTE,
   DEFAULT_KIT,
+  ENTER_NEW_PASSWORD_MESSAGE,
   ENTER_PASSWORD_MESSAGE,
   MODIFY_DENIED_MESSAGE,
   OPEN_PASSWORD_IS_OWNER_MESSAGE,
+  PDFA_PROTECT_MESSAGE,
+  PDFA_PROTECT_NOTE,
   PROTECTED_OVERWRITE_NOTE,
+  PROTECT_FAILED_MESSAGE,
+  ProtectPdfError,
   SHRINK_DENIED_NOTE,
+  SubmitGuard,
   UNREADABLE_PDF_MESSAGE,
   UNSUPPORTED_ENCRYPTION_MESSAGE,
   WRONG_PASSWORD_MESSAGE,
@@ -15,6 +21,7 @@ import {
   featureState,
   keepsProtection,
   overwriteRule,
+  protectFailureMessage,
   protectionRow,
   resultNoticeText,
   restrictKit,
@@ -128,7 +135,7 @@ describe('stageAfterNewPassword (D28)', () => {
   });
 
   it('refuses an empty password', () => {
-    expect(stageAfterNewPassword(info(), 'owner-pw', 'owner', '')).toEqual({ stage: 'new-password', error: ENTER_PASSWORD_MESSAGE });
+    expect(stageAfterNewPassword(info(), 'owner-pw', 'owner', '')).toEqual({ stage: 'new-password', error: ENTER_NEW_PASSWORD_MESSAGE });
   });
 
   it('blocks when the plan itself refuses the source', () => {
@@ -161,7 +168,7 @@ describe('protectionRow', () => {
     for (const perms of [{ print: 'none' as const }, { print: 'low' as const }, { copy: false }, { fillForms: false }]) {
       const row = protectionRow(info({}, perms), false);
       expect(row.locked).toBe(true);
-      expect(row.note).toMatch(/restrictions/);
+      expect(row.note).toBe('It cannot be turned off because this PDF restricts printing, copying or other uses.');
     }
   });
 
@@ -232,5 +239,58 @@ describe('overwriteRule and resultNoticeText', () => {
   it('marks only a protected copy in the notice', () => {
     expect(resultNoticeText('report (branded).pdf', true)).toBe('Stamped → report (branded).pdf (password-protected)');
     expect(resultNoticeText('report (branded).pdf', false)).toBe('Stamped → report (branded).pdf');
+  });
+});
+
+describe('SubmitGuard', () => {
+  it('lets one run in at a time and lets the next in after leave()', () => {
+    const guard = new SubmitGuard();
+    expect(guard.enter()).toBe(true);
+    expect(guard.enter()).toBe(false);
+    guard.leave();
+    expect(guard.enter()).toBe(true);
+  });
+
+  it('two Continues on the same step run the step once (a second click while it is still reading)', async () => {
+    const guard = new SubmitGuard();
+    let forms = 0;
+    const finishUnlock = async () => {
+      if (!guard.enter()) return; // the dialog's one-shot guard, set before the first await
+      await Promise.resolve(); // the re-read of the unlocked bytes
+      forms++;
+    };
+    await Promise.all([finishUnlock(), finishUnlock()]);
+    await finishUnlock();
+    expect(forms).toBe(1);
+  });
+
+  it('a step that ended in a retry can be submitted again', async () => {
+    const guard = new SubmitGuard();
+    let runs = 0;
+    const submit = async () => {
+      if (!guard.enter()) return;
+      await Promise.resolve();
+      runs++;
+      guard.leave(); // wrong password: the step is shown again
+    };
+    await Promise.all([submit(), submit()]);
+    await submit();
+    expect(runs).toBe(2);
+  });
+});
+
+describe('protectFailureMessage', () => {
+  it('shows only the approved sentence for every reason except PDF/A', () => {
+    for (const reason of ['input', 'unavailable', 'failed'] as const) {
+      expect(protectFailureMessage(new ProtectPdfError(reason))).toBe(PROTECT_FAILED_MESSAGE);
+    }
+    expect(protectFailureMessage(new Error('a library message'))).toBe(PROTECT_FAILED_MESSAGE);
+    expect(protectFailureMessage(new ProtectPdfError('input', MODIFY_DENIED_MESSAGE))).toBe(PROTECT_FAILED_MESSAGE);
+  });
+
+  it('adds why after the approved sentence for a PDF/A source', () => {
+    const message = protectFailureMessage(new ProtectPdfError('input', PDFA_PROTECT_MESSAGE));
+    expect(message).toBe(`${PROTECT_FAILED_MESSAGE} ${PDFA_PROTECT_NOTE}`);
+    expect(PDFA_PROTECT_MESSAGE).toContain(PDFA_PROTECT_NOTE.replace(/\.$/, ''));
   });
 });

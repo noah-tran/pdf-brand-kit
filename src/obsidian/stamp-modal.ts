@@ -5,6 +5,7 @@ import {
   PASSWORD_PROMPT,
   ProtectPdfError,
   SIGNED_OVERWRITE_NOTE,
+  SubmitGuard,
   checkPasswordInput,
   featurePermissions,
   featureState,
@@ -81,8 +82,10 @@ export class StampModal extends Modal {
   private protectedSource: ProtectedSource | null = null;
   /** The Protection row's toggle (on by default); `keepsProtection` applies the lock. */
   private keepProtection = true;
-  /** True while `unlockPdf` runs, so a second click or Enter does nothing. */
-  private unlocking = false;
+  /** One submit of a step at a time: a second click or Enter while `unlockPdf` runs does nothing. */
+  private readonly stepGuard = new SubmitGuard();
+  /** `finishUnlock` runs once: it builds the form, so a second run would build it twice. */
+  private readonly finishGuard = new SubmitGuard();
   /** The password or new-open-password step that is on screen. */
   private step: SecretStep | null = null;
   /** The owner allows shrinking (D29); without it the toggle is off, disabled and noted. */
@@ -163,6 +166,9 @@ export class StampModal extends Modal {
     this.prepared = null;
     this.scan = undefined;
     this.scanPromise = null;
+    // The Title of a protected PDF came out of the unlocked bytes. Only the title goes: an in-flight
+    // stamp still reads the signature state through `isSigned()`.
+    if (this.pre) this.pre = { ...this.pre, title: null };
   }
 
   private async init(): Promise<void> {
@@ -198,6 +204,12 @@ export class StampModal extends Modal {
     }
     this.messageEl.empty();
 
+    // Without a kit there is nothing to stamp with, so a protected PDF never collects a password first.
+    if (this.kits.length === 0) {
+      this.showNoKits();
+      return;
+    }
+
     // A protected PDF shows only its password step until it is unlocked (Flow 7).
     const start = startStage(this.pre);
     if (start.stage === 'plain') {
@@ -210,8 +222,23 @@ export class StampModal extends Modal {
     else await this.applyStage(start);
   }
 
+  private showNoKits(): void {
+    this.messageEl.setText('No brand kits yet. Create a kit first, then stamp this PDF.');
+    new Setting(this.contentEl).addButton((b) =>
+      b
+        .setButtonText('Create kit')
+        .setCta()
+        .onClick(() => {
+          this.close();
+          void this.plugin.createKitFlow();
+        }),
+    );
+    this.addButtons(false);
+  }
+
   /** A message with only Close; nothing is written. */
   private showBlocked(message: string): void {
+    this.stepGuard.leave();
     this.clearStep();
     this.original = null;
     this.bytes = null;
@@ -238,6 +265,8 @@ export class StampModal extends Modal {
         this.showSecretStep(stage.stage, stage.error);
         return;
       case 'ready':
+        // The step stays busy (no second Unlock or Continue) until finishUnlock replaces it with the form.
+        this.setStepBusy(true);
         await this.finishUnlock();
         return;
     }
@@ -245,6 +274,7 @@ export class StampModal extends Modal {
 
   /** Builds the masked-field step once; a retry only changes its message and selects the text again. */
   private showSecretStep(kind: 'password' | 'new-password', error: string | null): void {
+    this.stepGuard.leave(); // the user can act again
     if (this.step?.kind === kind) {
       this.setStepBusy(false);
       this.setStepMessage(error, 'error');
@@ -265,6 +295,7 @@ export class StampModal extends Modal {
     const messageEl = el.createDiv({ attr: { role: 'alert' } });
     let button!: ButtonComponent;
     const submit = () => {
+      if (input.disabled) return; // busy: a step is already running
       if (kind === 'password') void this.submitPassword(input.value);
       else void this.submitNewPassword(input.value);
     };
@@ -300,7 +331,6 @@ export class StampModal extends Modal {
   }
 
   private async submitPassword(typed: string): Promise<void> {
-    if (this.unlocking) return;
     const empty = checkPasswordInput(typed);
     if (empty) {
       this.setStepMessage(empty, 'error');
@@ -313,17 +343,14 @@ export class StampModal extends Modal {
   private async unlock(typed: string): Promise<void> {
     const original = this.original;
     const info = this.pre?.encryption;
-    if (!original || !info || this.unlocking) return;
-    this.unlocking = true;
+    if (!original || !info || !this.stepGuard.enter()) return;
     this.setStepBusy(true);
-    this.setStepMessage('Unlocking…', 'busy');
-    let result;
-    try {
-      result = await unlockPdf(original, typed);
-    } finally {
-      this.unlocking = false;
-    }
+    // The password step shows it inline; an owner-only file has no step, so the dialog's message line does.
+    if (this.step) this.setStepMessage('Unlocking…', 'busy');
+    else this.messageEl.setText('Unlocking…');
+    const result = await unlockPdf(original, typed);
     if (this.closed) return;
+    this.messageEl.empty();
     const next = stageAfterUnlock(info, result);
     if (result.ok) {
       // Kept for the stamp and the write; `passwordKind` 'none' cannot happen for a protected file.
@@ -341,7 +368,8 @@ export class StampModal extends Modal {
   /** Flow 7, step 5 (D28): the plan is `outputProtectionFor`'s; the owner password is refused as the new one. */
   private async submitNewPassword(value: string): Promise<void> {
     const source = this.protectedSource;
-    if (!source) return;
+    if (!source || !this.stepGuard.enter()) return;
+    this.setStepBusy(true);
     const next = stageAfterNewPassword(source.info, source.password, source.passwordKind, value);
     if (next.stage === 'ready') source.newOpenPassword = value;
     await this.applyStage(next);
@@ -351,7 +379,7 @@ export class StampModal extends Modal {
   private async finishUnlock(): Promise<void> {
     const source = this.protectedSource;
     const unlocked = this.bytes;
-    if (!source || !unlocked) return;
+    if (!source || !unlocked || !this.finishGuard.enter()) return; // one run: it builds the form
     this.original = null; // the retries are over
     const pre = await preflightUnlocked(unlocked, source.info);
     if (this.closed) return;
@@ -367,21 +395,6 @@ export class StampModal extends Modal {
   /** The normal dialog (Flow 2, step 3), once the bytes can be read. */
   private async showForm(): Promise<void> {
     if (this.closed) return;
-
-    if (this.kits.length === 0) {
-      this.messageEl.setText('No brand kits yet. Create a kit first, then stamp this PDF.');
-      new Setting(this.contentEl).addButton((b) =>
-        b
-          .setButtonText('Create kit')
-          .setCta()
-          .onClick(() => {
-            this.close();
-            void this.plugin.createKitFlow();
-          }),
-      );
-      this.addButtons(false);
-      return;
-    }
 
     const pick = pickInitialKit(this.kits, this.info.properties, this.plugin.settings.defaultKit);
     this.kitId = pick.id;

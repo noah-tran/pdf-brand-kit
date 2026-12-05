@@ -2,7 +2,14 @@
 // which step comes next, which texts the dialog shows, and what the owner's permissions switch off.
 // No Obsidian, DOM or PDF library calls and no password storage: the dialog holds the passwords, and
 // every function here only receives them to compare or to hand to `outputProtectionFor`.
-import { MODIFY_DENIED_MESSAGE, featurePermissions, mayDropProtection, outputProtectionFor, unsupportedEncryptionInfo } from './encryption';
+import {
+  MODIFY_DENIED_MESSAGE,
+  PDFA_PROTECT_MESSAGE,
+  featurePermissions,
+  mayDropProtection,
+  outputProtectionFor,
+  unsupportedEncryptionInfo,
+} from './encryption';
 import type { EncryptionInfo, FeaturePermissions, PasswordKind, UnlockResult } from './encryption';
 import { UNREADABLE_PDF_MESSAGE } from './stamp';
 import type { Kit, PreflightResult } from './types';
@@ -11,6 +18,8 @@ import type { Kit, PreflightResult } from './types';
 export const PASSWORD_PROMPT =
   'This PDF is password-protected. Enter its password to stamp a copy. The password is used for this stamp only and is never saved.';
 export const ENTER_PASSWORD_MESSAGE = 'Enter the password.';
+// Not in APP-FLOW: the new open password step has its own empty-field message.
+export const ENTER_NEW_PASSWORD_MESSAGE = 'Enter a new password.';
 export const WRONG_PASSWORD_MESSAGE = 'Wrong password.';
 export const UNSUPPORTED_ENCRYPTION_MESSAGE = 'This PDF uses an encryption method the plugin cannot open.';
 export const NEW_OPEN_PASSWORD_PROMPT =
@@ -20,13 +29,15 @@ export const PROTECTED_OVERWRITE_NOTE = 'Protected PDFs are always stamped to a 
 export const SHRINK_DENIED_NOTE = "This PDF's owner does not allow moving annotations, so content shrink is off.";
 export const COVER_DENIED_NOTE = "This PDF's owner does not allow inserting pages, so the cover is left out.";
 export const PROTECT_FAILED_MESSAGE = 'Could not protect the branded copy, so nothing was written.';
+// Added after PROTECT_FAILED_MESSAGE for a PDF/A source (the core's own refusal says the same).
+export const PDFA_PROTECT_NOTE = 'This PDF claims PDF/A conformance, which forbids encryption.';
 
 const PROTECTION_TYPED_TEXT = "The branded copy opens with the password you entered and keeps this PDF's restrictions.";
 const PROTECTION_NEW_TEXT = "The branded copy opens with the new password you chose and keeps this PDF's restrictions.";
 // Not in APP-FLOW: a PDF with restrictions only has no open password, so there is none to name.
 const PROTECTION_NONE_TEXT = "The branded copy opens without a password and keeps this PDF's restrictions.";
 // Not in APP-FLOW: the flow says only that the toggle "says why".
-const PROTECTION_LOCKED_NOTE = 'This PDF has restrictions (such as printing or copying), so the branded copy keeps its protection.';
+const PROTECTION_LOCKED_NOTE = 'It cannot be turned off because this PDF restricts printing, copying or other uses.';
 
 /** What the dialog shows next while a protected PDF is being opened. */
 export type PasswordStage =
@@ -105,7 +116,7 @@ export function stageAfterNewPassword(
       return { stage: 'new-password', error: OPEN_PASSWORD_IS_OWNER_MESSAGE };
     case 'needs-open-password':
     case 'needs-password':
-      return { stage: 'new-password', error: ENTER_PASSWORD_MESSAGE };
+      return { stage: 'new-password', error: ENTER_NEW_PASSWORD_MESSAGE };
     case 'modify-denied':
       return { stage: 'blocked', message: MODIFY_DENIED_MESSAGE };
     case 'unsupported':
@@ -184,4 +195,33 @@ export function overwriteRule(flags: { protectedSource: boolean; signed: boolean
 /** The result notice's first line; "(password-protected)" only when the written copy is protected. */
 export function resultNoticeText(fileName: string, protectedCopy: boolean): string {
   return `Stamped → ${fileName}${protectedCopy ? ' (password-protected)' : ''}`;
+}
+
+/**
+ * Lets one run of an async step go at a time. `enter()` is false while another run holds it, so a
+ * double click, a double Enter or a click during a slow re-read cannot run a step twice. Release it
+ * with `leave()` when the step ends in a place the user can act again; a step that moves on for good
+ * never releases it.
+ */
+export class SubmitGuard {
+  private held = false;
+
+  enter(): boolean {
+    if (this.held) return false;
+    this.held = true;
+    return true;
+  }
+
+  leave(): void {
+    this.held = false;
+  }
+}
+
+/**
+ * The text of a failed protect. Every failure shows the approved sentence and nothing of the library or
+ * the file; only the PDF/A refusal adds why, because the user can act on it (turn protection off, when
+ * it may be turned off).
+ */
+export function protectFailureMessage(error: { message: string }): string {
+  return error.message === PDFA_PROTECT_MESSAGE ? `${PROTECT_FAILED_MESSAGE} ${PDFA_PROTECT_NOTE}` : PROTECT_FAILED_MESSAGE;
 }

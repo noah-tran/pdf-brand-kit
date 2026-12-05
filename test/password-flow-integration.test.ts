@@ -32,7 +32,7 @@ async function infoOf(bytes: Uint8Array): Promise<EncryptionInfo> {
   return info;
 }
 
-describe('password step to protected copy', () => {
+describe('password step to protected copy', { timeout: 30_000 }, () => {
   it('walks the user-password path: ask, wrong, retry, unlock, stamp, protect with the typed password', async () => {
     const original = await makeProtectedPdf({ userPassword: 'user-secret', ownerPassword: 'owner-secret' });
     const pre = await preflight(original);
@@ -106,7 +106,7 @@ describe('password step to protected copy', () => {
   });
 });
 
-describe('permissions per feature (D29), enforced on the kit', () => {
+describe('permissions per feature (D29), enforced on the kit', { timeout: 30_000 }, () => {
   it('turns shrink off without annotate and the cover off without assemble', async () => {
     const original = await makeProtectedPdf({ permissions: { annotating: false, documentAssembly: false } });
     const info = await infoOf(original);

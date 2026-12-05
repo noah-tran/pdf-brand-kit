@@ -102,7 +102,8 @@ export class NewPdfWatcher {
       const nextWrite = this.arm(this.modifyWaiters, file.path, MODIFY_WAIT_MS);
       const pre = await this.tryPreflight(file);
       if (pre?.encrypted) {
-        // A password-protected PDF cannot be stamped, so do not offer it.
+        // A password-protected PDF is stamped only through the dialog's password step (it cannot be
+        // stamped unattended), so the new-PDF notice does not offer it.
         nextWrite.cancel();
         return false;
       }

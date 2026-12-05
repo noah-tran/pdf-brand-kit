@@ -15,6 +15,7 @@ import {
   kitDrawsBands,
   outputProtectionFor,
   preflight,
+  protectFailureMessage,
   protectPdf,
   resolveTitle,
   restrictKit,
@@ -286,14 +287,14 @@ export function stampUnlocked(input: Uint8Array, prepared: PreparedStamp, source
 export async function protectStamped(stamped: Uint8Array, source: ProtectedSource, keep: boolean): Promise<Uint8Array> {
   if (!keepsProtection(source.info, keep)) return stamped;
   const plan = outputProtectionFor(source.info, source.password, source.passwordKind, source.newOpenPassword ?? undefined);
-  if (!plan.ok) {
-    throw new ProtectPdfError('input', plan.reason === 'modify-denied' ? MODIFY_DENIED_MESSAGE : PROTECT_FAILED_MESSAGE);
-  }
+  if (!plan.ok) throw new ProtectPdfError('input', PROTECT_FAILED_MESSAGE);
   try {
     return await protectPdf(stamped, plan.protection);
   } catch (e) {
-    if (e instanceof ProtectPdfError) throw e;
-    throw new ProtectPdfError('failed', PROTECT_FAILED_MESSAGE); // a library message is never shown
+    // APP-FLOW §2.6: one approved sentence (the PDF/A refusal adds why); the core's own text and any
+    // library message are never shown.
+    const reason = e instanceof ProtectPdfError ? e.reason : 'failed';
+    throw new ProtectPdfError(reason, protectFailureMessage(e instanceof ProtectPdfError ? e : { message: '' }));
   }
 }
 
