@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KIT, findBandOverlaps, textRunToBox, type Kit, type PageTextBoxes } from '../src/core';
 import { MM } from '../src/core/layout';
+import { fontAscent } from '../src/core/page-plan';
 import { A4, makeEdgeTextPdf, makePdf } from './helpers/fixtures';
 import { pageBands } from './helpers/overlap';
 import { extractTextBoxes } from './helpers/pdfjs';
@@ -48,9 +49,22 @@ describe('findBandOverlaps (synthetic boxes)', () => {
     expect(findBandOverlaps(kit, [page(2, [box(headerTop + 1)])])).toEqual([]);
   });
 
-  it('ignores boxes that only touch the band edge', () => {
-    // header row is 9 pt (header-size) plus 4 pt padding below the band top
-    expect(findBandOverlaps(kit, [page(2, [box(headerTop - 9 - 4 - 10)])])).toEqual([]);
+  describe('band edge tolerance', () => {
+    // The header band ends at the row bottom (the font ascent at header-size below the band top) minus 4 pt padding.
+    // A box of height 10 whose top sits exactly on that edge only touches the band.
+    const touching = headerTop - fontAscent('helvetica', kit['header-size']) - 4 - 10;
+
+    it('ignores boxes that only touch the band edge', () => {
+      expect(findBandOverlaps(kit, [page(2, [box(touching)])])).toEqual([]);
+    });
+
+    it('ignores an overlap of 0.4 pt (glyph boxes grazing the band)', () => {
+      expect(findBandOverlaps(kit, [page(2, [box(touching + 0.4)])])).toEqual([]);
+    });
+
+    it('warns for an overlap of 0.6 pt', () => {
+      expect(pageBands(findBandOverlaps(kit, [page(2, [box(touching + 0.6)])]))).toEqual(['2:header']);
+    });
   });
 
   it('does not warn for bands hidden on page 1', () => {
@@ -185,7 +199,7 @@ describe('overlap check on a real built-in Obsidian export (Letter, Default marg
   });
 
   it('tight bands (10 / 10 mm) collide: page 1 footer, page 2 and 3 header', async () => {
-    // The footer row is measured by the font's ascent (as drawn); at 9 mm it ends 0.06 pt short of the text.
+    // The footer row is measured by the font's ascent (as drawn); at 9 mm its top reaches only about 0.006 pt into the text, below the 0.5 pt tolerance, so it is not flagged.
     const warnings = findBandOverlaps(sample({ 'band-top-mm': 10, 'band-bottom-mm': 10 }), await load());
     expect(which(warnings)).toEqual(['1:footer', '2:header', '3:header']);
   });

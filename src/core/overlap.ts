@@ -134,9 +134,9 @@ export interface FindOverlapsOptions {
  * Bands the kit does not draw (hidden on page 1, or with no text and no logo) never warn.
  * Band geometry comes from the page plan, the same plan the stamp draws from:
  * the header row hangs `band-top-mm` below the top edge, the footer row stands
- * `band-bottom-mm` above the bottom edge; the row height is the text size (or
- * the logo height when a logo sits there; the text height is the font's ascent, as in the stamp). Horizontally the whole width between
- * the side bands counts.
+ * `band-bottom-mm` above the bottom edge; the row height is the font's ascent at the
+ * text size (as in the stamp), or the logo height when a logo sits there. Horizontally
+ * the whole width between the side bands counts.
  * One warning per band (header first), with its pages in `pages` and in the message
  * ("Existing text overlaps the header band on pages 1–3, 9.").
  */

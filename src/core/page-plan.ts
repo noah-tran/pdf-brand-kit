@@ -83,7 +83,7 @@ export interface PagePlanInput {
   hasLogo: boolean;
   /** Logo height in points. */
   logoHeight: number;
-  /** Height of a text row of the given size. The stamp passes the font's ascent; the overlap check, the size. */
+  /** Height of a text row of the given size. Both the stamp and the overlap check pass the font's ascent. */
   textHeight: (size: number) => number;
 }
 
