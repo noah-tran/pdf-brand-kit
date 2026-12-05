@@ -273,7 +273,7 @@ The new-PDF notice (Flow 3) still skips protected PDFs.
 
 #### Messages in 0.2.0
 
-The exact texts that the code shows. `<path>` is the file's path relative to the kit folder; `<pages>` is a page list such as "page 3" or "pages 1–3, 9". Texts that earlier flows already give (such as "Enter the password.", "Not a brand kit file." and "This kit was made with a newer version of the plugin.") are listed here again, so that this list is complete.
+The exact texts that the code shows. `<path>` is the file's path relative to the kit folder; `<pages>` is a page list such as "page 3" or "pages 1–3, 9". Some texts that earlier flows already give (such as "Enter the password.", "Not a brand kit file." and "This kit was made with a newer version of the plugin.") are listed here again. The list is not complete on its own: the other prompts and messages of Flow 7 (for example "Wrong password." and the shrink note) and the warnings of Flow 8 are given only in those flows.
 
 **Stamp dialog: password flow** (`src/core/password-flow.ts`): the prompts and messages of Flow 7, plus these:
 
