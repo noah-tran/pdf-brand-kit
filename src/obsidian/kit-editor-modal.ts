@@ -118,8 +118,9 @@ export class KitEditorModal extends Modal {
   private readonly fileTexts = new Map<FileKey, TextComponent>();
   /** The status line under a letterhead picker: size and page count, "Reading…", or "No letterhead". */
   private readonly fieldInfos = new Map<PdfKey, HTMLElement>();
-  /** What `inspectLetterhead` made of the file at `path`; 'reading' while it runs. Keyed by picker. */
-  private readonly inspections = new Map<PdfKey, { path: string; info: LetterheadInfo | 'reading' }>();
+  /** What `inspectLetterhead` made of the picker's file; 'reading' while it runs. `read` numbers the read that set it. */
+  private readonly inspections = new Map<PdfKey, { read: number; info: LetterheadInfo | 'reading' }>();
+  private inspectCount = 0;
 
   constructor(
     private readonly plugin: BrandKitPlugin,
@@ -293,7 +294,7 @@ export class KitEditorModal extends Modal {
       el,
       'letterhead',
       'Letterhead PDF',
-      'A PDF page drawn on every page of the stamped PDF, stored in the kit\'s assets folder. Only the first page of the file is used. It is also used on page 1 unless a first-page letterhead is set.',
+      'A PDF page drawn on every page of the PDF (not the cover), stored in the kit\'s assets folder. Only the first page of the file is used. It is also used on page 1 unless a first-page letterhead is set or "Letterhead on the first page" is off.',
       'assets/letterhead.pdf',
     );
     this.pdfFileField(
@@ -541,7 +542,8 @@ export class KitEditorModal extends Modal {
   private setFile(key: FileKey, path: string): void {
     this.kit[key] = path;
     this.fileTexts.get(key)?.setValue(path);
-    if (key === 'letterhead' || key === 'letterhead-first') this.inspectFile(key);
+    // Both pickers are read again: they may name the same file, and a file that was just written may be the one an earlier read missed.
+    for (const [pdfKey] of PDF_LABELS) this.inspectFile(pdfKey);
     this.revalidate();
   }
 
@@ -599,9 +601,9 @@ export class KitEditorModal extends Modal {
       this.inspections.delete(key);
       return;
     }
-    const current = this.inspections.get(key);
-    if (current?.path === path) return;
-    this.inspections.set(key, { path, info: 'reading' });
+    // Every call reads the file again (the same path may hold a new file); the newest read wins.
+    const read = ++this.inspectCount;
+    this.inspections.set(key, { read, info: 'reading' });
     void (async () => {
       let info: LetterheadInfo;
       try {
@@ -609,8 +611,8 @@ export class KitEditorModal extends Modal {
       } catch {
         info = { pageCount: 0, width: 0, height: 0, error: 'unreadable' };
       }
-      if (this.inspections.get(key)?.path !== path) return; // the path changed while the file was read
-      this.inspections.set(key, { path, info });
+      if (this.inspections.get(key)?.read !== read) return; // a newer read, or a changed path, replaced this one
+      this.inspections.set(key, { read, info });
       this.revalidate();
     })();
   }
@@ -726,6 +728,8 @@ export class KitEditorModal extends Modal {
     return letterheadFieldState({
       slot: key,
       path,
+      firstPageOn: this.kit['first-page-letterhead'],
+      laterSet: this.kit.letterhead !== '',
       fileFound: path === '' || this.fileFound(path),
       info: this.inspections.get(key)?.info ?? null,
     });
@@ -772,11 +776,16 @@ export class KitEditorModal extends Modal {
       errors.length === 0 ? '' : `Fix ${errors.length} problem${errors.length === 1 ? '' : 's'} to save.` +
         (unplaced.length > 0 ? ` ${unplaced.map((e) => `${e.key}: ${e.message}`).join(' ')}` : ''),
     );
-    this.saveButton?.setDisabled(errors.length > 0 || this.readOnly);
+    this.saveButton?.setDisabled(errors.length > 0 || this.readOnly || this.isReadingFiles());
+  }
+
+  /** True while a letterhead file is being read: Save waits, because the file may turn out to be unusable. */
+  private isReadingFiles(): boolean {
+    return [...this.inspections.values()].some((entry) => entry.info === 'reading');
   }
 
   private async save(): Promise<void> {
-    if (this.errors().length > 0 || this.readOnly) return;
+    if (this.errors().length > 0 || this.readOnly || this.isReadingFiles()) return;
     try {
       await this.plugin.store.save(this.kitId, this.kit);
     } catch (e) {

@@ -50,16 +50,24 @@ export interface LetterheadFieldInput {
   slot: LetterheadSlot;
   /** The kit value: a path relative to the kit folder, or ''. */
   path: string;
+  /** The kit's `first-page-letterhead`. */
+  firstPageOn: boolean;
+  /** Whether the kit's `letterhead` is set (it is then used on page 1 too, unless a first-page one is set). */
+  laterSet: boolean;
   /** Whether the file exists in the kit folder (only read when `path` is not empty). */
   fileFound: boolean;
   /** The result of `inspectLetterhead`; 'reading' while it runs; null when it was not started. */
   info: LetterheadInfo | 'reading' | null;
 }
 
-const EMPTY_TEXT: Record<LetterheadSlot, string> = {
-  letterhead: 'No letterhead',
-  'letterhead-first': 'No first-page letterhead: the letterhead is used on page 1.',
-};
+/** What an empty picker says. Page 1 takes the letterhead unless the first-page toggle is off (ADR-0008). */
+function emptyText(input: LetterheadFieldInput): string {
+  if (input.slot === 'letterhead') return 'No letterhead';
+  if (!input.firstPageOn) {
+    return 'No first-page letterhead. Page 1 has no letterhead ("Letterhead on the first page" is off).';
+  }
+  return input.laterSet ? 'No first-page letterhead: the letterhead is used on page 1.' : 'No first-page letterhead';
+}
 
 const NOT_FOUND_TEXT: Record<LetterheadSlot, string> = {
   letterhead: 'Letterhead file not found in the kit folder.',
@@ -68,7 +76,7 @@ const NOT_FOUND_TEXT: Record<LetterheadSlot, string> = {
 
 /** What a picker shows for its current value. A path that is not a PDF is reported by the kit validation, not here. */
 export function letterheadFieldState(input: LetterheadFieldInput): LetterheadFieldState {
-  if (input.path === '') return { kind: 'empty', text: EMPTY_TEXT[input.slot] };
+  if (input.path === '') return { kind: 'empty', text: emptyText(input) };
   if (!input.fileFound) return { kind: 'error', text: NOT_FOUND_TEXT[input.slot] };
   const info = input.info;
   if (info === null || info === 'reading') {

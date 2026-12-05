@@ -16,6 +16,8 @@ const ok = (pageCount: number, w: number, h: number): LetterheadInfo => ({ pageC
 const input = (patch: Partial<LetterheadFieldInput>): LetterheadFieldInput => ({
   slot: 'letterhead',
   path: 'assets/letterhead.pdf',
+  firstPageOn: true,
+  laterSet: true,
   fileFound: true,
   info: ok(1, A4[0], A4[1]),
   ...patch,
@@ -53,12 +55,22 @@ describe('formatLetterheadInfo', () => {
 });
 
 describe('letterheadFieldState', () => {
-  it('shows "No letterhead" for an empty picker, and says what an empty first-page picker means', () => {
+  it('shows "No letterhead" for an empty picker, whatever the toggle says', () => {
     expect(letterheadFieldState(input({ path: '', info: null }))).toEqual({ kind: 'empty', text: 'No letterhead' });
-    expect(letterheadFieldState(input({ slot: 'letterhead-first', path: '', info: null }))).toEqual({
-      kind: 'empty',
-      text: 'No first-page letterhead: the letterhead is used on page 1.',
-    });
+    expect(letterheadFieldState(input({ path: '', info: null, firstPageOn: false, laterSet: false })).text).toBe('No letterhead');
+  });
+
+  it('says what an empty first-page picker means: the letterhead on page 1, nothing, or page 1 without one', () => {
+    const empty = (patch: Partial<LetterheadFieldInput>) =>
+      letterheadFieldState(input({ slot: 'letterhead-first', path: '', info: null, ...patch }));
+    // On, with a letterhead set: page 1 takes it.
+    expect(empty({})).toEqual({ kind: 'empty', text: 'No first-page letterhead: the letterhead is used on page 1.' });
+    // On, with no letterhead at all.
+    expect(empty({ laterSet: false })).toEqual({ kind: 'empty', text: 'No first-page letterhead' });
+    // Off: page 1 has no letterhead, set or not.
+    const off = 'No first-page letterhead. Page 1 has no letterhead ("Letterhead on the first page" is off).';
+    expect(empty({ firstPageOn: false })).toEqual({ kind: 'empty', text: off });
+    expect(empty({ firstPageOn: false, laterSet: false }).text).toBe(off);
   });
 
   it('shows "Reading the letterhead…" until the file has been read', () => {
