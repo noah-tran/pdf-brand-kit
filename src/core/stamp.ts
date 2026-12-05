@@ -3,7 +3,9 @@
 import {
   EncryptedPDFError,
   PDFDocument,
+  PDFArray,
   PDFName,
+  PDFNull,
   PDFNumber,
   StandardFonts,
   degrees,
@@ -100,6 +102,22 @@ function readPageGeometry(page: PDFPage): { frame: PageFrame; userUnit: number }
   };
 }
 
+/**
+ * Deletes a page's `/Annots` when it is neither an array nor null and returns true. The library's
+ * `PDFPageLeaf.normalize()` (every draw call, and the shrink) reads the key with a type check that
+ * throws on anything else. pdf.js counts such a value as no annotations, so nothing a reader shows is
+ * lost. A missing key, null, an array and a dangling reference are left alone (the library copes).
+ */
+function dropUnreadableAnnots(page: PDFPage): boolean {
+  const key = PDFName.of('Annots');
+  const raw = page.node.get(key);
+  if (raw === undefined) return false;
+  const value = page.doc.context.lookup(raw);
+  if (value === undefined || value instanceof PDFArray || value === PDFNull) return false;
+  page.node.delete(key);
+  return true;
+}
+
 /** Detect a PNG or JPEG by magic bytes; null when neither. */
 function sniffImage(bytes: Uint8Array): 'png' | 'jpg' | null {
   if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
@@ -194,19 +212,38 @@ async function loadForStamp(input: Uint8Array, incremental: boolean): Promise<PD
   return doc;
 }
 
+/** Chunk size of the backwards `startxref` search, and the bytes read past a chunk end to finish a match. */
+const XREF_SCAN_CHUNK = 64 * 1024;
+const XREF_SCAN_LOOKAHEAD = 64;
+
 /**
  * True when the newest cross-reference section of the file is a classic `xref` table, false when it
- * is a cross-reference stream (or cannot be told). The incremental update is written in the same
- * form, so a file stays as readable for old tools as it was.
+ * is a cross-reference stream. When it cannot be told, true: a classic table is read by every tool.
+ * The incremental update is written in the same form, so a file stays as readable for old tools as
+ * it was.
  */
 export function usesClassicXref(input: Uint8Array): boolean {
-  const start = Math.max(0, input.length - 1024);
-  const tail = new TextDecoder('latin1').decode(input.subarray(start));
-  const at = tail.lastIndexOf('startxref');
-  if (at < 0) return false;
-  const offset = Number.parseInt(/^\s*(\d+)/.exec(tail.slice(at + 'startxref'.length))?.[1] ?? '', 10);
-  if (!Number.isFinite(offset) || offset >= input.length) return false;
-  return /^\s*xref/.test(new TextDecoder('latin1').decode(input.subarray(offset, offset + 16)));
+  const latin1 = new TextDecoder('latin1');
+  const marker = 'startxref';
+  // Walk back from the end in chunks (junk after %%EOF can be any size) to the last `startxref` with
+  // a number behind it that points at a table or a stream object. A match that straddles a chunk
+  // border is read through the extra bytes taken past the chunk end.
+  for (let end = input.length; end > 0; end -= XREF_SCAN_CHUNK) {
+    const start = Math.max(0, end - XREF_SCAN_CHUNK);
+    const text = latin1.decode(input.subarray(start, Math.min(input.length, end + XREF_SCAN_LOOKAHEAD)));
+    // Only matches that begin inside this chunk; later ones were looked at in an earlier round.
+    let at = text.lastIndexOf(marker, end - start - 1);
+    for (; at >= 0; at = at > 0 ? text.lastIndexOf(marker, at - 1) : -1) {
+      const digits = /^\s*(\d+)/.exec(text.slice(at + marker.length, at + marker.length + 32))?.[1];
+      const offset = digits === undefined ? NaN : Number.parseInt(digits, 10);
+      if (!Number.isFinite(offset) || offset >= input.length) continue;
+      const head = latin1.decode(input.subarray(offset, offset + 32));
+      if (/^\s*xref/.test(head)) return true;
+      // An indirect object ("12 0 obj") is a cross-reference stream.
+      if (/^\s*\d+\s+\d+\s+obj/.test(head)) return false;
+    }
+  }
+  return true;
 }
 
 export async function stampPdf(
@@ -265,6 +302,17 @@ export async function stampPdf(
   const total = pages.length;
 
   const userUnitPages: number[] = [];
+
+  // Before anything is drawn or shrunk: both reach `normalize()`, which throws on a non-array /Annots.
+  const annotPages = pages.flatMap((page, i) => (dropUnreadableAnnots(page) ? [i + 1] : []));
+  if (annotPages.length > 0) {
+    const list = formatPageList(annotPages);
+    warnings.push({
+      code: 'annots',
+      message: `${list.charAt(0).toUpperCase()}${list.slice(1)}: an unreadable annotation list was removed.`,
+      pages: annotPages,
+    });
+  }
 
   const geometries = pages.map(readPageGeometry);
   // One plan per page: the frame, the numbering and the band extents all drawing below reads.

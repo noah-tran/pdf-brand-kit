@@ -4,6 +4,7 @@ import { PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KIT, detectSignatures, preflight, stampPdf, type Kit, type StampContext } from '../src/core';
 import { usesClassicXref } from '../src/core/stamp';
+import { concatBytes } from './helpers/bytes';
 import { makeEncryptedPdf, makePdf, makeRichPdf, A4 } from './helpers/fixtures';
 import { inspect } from './helpers/inspect';
 import { extractText } from './helpers/pdfjs';
@@ -43,11 +44,61 @@ describe('usesClassicXref', () => {
     expect(usesClassicXref(await signPdf(base, { useObjectStreams: true, chain: true }))).toBe(false);
   });
 
-  it('answers false for bytes without a usable startxref', () => {
-    expect(usesClassicXref(new Uint8Array())).toBe(false);
-    expect(usesClassicXref(new TextEncoder().encode('startxref\n99999\n%%EOF'))).toBe(false);
-    expect(usesClassicXref(new TextEncoder().encode('no trailer at all'))).toBe(false);
+  it('answers classic (the form every reader knows) for bytes without a usable startxref', () => {
+    expect(usesClassicXref(new Uint8Array())).toBe(true);
+    expect(usesClassicXref(new TextEncoder().encode('startxref\n99999\n%%EOF'))).toBe(true);
+    expect(usesClassicXref(new TextEncoder().encode('no trailer at all'))).toBe(true);
+    // An offset that points at neither a table nor an object does not decide the form either.
+    expect(usesClassicXref(new TextEncoder().encode('garbage garbage\nstartxref\n3\n%%EOF'))).toBe(true);
   });
+
+  for (const junk of [0, 2 * 1024, 100 * 1024, 200 * 1024]) {
+    for (const layout of LAYOUTS) {
+      it(`finds startxref behind ${junk} bytes of junk after %%EOF (${layout.name})`, async () => {
+        const signed = await signPdf(await makePdf([{ size: A4 }]), { useObjectStreams: layout.useObjectStreams });
+        const padded = concatBytes(signed, new Uint8Array(junk).fill(0x20));
+        expect(usesClassicXref(padded)).toBe(layout.useObjectStreams === false);
+      });
+    }
+  }
+
+  it('skips a startxref in the junk that points nowhere and uses the last valid one', async () => {
+    const junk = new TextEncoder().encode(`\nstartxref\n99999999\n%%EOF\n${' '.repeat(3000)}`);
+    const classic = await signPdf(await makePdf([{ size: A4 }]), { useObjectStreams: false });
+    expect(usesClassicXref(concatBytes(classic, junk))).toBe(true);
+    const stream = await signPdf(await makePdf([{ size: A4 }]), { useObjectStreams: true });
+    expect(usesClassicXref(concatBytes(stream, junk))).toBe(false);
+  });
+
+  it('reads a startxref that straddles a 64 KiB chunk border', async () => {
+    // Only the stream layout can catch a missed match: for a classic file the fallback is also true.
+    const signed = await signPdf(await makePdf([{ size: A4 }]), { useObjectStreams: true });
+    const at = new TextDecoder('latin1').decode(signed).lastIndexOf('startxref');
+    for (const border of [1, 2]) {
+      for (const shift of [-12, -9, -4, -1]) {
+        // The marker starts `shift` bytes after chunk border `border`, counted from the end.
+        const junk = at - signed.length + border * 64 * 1024 - shift;
+        expect(usesClassicXref(concatBytes(signed, new Uint8Array(junk).fill(0x20)))).toBe(false);
+      }
+    }
+  });
+});
+
+describe('incremental save with junk after %%EOF', () => {
+  for (const layout of LAYOUTS) {
+    for (const junk of [2 * 1024, 100 * 1024]) {
+      it(`keeps the ${layout.name} form with ${junk} bytes of junk`, async () => {
+        const signed = await signPdf(await makeRichPdf(), { useObjectStreams: layout.useObjectStreams });
+        const input = concatBytes(signed, new Uint8Array(junk).fill(0x0a));
+        const out = await stampPdf(input, STAMP_KIT, {}, ctx);
+        expect(hasPrefix(out.bytes, input)).toBe(true);
+        expect(usesClassicXref(out.bytes)).toBe(layout.useObjectStreams === false);
+        const added = increment(out.bytes, input);
+        expect(/^xref$/m.test(added)).toBe(layout.useObjectStreams === false);
+        expect(/\/Type\s*\/XRef/.test(added)).toBe(layout.useObjectStreams === true);
+      });
+    }
+  }
 });
 
 for (const layout of LAYOUTS) {
