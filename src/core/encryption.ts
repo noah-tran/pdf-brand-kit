@@ -13,12 +13,14 @@
 import {
   PDFArray,
   PDFBool,
+  PDFContext,
   PDFDict,
   PDFDocument,
   PDFHexString,
   PDFInvalidObject,
   PDFName,
   PDFNumber,
+  PDFObjectParser,
   PDFRawStream,
   PDFRef,
   PDFStream,
@@ -635,6 +637,83 @@ async function classifyPassword(entry: PDFDict, raw: PDFDocument, password: stri
   }
 }
 
+/** "12 0": the key of an indirect object. */
+function refKey(ref: PDFRef): string {
+  return `${ref.objectNumber} ${ref.generationNumber}`;
+}
+
+function isContainerStream(obj: PDFObject | undefined): boolean {
+  if (!(obj instanceof PDFStream)) return false;
+  const type = obj.dict.lookup(name('Type'));
+  return type === name('ObjStm') || type === name('XRef');
+}
+
+/**
+ * The objects held in the object streams of `doc`, parsed again on their own and written as text,
+ * by "num gen". Only the keys in `wanted` are parsed. The decrypting parse reads these members with
+ * no decryption of their own (the stream was decrypted as a whole), so they are already right.
+ */
+function objectStreamMembers(doc: PDFDocument, wanted: Set<string>): Map<string, string[]> {
+  const members = new Map<string, string[]>();
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFRawStream) || obj.dict.lookup(name('Type')) !== name('ObjStm')) continue;
+    const first = obj.dict.lookup(name('First'));
+    const count = obj.dict.lookup(name('N'));
+    if (!(first instanceof PDFNumber) || !(count instanceof PDFNumber)) continue;
+    const data = decodePDFRawStream(obj).decode();
+    const header = new TextDecoder('latin1').decode(data.subarray(0, first.asNumber())).match(/\d+/g) ?? [];
+    const scratch = PDFContext.create();
+    for (let i = 0; i + 1 < header.length && i / 2 < count.asNumber(); i += 2) {
+      const key = `${Number(header[i])} 0`;
+      if (!wanted.has(key)) continue;
+      const parsed = PDFObjectParser.forBytes(data.subarray(first.asNumber() + Number(header[i + 1])), scratch).parseObject();
+      members.set(key, [...(members.get(key) ?? []), parsed.toString()]);
+    }
+  }
+  return members;
+}
+
+/**
+ * Workaround C for the library's literal string bug (TRD §5.5.4). The decrypting parse
+ * keeps a decrypted literal string of a top-level object as raw bytes inside a string that is
+ * supposed to hold the escaped form (`PDFString.of(arrayAsString(decrypted))`). Written back, the
+ * bytes are read as PDF syntax: a parenthesis breaks the file, a backslash eats the next
+ * character, UTF-16 text comes out garbled, and a crafted value can add keys to a dictionary. Every
+ * such string becomes a hex string of its bytes, which has no syntax to misread.
+ *
+ * Strings of objects that came out of an object stream are left alone: nothing decrypts those one
+ * by one, so they are right. An object number can exist at top level and in a stream (an update
+ * that replaced it); the later one wins in the parse, so the object is compared with the stream's
+ * own copy to tell which one it is.
+ */
+function repairDecryptedLiterals(doc: PDFDocument, raw: PDFDocument): void {
+  const encryptRef = raw.context.trailerInfo.Encrypt;
+  // Object numbers the raw pass reads at top level: the only ones the library decrypts one by one.
+  const topLevel = new Set<string>();
+  for (const [ref, obj] of raw.context.enumerateIndirectObjects()) if (!isContainerStream(obj)) topLevel.add(refKey(ref));
+
+  const pending: Array<[PDFRef, PDFObject]> = [];
+  for (const [ref, obj] of doc.context.enumerateIndirectObjects()) {
+    if (encryptRef instanceof PDFRef && ref.objectNumber === encryptRef.objectNumber) continue;
+    if (isContainerStream(obj) || !topLevel.has(refKey(ref))) continue;
+    pending.push([ref, obj]);
+  }
+  const members = objectStreamMembers(doc, new Set(pending.map(([ref]) => refKey(ref))));
+
+  const hex = (value: StringObject): PDFObject | void => {
+    if (value instanceof PDFString) return PDFHexString.of(toHex(latin1Bytes(value.asString())));
+  };
+  for (const [ref, obj] of pending) {
+    if (!(obj instanceof PDFStream) && members.get(refKey(ref))?.includes(obj.toString())) continue;
+    if (obj instanceof PDFString) {
+      doc.context.assign(ref, PDFHexString.of(toHex(latin1Bytes(obj.asString()))));
+      continue;
+    }
+    const root = containerOf(obj);
+    if (root) mapStrings(root, hex);
+  }
+}
+
 async function unlock(input: Uint8Array, password: string): Promise<UnlockResult> {
   const raw = await loadRaw(input);
   if (!raw) return { ok: false, reason: 'damaged' };
@@ -658,6 +737,7 @@ async function unlock(input: Uint8Array, password: string): Promise<UnlockResult
   if ('reason' in loaded) return { ok: false, reason: loaded.reason };
   const doc = loaded.doc;
   if (hasCryptFilterStream(doc)) return { ok: false, reason: 'unsupported' };
+  repairDecryptedLiterals(doc, raw);
   const passwordKind = await classifyPassword(entry, raw, password);
 
   // /EncryptMetadata only exists from V 4; below that the library's decryption of the XMP is right.
