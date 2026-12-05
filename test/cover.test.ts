@@ -297,7 +297,7 @@ describe('placeholders and warnings on the cover', () => {
     expect(warnings).toEqual([]);
     const [cover] = await extractText(bytes);
     expect(cover!.text).toContain('Sample Title');
-    expect(cover!.text).toContain('sample, 3 pages');
+    expect(cover!.items.map((i) => i.str)).toContain('sample, 3 pages'); // {page} left nothing behind
     expect(cover!.text).toContain('Issued 2026-12-05');
   });
 
