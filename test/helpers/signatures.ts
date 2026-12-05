@@ -25,8 +25,8 @@ export async function sigFixture(): Promise<SigFixture> {
       ctx.register(
         ctx.obj({
           Type: 'Sig',
-          Filter: 'Adobe.PPKLite',
-          SubFilter: 'adbe.pkcs7.detached',
+          Filter: 'Sample.Handler',
+          SubFilter: 'sample.detached',
           ByteRange: [0, 100, 200, 300],
           Contents: PDFHexString.of('00'.repeat(64)),
         }),

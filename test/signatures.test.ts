@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_KIT,
@@ -95,6 +95,49 @@ describe('detectSignatures', () => {
     expect((await detect(await f.save())).count).toBe(1);
   });
 
+  it('finds the inherited type through /Parent when the kid is listed before its parent', async () => {
+    const f = await sigFixture();
+    const ctx = f.doc.context;
+    const parentRef = ctx.nextRef();
+    const kid = f.field({ V: f.signed(), Parent: parentRef });
+    ctx.assign(parentRef, ctx.obj({ T: PDFString.of('P'), FT: 'Sig', Kids: [kid] }));
+    f.setFields([kid, parentRef]);
+    expect((await detect(await f.save())).count).toBe(1);
+  });
+
+  it('finds the inherited type through several /Parent levels', async () => {
+    const f = await sigFixture();
+    const ctx = f.doc.context;
+    const topRef = ctx.nextRef();
+    const midRef = ctx.nextRef();
+    const leaf = f.field({ V: f.signed(), Parent: midRef });
+    ctx.assign(midRef, ctx.obj({ T: PDFString.of('M'), Parent: topRef, Kids: [leaf] }));
+    ctx.assign(topRef, ctx.obj({ T: PDFString.of('T'), FT: 'Sig', Kids: [midRef] }));
+    f.setFields([leaf, topRef]);
+    expect((await detect(await f.save())).count).toBe(1);
+  });
+
+  it('does not loop on a /Parent cycle without any /FT', async () => {
+    const f = await sigFixture();
+    const ctx = f.doc.context;
+    const aRef = ctx.nextRef();
+    const bRef = ctx.nextRef();
+    ctx.assign(aRef, ctx.obj({ T: PDFString.of('A'), Parent: bRef, V: f.signed() }));
+    ctx.assign(bRef, ctx.obj({ T: PDFString.of('B'), Parent: aRef }));
+    f.setFields([aRef, bRef]);
+    expect((await detect(await f.save())).count).toBe(0);
+  });
+
+  it('does not treat a field whose parent chain has a non-signature type as a signature', async () => {
+    const f = await sigFixture();
+    const ctx = f.doc.context;
+    const parentRef = ctx.nextRef();
+    const kid = f.field({ V: f.signed(), Parent: parentRef });
+    ctx.assign(parentRef, ctx.obj({ T: PDFString.of('P'), FT: 'Tx', Kids: [kid] }));
+    f.setFields([kid, parentRef]);
+    expect((await detect(await f.save())).count).toBe(0);
+  });
+
   it('lets a kid override the inherited type', async () => {
     const f = await sigFixture();
     const kid = f.field({ FT: 'Tx', V: f.signed() });
@@ -174,6 +217,25 @@ describe('detection does not touch the form', () => {
     const out = await stampPdf(bytes, DEFAULT_KIT, {}, ctxForStamp);
     const stamped = await PDFDocument.load(out.bytes, { updateMetadata: false });
     expect(stamped.catalog.get(PDFName.of('AcroForm'))).toBeUndefined();
+  });
+
+  it('leaves a document without an AcroForm exactly as it was (detectSignatures called directly)', async () => {
+    const doc = await PDFDocument.load(await makePdf([{ size: A4 }]), { updateMetadata: false });
+    const before = doc.context.enumerateIndirectObjects().length;
+    expect(detectSignatures(doc)).toEqual({ count: 0, certified: false });
+    expect(doc.catalog.get(PDFName.of('AcroForm'))).toBeUndefined();
+    expect(doc.context.enumerateIndirectObjects().length).toBe(before);
+  });
+
+  it('keeps /XFA in the AcroForm after detection', async () => {
+    const f = await sigFixture();
+    const template = f.doc.context.register(f.doc.context.obj({}));
+    f.setFields([f.field({ FT: 'Sig', V: f.signed() })], { XFA: [PDFString.of('template'), template] });
+    const doc = await PDFDocument.load(await f.save(), { updateMetadata: false });
+    expect(detectSignatures(doc).count).toBe(1);
+    const acro = doc.catalog.lookup(PDFName.of('AcroForm'), PDFDict);
+    expect(acro.get(PDFName.of('XFA'))).toBeDefined();
+    expect(acro.lookup(PDFName.of('XFA'), PDFArray).size()).toBe(2);
   });
 
   it('does not modify the document it inspects', async () => {

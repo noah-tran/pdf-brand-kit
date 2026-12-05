@@ -5,13 +5,14 @@
 import { PDFArray, PDFDict, PDFName, type PDFDocument, type PDFObject } from '@cantoo/pdf-lib';
 import type { SignatureInfo } from './types';
 
-export const NO_SIGNATURES: SignatureInfo = { count: 0, certified: false };
+export const NO_SIGNATURES: Readonly<SignatureInfo> = Object.freeze({ count: 0, certified: false });
 
 /** Guards against absurd or hostile files: nesting depth and total fields visited. */
 const MAX_DEPTH = 64;
 const MAX_FIELDS = 100_000;
 
 const FT = PDFName.of('FT');
+const PARENT = PDFName.of('Parent');
 const V = PDFName.of('V');
 const KIDS = PDFName.of('Kids');
 const FIELDS = PDFName.of('Fields');
@@ -39,6 +40,19 @@ function readArray(dict: PDFDict, key: PDFName): PDFArray | undefined {
 function readName(dict: PDFDict, key: PDFName): PDFName | undefined {
   const value = lookup(dict, key);
   return value instanceof PDFName ? value : undefined;
+}
+
+/** The /FT of the nearest ancestor that has one, following /Parent (depth-limited, loop-safe). */
+function typeFromParents(field: PDFDict): string | undefined {
+  const visited = new Set<PDFDict>([field]);
+  let current = readDict(field, PARENT);
+  for (let depth = 0; current && depth < MAX_DEPTH && !visited.has(current); depth++) {
+    visited.add(current);
+    const type = readName(current, FT);
+    if (type) return type.decodeText();
+    current = readDict(current, PARENT);
+  }
+  return undefined;
 }
 
 /**
@@ -70,7 +84,9 @@ export function detectSignatures(doc: PDFDocument): SignatureInfo {
         if (!(field instanceof PDFDict) || seen.has(field)) continue;
         seen.add(field);
         const own = readName(field, FT);
-        const type = own ? own.decodeText() : inheritedType;
+        // No own /FT and none passed down: the field may be listed before its parent (a malformed
+        // /Fields order), so look the type up through its /Parent chain.
+        const type = own ? own.decodeText() : (inheritedType ?? typeFromParents(field));
         if (type === 'Sig') {
           const value = readDict(field, V);
           if (value && readArray(value, BYTE_RANGE)) signatures.add(value);
