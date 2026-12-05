@@ -231,6 +231,10 @@ Before you stamp, the plugin looks for existing text where the header, footer or
 - The check follows your settings: the first-page options, mirrored even pages and content shrink. A kit that draws no header or footer skips the check.
 - **Stamp** on the new-PDF notice runs the same check and opens the dialog when there is an overlap.
 
+### Header and footer fit
+
+The stamp also checks its own header and footer. If the items of a row (the left, center and right text, and the logo) overlap each other or run past the page edge, for example because of a long `{title}` or `{file}` or on a narrow page such as A6, the dialog shows one warning per band with a page list: "Header items overlap or run past the page edge on pages 1–4. Shorten the text or use a smaller font size." The page numbers are links that show that page. Nothing is moved or shortened. Text width is measured as it is drawn, without kerning.
+
 ## Password-protected PDFs
 
 The stamp dialog can stamp a PDF that needs a password to open.
@@ -239,7 +243,7 @@ The stamp dialog can stamp a PDF that needs a password to open.
 2. The PDF is unlocked in memory and stamped like any other. The password and the decrypted content are used for this stamp only. They are never saved and are forgotten when the dialog closes. The preview and the overlap check read the unlocked copy, so Obsidian's PDF viewer never receives the password.
 3. A PDF that opens without a password but has restrictions, for example on printing or copying (an owner password only), skips the password step.
 
-**Keep password protection** is on by default. The branded copy is then saved with AES-256 encryption, the same open password and the same restrictions as the source. The result notice says "(password-protected)".
+**Keep password protection** is on by default. The branded copy is then saved with AES-256 encryption, the same open password and the same restrictions as the source. The result notice says "(password-protected)" when the copy needs a password to open. A PDF with owner restrictions only has no open password, so its protected copy says "(restrictions kept)" instead.
 
 - **Owner password rule.** If the password you typed is the PDF's owner password and the PDF also has an open password, the dialog asks you to choose a new open password for the branded copy, so the owner password is not handed on to the people who receive the copy. The new password may not equal the owner password or look the same to the PDF's own password check (which reads only the first characters of a long password). Every protected copy gets a random owner password that is never stored or shown.
 - **Restrictions stay.** A PDF that restricts printing, copying or other uses always stays protected: the switch cannot be turned off, and the dialog says why. You can turn protection off only for a PDF that restricts nothing.
@@ -351,7 +355,7 @@ Fields the importer does not convert, such as cover page, table of contents, bod
 
 - **No network use.** The plugin makes no network requests, has no account, no telemetry and no self-update. `npm run build` fails if the bundle contains a network API.
 - **Files outside the vault (desktop only).** **Stamp a PDF from disk…** reads a PDF that you pick with a file picker from anywhere on your computer, and the stamped copy is written into a vault folder you choose. The same picker is used to import a logo, a watermark image, a letterhead PDF, a Rhino theme file or a kit file from disk. Nothing outside the vault is written or changed.
-- **Files inside the vault.** Stamping writes a new PDF next to the original. With **Allow overwriting the original** on, the original is replaced and a temporary `.brandkit-backup` copy of the original is kept only until the write has succeeded, then moved to the trash, following Obsidian's **Deleted files** setting. Kit export writes a `.brandkit.json` file to the vault root. Picking a logo, watermark image or letterhead copies it into the kit's `assets/` folder.
+- **Files inside the vault.** Stamping writes a new PDF next to the original. With **Allow overwriting the original** on, the original is replaced and a temporary `.brandkit-backup` copy of the original is kept only until the write has succeeded, then moved to the trash, following Obsidian's **Deleted files** setting. Kit export writes a `.brandkit.json` file to the vault root. Picking a logo, watermark image or letterhead copies it into the kit's `assets/` folder. When the kit editor closes, a copy that the saved kit does not use (the editor was cancelled, or another file was picked) is moved to the trash, following Obsidian's **Deleted files** setting; so is a letterhead pick that was rejected, at once. A file that was already in `assets/` is never removed.
 - **Passwords.** The password of a protected PDF is used in memory for one stamp. It is not saved and not written to any file, and it is forgotten when the stamp dialog closes. The unlocked copy of the PDF is also kept only in memory.
 - **Hidden vault files.** The Rhino theme import reads `.obsidian/rhino-pdf-themes.json` in your own vault if it exists. It can also read a theme file that you pick from disk.
 

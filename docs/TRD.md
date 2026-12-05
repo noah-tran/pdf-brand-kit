@@ -2,7 +2,7 @@ Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-06
-Change log: 2026-12-05 added §5 "Release 0.2.0 design", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 design, changed only where the 2026-12-06 entry below says. 2026-12-05 §5.5.4 and §5.7 updated for owner decisions D27 to D29 (signature strings encrypted, owner password detected, permissions per feature) after the 8.14 security review. 2026-12-06 (owner-approved) §2.4 (a pointer to §5.6), §3 (the `@cantoo/pdf-lib` row), §5.1, §5.2, §5.5.3, §5.5.4, §5.5.8, §5.5.9, §5.5.11, §5.6, §5.7, §5.9, §5.10 and the new §5.11 updated to match the shipped 0.2.0 code: the letterhead is a Form XObject built by hand from sanitized template content, with limits; the full warning codes and core contracts; library bugs and workaround C, canaries 4 and 5; the /Perms check; D28 restated; performance tests as implemented; known limits.
+Change log: 2026-12-05 added §5 "Release 0.2.0 design", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 design, changed only where the 2026-12-06 entry below says. 2026-12-05 §5.5.4 and §5.7 updated for owner decisions D27 to D29 (signature strings encrypted, owner password detected, permissions per feature) after the 8.14 security review. 2026-12-06 (owner-approved) §2.4 (a pointer to §5.6), §3 (the `@cantoo/pdf-lib` row), §5.1, §5.2, §5.5.3, §5.5.4, §5.5.8, §5.5.9, §5.5.11, §5.6, §5.7, §5.9, §5.10 and the new §5.11 updated to match the shipped 0.2.0 code: the letterhead is a Form XObject built by hand from sanitized template content, with limits; the full warning codes and core contracts; library bugs and workaround C, canaries 4 and 5; the /Perms check; D28 restated; performance tests as implemented; known limits. 2026-12-06 (owner-approved, later) §2.4 (a pointer to `removeAsset`), §5.2, the new §5.5.12 and §5.5.13, §5.6 and §5.8 updated to match the shipped code: the `band-fit` warning, the `copyProtection` and `resultNoticeText` contracts, the kit editor's cleanup of unused file copies (`assetsToRemove`, `KitStore.removeAsset`).
 
 # Technical Requirements Document (TRD) — Brand Kit
 
@@ -209,6 +209,7 @@ export interface KitStore {
   save(id: string, kit: Kit, body?: string): Promise<void>;
   readAsset(id: string, path: string): Promise<Uint8Array>;
   writeAsset(id: string, path: string, data: Uint8Array): Promise<void>;
+  // 0.2.0 adds removeAsset(id, path): Promise<boolean>, see §5.6.
   remove(id: string): Promise<void>;
 }
 
@@ -349,9 +350,11 @@ src/core/
 ├── letterhead-field.ts # NEW: the texts of a letterhead picker in the kit editor (size and page count, "Reading the letterhead…", inline errors)
 ├── cover.ts            # NEW: createCoverPage(), page labels, coverPageCount(); reusable by the later dossier release
 ├── encryption.ts       # NEW: inspect, unlock (workarounds A and C, /Perms check, password kind), protect (workaround B), permissions
-├── password-flow.ts    # NEW: the pure decisions and fixed texts of the stamp dialog's password flow, protection row and permission notes (Flow 7)
+├── password-flow.ts    # NEW: the pure decisions and fixed texts of the stamp dialog's password flow, protection row and permission notes (Flow 7); copyProtection() and resultNoticeText() for the result notice
 ├── signatures.ts       # NEW: signature and certification detection (raw walk, never getForm())
 ├── overlap.ts          # all pages; shrink-aware; mirrored bands; grouped warnings; the time-budget page loop
+├── band-fit.ts         # NEW: bandItemsCollide() and bandFitWarnings(): the stamp's own header or footer items against each other and the page edge (§5.5.12)
+├── asset-cleanup.ts    # NEW: assetsToRemove(): which files the kit editor copied into assets/ that no kept field uses (§5.5.13)
 ├── preview-pager.ts    # NEW: the page-index logic of the preview pager and the clickable page lists of overlap warnings
 ├── kit-schema.ts       # schema v2, migration 1 → 2
 └── types.ts            # new types (§5.6)
@@ -360,7 +363,8 @@ src/obsidian/
 ├── stamp-service.ts    # unlock and protect calls, new assets (watermark image, letterheads), output rules
 ├── stamp-preview.ts    # the preview area and pager of the stamp dialog; owns the PreviewDocument
 ├── pdf-preview.ts      # PreviewDocument (open once, render any page); extractTextBoxes with a time budget
-└── kit-editor-modal.ts # sections: Watermark (image), Pages, Make room, Letterhead, Cover
+├── vault-kit-store.ts  # KitStore over the vault; removeAsset() moves one file under assets/ to the trash
+└── kit-editor-modal.ts # sections: Watermark (image), Pages, Make room, Letterhead, Cover; removes unused file copies when it closes (§5.5.13)
 ```
 
 The shared modules `page-geometry.ts`, `fonts.ts`, `image.ts` and `artifact.ts` exist so that the stamp, the cover and the letterhead use one reading of the page, one font table, one image check and one artifact wrapper, and cannot disagree. All of them are pure.
@@ -651,6 +655,24 @@ export function coverPageCount(kit: Pick<Kit, 'cover'>, inputPages: number): 0 |
 
 The stamp's own drawing (letterhead, watermark, header, footer, logo) is wrapped in `/Artifact BMC … EMC`. Assistive technology then skips it in tagged PDFs, and the tags of the original content stay intact. The letterhead's own structure marks are removed when its template content is cleaned (§5.5.8), because tagged content may not sit inside an artifact. The content of the generated cover page is not tagged; this is a known limitation for tagged PDFs.
 
+#### 5.5.12 Header and footer fit
+
+- While it draws a header or footer row, `stampPdf` collects the box of each item it draws: the text slots and the logo, in visual page coordinates (origin bottom-left, points). A text box is its drawn width by the font's ascent, the same height the overlap check uses (§5.5.3).
+- The drawn width is the sum of the widths of the single characters, because `drawText` writes one plain `Tj` and applies no kerning pairs. The library's `widthOfTextAtSize` applies pair kerning and reports less. Slot positions still use `widthOfTextAtSize` (the layout of 0.1 and 0.2.0 stays as it was); only this check uses the drawn width. The widths are memoized per string and size.
+- `bandItemsCollide(items, width, height)` (`src/core/band-fit.ts`) is true when two items overlap by more than 0.5 pt in both directions, or an item runs more than 0.5 pt past an edge of the visible page (`width` by `height`, origin 0,0). A smaller overlap is rounding, not a collision.
+- A page that collides is added to the list of its band, and `bandFitWarnings({ header, footer })` returns one `band-fit` warning per band that has pages, header first, with the pages in `StampWarning.pages`: "Header items overlap or run past the page edge on pages 1–4. Shorten the text or use a smaller font size." Page numbers are the PDF's own, as for overlap warnings.
+- Nothing is moved, shortened or dropped: the stamp is the same with or without the warning. The stamp dialog shows the warning with clickable page numbers, like an overlap warning, and the result notice lists it.
+
+#### 5.5.13 Kit editor: cleanup of unused file copies
+
+- A picker in the kit editor (logo, watermark image, letterhead PDFs) copies a file into the kit's `assets/` folder at once. Without a cleanup, a Cancel, a replaced pick or a rejected file would leave the copy behind. The cleanup applies to every picker, so it also covers the logo and watermark pickers from 0.1.x.
+- The editor records the paths it created in this session (`copiedAssets`; a path is chosen only when no file of that name exists, so a file that was already in `assets/` is never recorded). A path that a running copy has reserved is held apart (`pendingCopies`) until its write ends.
+- `assetsToRemove(copied, referenced)` (`src/core/asset-cleanup.ts`, pure) returns the recorded paths that no kept field refers to: each once, in the order of `copied`, compared with slashes, no leading "./" and lower case. The kept files are those of the kit on disk (the saved kit after a save, else the kit as loaded), plus the kit whose write to `kit.md` is still running, plus, while the editor is open, the editor's current fields.
+- The pass runs when the editor closes, saved or not, and after a copy that fails midway. Each removal re-reads the kept files first, because fields change and copies land while an earlier removal waits. A path leaves `copiedAssets` only when its file was really trashed; a failure shows "Could not remove the unused file "<path>": <reason>" and the path is tried again at the next pass.
+- A letterhead pick that `inspectLetterhead` rejects (password-protected, no pages, unreadable) is removed at once: the field is cleared, a notice (10 s) gives the reason, and only that path is removed. A file that was already in the kit is not removed; its error stays on the field.
+- Save is disabled while a file is being copied or a letterhead is being read, and while a save runs; the editor allows one save at a time. A pick under the kit's own `assets/` folder is used in place and is never copied or removed.
+- `KitStore.removeAsset(id, path)` moves one file to the trash with `trashOrThrow`, so Obsidian's **Deleted files** setting applies. It accepts only a safe relative path under `assets/`, returns false when no such file exists, and throws when the file could not be moved.
+
 ### 5.6 Contracts (0.2.0)
 
 ```ts
@@ -659,6 +681,7 @@ export type StampWarningCode =
   | 'unsupported-characters' // characters outside WinAnsi were replaced with '?'
   | 'unknown-placeholder'
   | 'overlap'                // existing content found inside a band
+  | 'band-fit'               // items of a header or footer row overlap each other or run past the page edge
   | 'user-unit'              // a page has /UserUnit other than 1; sizes in mm may look scaled in some viewers
   | 'shrink'                 // shrink left a page unchanged (scale below 0.5) or scaled it below 0.8
   | 'watermark-image'        // the watermark image could not be read; no watermark was drawn
@@ -721,6 +744,35 @@ export function extractTextBoxes(bytes: Uint8Array, options?: ExtractOptions): P
 
 There is no `shrink` member in `StampOptions`: the per-stamp shrink toggle of the dialog works on the kit. `withShrink` in `stamp-service.ts` returns the prepared stamp with `shrink-content` forced on or off, and the stamp, the preview and the overlap check all read that one value, so they stay in step. The encryption and cover contracts are in §5.5.4 and §5.5.9; the public surface of the core, with a comment for each entry, is `src/core/index.ts`.
 
+Contracts added after the first 0.2.0 build (each is exported from `src/core/index.ts`):
+
+```ts
+// core/password-flow.ts: what the written copy needs to open it
+export type CopyProtection = 'password' | 'restrictions' | 'none';
+// `keep` is the dialog's toggle. 'none' when the copy is not protected (keepsProtection(info, keep) is false);
+// else 'password' when the source needs a password to open, 'restrictions' when it has an owner password only
+// (the copy then has no open password either, so it must not say "password-protected").
+export function copyProtection(info: EncryptionInfo, keep: boolean): CopyProtection;
+// The result notice's first line: "Stamped → <fileName>", plus " (password-protected)" for 'password',
+// " (restrictions kept)" for 'restrictions', and nothing for 'none'.
+export function resultNoticeText(fileName: string, protection: CopyProtection): string;
+
+// core/band-fit.ts (§5.5.12)
+export interface BandItemBox { x: number; y: number; width: number; height: number; } // visual page coordinates, points
+export function bandItemsCollide(items: readonly BandItemBox[], width: number, height: number): boolean;
+export function bandFitWarnings(hit: Record<'header' | 'footer', readonly number[]>): StampWarning[];
+
+// core/asset-cleanup.ts (§5.5.13)
+export function assetsToRemove(copied: Iterable<string>, referenced: Iterable<string>): string[];
+
+// ports/kit-store.ts: added to KitStore
+// Moves one file under assets/ to the trash: true when it was trashed, false when it was not there.
+// Throws when it could not be removed. VaultKitStore implements it with trashOrThrow.
+removeAsset(id: string, path: string): Promise<boolean>;
+```
+
+`announceResult(plugin, file, warnings, protection)` in `stamp-service.ts` takes the `CopyProtection` of the copy (default `'none'`) and shows `resultNoticeText(file.name, protection)` as the first line.
+
 Warning codes in 0.2.0 and when each is raised:
 
 | Code | Raised when | Pages |
@@ -728,6 +780,7 @@ Warning codes in 0.2.0 and when each is raised:
 | `unsupported-characters` | Text had characters outside WinAnsi; they became `?` | `page` (first page that raised it; the same text is reported once). None when the cover's own text raises it |
 | `unknown-placeholder` | A slot has a placeholder the plugin does not know; it is printed as written | `page` (as above). None when the cover's own text raises it |
 | `overlap` | Existing text lies in a band the kit draws (§5.5.3); one warning per band | `pages` |
+| `band-fit` | Items of a header or footer row (text slots and logo), measured by their drawn width without kerning, overlap each other by more than 0.5 pt or run more than 0.5 pt past the visible page (§5.5.12); one warning per band. Nothing is moved | `pages` |
 | `user-unit` | A page has `/UserUnit` other than 1 (§5.5.1) | listed in the message |
 | `shrink` | Shrink left a page unchanged (scale below 0.5), or scaled it below 0.8 (§5.5.2); one warning each | listed in the message |
 | `watermark-image` | The watermark image could not be read as PNG or JPG; no watermark was drawn (§5.5.6) | none |
@@ -769,6 +822,7 @@ How the tests are built (`test/perf.test.ts`, `test/helpers/perf-fixtures.ts`, `
 - **Password.** Typed into a masked field in the stamp dialog; held only by that dialog; used to unlock; dropped when the dialog closes (field cleared, references released). Never written to settings (`data.json`), kits, notes, file names or the output's metadata. Never logged, never shown in a notice, never put in an error or exception message, never passed to pdf.js. JavaScript cannot wipe a string from memory; this is accepted.
 - **Unlocked bytes.** Memory only; never written to the vault, a backup or a temp file. When protection is kept, the output is written only after `protectPdf` succeeds.
 - **Owner password of a protected output.** Random and never stored.
+- **Files removed by the kit editor.** Only files the editor itself copied into `assets/` in the session, and only through `removeAsset`, which refuses any path that is not a safe relative path under `assets/` and moves the file to the trash instead of deleting it (§5.5.13). A file that was already in `assets/` is never removed.
 - **Permissions are honored** (D12); the plugin never removes a restriction.
 - **Signed inputs** are never overwritten; signature dictionaries are never edited.
 - **Templates and images** are untrusted input like any PDF: parsed with caught errors and the existing size limits; a template that needs a password is rejected.
