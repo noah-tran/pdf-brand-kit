@@ -183,6 +183,20 @@ describe('unlockPdf: the password kind of files the library cannot make', () => 
     });
   }
 
+  it('AES-256 revision 6, known answer: a validation salt that needs 69 rounds of Algorithm 2.B', async () => {
+    // /U = hash, validation salt, key salt. The hash is for the password `user-r6` with this salt; the
+    // rounds run past 64 until the last byte of the cipher text is no longer above (round - 32), so an
+    // off-by-one in that stop rule gives another hash and the password would be reported as owner.
+    const doc = await blankEncrypted('AES-256', 'ignored', 'ignored-too');
+    const dict = encryptDict(doc);
+    dict.set(PDFName.of('U'), PDFHexString.of('e0eb63408d578db5a3545ec9060b69b08fbe7a6962a317137b6b384fb01aab5c' + '0000000000000016' + '0000000000000000'));
+    dict.set(PDFName.of('UE'), PDFHexString.of('00'.repeat(32)));
+    const input = await doc.save({ useObjectStreams: false });
+
+    expect(await kindOf(input, 'user-r6')).toBe('user');
+    expect(failureOf(await unlockPdf(input, 'user-r7'))).toBe('wrong-password');
+  });
+
   it('AES-256 revision 5 (SHA-256 only): user and owner passwords', async () => {
     const sha = (...parts: Uint8Array[]): Uint8Array => {
       const hash = createHash('sha256');
