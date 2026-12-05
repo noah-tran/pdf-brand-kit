@@ -842,6 +842,19 @@ export function featurePermissions(source: EncryptionInfo | null): FeaturePermis
   return { stamp: modify, shrink: modify && annotate, cover: modify && assemble };
 }
 
+/**
+ * Two passwords that a source's handler cannot tell apart (D28). A handler reads only the start of a
+ * password: revisions 2 to 4 the first 32 bytes (Latin-1, padded), revisions 5 and 6 the first 127
+ * UTF-8 bytes. So the owner password with anything added after its 32nd character opens the source
+ * as its owner too. `EncryptionInfo` does not carry the revision, so the test is the stricter one:
+ * the padded first 32 Latin-1 bytes. Two passwords that agree in 127 UTF-8 bytes always agree there,
+ * so this covers every revision (and refuses a few passwords the handler of revisions 5 and 6 would
+ * still tell apart, which only asks the user for another one).
+ */
+function readsAsSamePassword(a: string, b: string): boolean {
+  return sameBytes(padPassword(latin1Bytes(a)), padPassword(latin1Bytes(b)));
+}
+
 export type ProtectionPlan =
   | { ok: true; protection: OutputProtection }
   | { ok: false; reason: 'unsupported' | 'modify-denied' | 'needs-password' | 'needs-open-password' | 'open-password-is-owner' };
@@ -859,8 +872,9 @@ export type ProtectionPlan =
  *   is the key to the source's full owner rights, and the open password of a copy is shared with
  *   whoever reads it, so the user must choose a new one.
  *   Without one the plan is `needs-open-password` (the caller asks, then calls again). An empty
- *   `newOpenPassword` counts as not given. A new open password equal to the typed owner password
- *   is refused (`open-password-is-owner`, D28): it would hand that key to every reader of the copy.
+ *   `newOpenPassword` counts as not given. A new open password that equals the typed owner password,
+ *   or that the source's handler reads as the same, is refused (`open-password-is-owner`, D28): it would
+ *   hand that key to every reader of the copy.
  */
 export function outputProtectionFor(
   source: EncryptionInfo,
@@ -875,7 +889,7 @@ export function outputProtectionFor(
   if (source.needsPassword) {
     if (passwordKind === 'owner') {
       if (!newOpenPassword) return { ok: false, reason: 'needs-open-password' };
-      if (newOpenPassword === typedPassword) return { ok: false, reason: 'open-password-is-owner' };
+      if (readsAsSamePassword(newOpenPassword, typedPassword)) return { ok: false, reason: 'open-password-is-owner' };
       userPassword = newOpenPassword;
     } else {
       userPassword = typedPassword;
