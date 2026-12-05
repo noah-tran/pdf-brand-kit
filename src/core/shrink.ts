@@ -133,7 +133,7 @@ export function planShrink(frames: readonly PageFrame[], reserves: ShrinkReserve
     return map;
   });
 
-  const percent = (scale: number) => `${Math.max(0, Math.floor(scale * 100))} %`;
+  const percent = (scale: number) => `${Math.max(0, Math.floor(scale * 100 + 1e-9))} %`;
   const warnings: StampWarning[] = [];
   if (skipped.length > 0) {
     warnings.push({
