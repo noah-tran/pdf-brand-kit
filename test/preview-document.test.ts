@@ -1,6 +1,6 @@
 // PreviewDocument lifecycle (task 9.5) against a fake pdf.js: open once, render any page, destroy on
-// request, and a stale or superseded render never draws. The real pdf.js and the live dialog are
-// checked by hand (TESTING-GUIDE P1 to P4).
+// request, no leaked loading task, and a stale or superseded render never draws. The real pdf.js and the
+// live dialog are checked by hand (TESTING-GUIDE P1 to P4).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface FakeTask {
@@ -10,56 +10,82 @@ interface FakeTask {
 }
 
 const state = vi.hoisted(() => ({
+  /** Loading tasks created. */
   opened: 0,
+  /** Loading tasks destroyed (every call counts). */
   destroyed: 0,
   renders: [] as { page: number; cancelled: boolean; finish: () => void }[],
   numPages: 3,
   failOpen: false,
+  /** Never finishes opening. */
+  hangOpen: false,
+  /** getPage never answers. */
+  hangPage: false,
+  /** Holds loadPdfJs() until released. */
+  loadGate: null as Promise<void> | null,
+  /** Holds the document open until released. */
+  openGate: null as Promise<void> | null,
 }));
 
-vi.mock('obsidian', () => ({
-  loadPdfJs: async () => ({
-    getDocument: () => {
-      state.opened++;
-      return {
-        promise: state.failOpen
-          ? Promise.reject(new Error('bad pdf'))
-          : Promise.resolve({
-              numPages: state.numPages,
-              getPage: async (pageNumber: number) => ({
-                getViewport: () => ({ width: 600, height: 800, transform: [1, 0, 0, 1, 0, 0] }),
-                getTextContent: async () => ({ items: [] }),
-                cleanup: () => undefined,
-                render: (): FakeTask => {
-                  let finish = () => undefined as void;
-                  let reject: (e: Error) => void = () => undefined;
-                  const promise = new Promise<void>((resolve, rej) => {
-                    finish = resolve;
-                    reject = rej;
-                  });
-                  const entry = { page: pageNumber, cancelled: false, finish };
-                  state.renders.push(entry);
-                  return {
-                    promise,
-                    finish,
-                    cancel: () => {
-                      entry.cancelled = true;
-                      reject(new Error('RenderingCancelledException'));
-                    },
-                  };
+function fakeDocument() {
+  return {
+    numPages: state.numPages,
+    getPage: (pageNumber: number) =>
+      state.hangPage
+        ? new Promise<never>(() => undefined)
+        : Promise.resolve({
+            getViewport: () => ({ width: 600, height: 800, transform: [1, 0, 0, 1, 0, 0] }),
+            getTextContent: async () => ({ items: [] }),
+            cleanup: () => undefined,
+            render: (): FakeTask => {
+              let finish = () => undefined as void;
+              let reject: (e: Error) => void = () => undefined;
+              const promise = new Promise<void>((resolve, rej) => {
+                finish = resolve;
+                reject = rej;
+              });
+              const entry = { page: pageNumber, cancelled: false, finish };
+              state.renders.push(entry);
+              return {
+                promise,
+                finish,
+                cancel: () => {
+                  entry.cancelled = true;
+                  reject(new Error('RenderingCancelledException'));
                 },
-              }),
-              destroy: () => undefined,
-            }),
-        destroy: () => {
-          state.destroyed++;
-        },
-      };
-    },
-  }),
+              };
+            },
+          }),
+    destroy: () => undefined,
+  };
+}
+
+vi.mock('obsidian', () => ({
+  loadPdfJs: async () => {
+    if (state.loadGate) await state.loadGate;
+    return {
+      getDocument: () => {
+        state.opened++;
+        let promise: Promise<unknown>;
+        if (state.failOpen) promise = Promise.reject(new Error('bad pdf'));
+        else if (state.hangOpen) promise = new Promise(() => undefined);
+        else if (state.openGate) promise = state.openGate.then(() => fakeDocument());
+        else promise = Promise.resolve(fakeDocument());
+        return {
+          promise,
+          destroy: () => {
+            state.destroyed++;
+          },
+        };
+      },
+    };
+  },
 }));
 
 const { openPreviewDocument } = await import('../src/obsidian/pdf-preview');
+
+/** Loading tasks that were created and not destroyed. */
+const liveTasks = () => state.opened - state.destroyed;
 
 /** The few DOM members the preview code touches. */
 function fakeHost() {
@@ -77,12 +103,25 @@ function fakeHost() {
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+/** A promise to release by hand. */
+function gate() {
+  let open = () => undefined as void;
+  const promise = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { promise, open };
+}
+
 beforeEach(() => {
   state.opened = 0;
   state.destroyed = 0;
   state.renders = [];
   state.numPages = 3;
   state.failOpen = false;
+  state.hangOpen = false;
+  state.hangPage = false;
+  state.loadGate = null;
+  state.openGate = null;
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('createEl', () => ({
     width: 0,
@@ -93,6 +132,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -185,8 +225,72 @@ describe('PreviewDocument', () => {
     doc.destroy();
   });
 
-  it('rejects when pdf.js cannot open the bytes', async () => {
+  it('a page that pdf.js never delivers fails after the timeout instead of hanging', async () => {
+    const doc = await openPreviewDocument(new Uint8Array([1]));
+    state.hangPage = true;
+    vi.useFakeTimers();
+    const pending = expect(doc.render(0, fakeHost())).rejects.toThrow('in time');
+    await vi.advanceTimersByTimeAsync(30_000);
+    await pending;
+    doc.destroy();
+  });
+});
+
+describe('openPreviewDocument: no leaked loading task', () => {
+  it('a failed open destroys its loading task exactly once', async () => {
     state.failOpen = true;
     await expect(openPreviewDocument(new Uint8Array([1]))).rejects.toThrow('bad pdf');
+    expect(state.opened).toBe(1);
+    expect(state.destroyed).toBe(1);
+  });
+
+  it('a stale flag set while loadPdfJs is pending leaves no loading task behind', async () => {
+    const loading = gate();
+    state.loadGate = loading.promise;
+    let stale = false;
+    const opening = openPreviewDocument(new Uint8Array([1]), () => stale);
+    const rejected = expect(opening).rejects.toThrow('no longer needed');
+    await flush();
+    stale = true;
+    loading.open();
+    await rejected;
+    expect(liveTasks()).toBe(0);
+  });
+
+  it('a stale flag set while the document opens destroys the loading task once', async () => {
+    const opening = gate();
+    state.openGate = opening.promise;
+    let stale = false;
+    const pending = openPreviewDocument(new Uint8Array([1]), () => stale);
+    const rejected = expect(pending).rejects.toThrow('no longer needed');
+    await flush();
+    expect(state.opened).toBe(1);
+    stale = true;
+    opening.open();
+    await rejected;
+    expect(state.destroyed).toBe(1);
+  });
+
+  it('a timeout before the open finishes destroys the loading task once', async () => {
+    state.hangOpen = true;
+    vi.useFakeTimers();
+    const pending = expect(openPreviewDocument(new Uint8Array([1]))).rejects.toThrow('in time');
+    await vi.advanceTimersByTimeAsync(30_000);
+    await pending;
+    expect(state.opened).toBe(1);
+    expect(state.destroyed).toBe(1);
+  });
+
+  it('a timeout while loadPdfJs is pending creates no loading task once it finishes', async () => {
+    const loading = gate();
+    state.loadGate = loading.promise;
+    vi.useFakeTimers();
+    const pending = expect(openPreviewDocument(new Uint8Array([1]))).rejects.toThrow('in time');
+    await vi.advanceTimersByTimeAsync(30_000);
+    await pending;
+    loading.open();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.opened).toBe(0);
+    expect(liveTasks()).toBe(0);
   });
 });

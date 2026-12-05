@@ -82,6 +82,22 @@ async function withPdfTimeout<T>(
   }
 }
 
+/** Rejects when `work` takes longer than `PDFJS_TIMEOUT_MS`; `onTimeout` runs first (to cancel it). */
+async function withinPdfTimeout<T>(work: Promise<T>, onTimeout?: () => void): Promise<T> {
+  let timer = 0;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = window.setTimeout(() => {
+      onTimeout?.();
+      reject(new Error('pdf.js did not finish in time'));
+    }, PDFJS_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 async function loadPdfJsLib(): Promise<PdfJs> {
   const lib = (await loadPdfJs()) as PdfJs | undefined;
   if (!lib || typeof lib.getDocument !== 'function') throw new Error('pdf.js is not available');
@@ -117,18 +133,7 @@ async function drawPage(
   if (!context) throw new Error('Canvas is not available');
   const task = page.render({ canvasContext: context, viewport });
   onTask(task);
-  let timer = 0;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = window.setTimeout(() => {
-      task.cancel?.();
-      reject(new Error('pdf.js did not finish in time'));
-    }, PDFJS_TIMEOUT_MS);
-  });
-  try {
-    await Promise.race([task.promise, timeout]);
-  } finally {
-    window.clearTimeout(timer);
-  }
+  await withinPdfTimeout(task.promise, () => task.cancel?.());
   if (isStale()) return;
   host.empty();
   host.appendChild(canvas);
@@ -174,7 +179,7 @@ class PdfPreviewDocument implements PreviewDocument {
     this.active?.cancel?.(); // a newer request replaces the one still drawing
     const dropped = () => this.destroyed || seq !== this.seq || isStale();
     let mine: PdfRenderTask | null = null;
-    const page = await this.doc.getPage(pageIndex + 1);
+    const page = await withinPdfTimeout(this.doc.getPage(pageIndex + 1));
     try {
       if (dropped()) return;
       await drawPage(page, host, dropped, (task) => {
@@ -195,11 +200,7 @@ class PdfPreviewDocument implements PreviewDocument {
     this.destroyed = true;
     this.active?.cancel?.();
     this.active = null;
-    try {
-      void Promise.resolve(this.task.destroy()).catch(() => undefined);
-    } catch {
-      // Already gone.
-    }
+    void this.task.destroy(); // the loading task's destroy is idempotent and never throws
   }
 }
 
@@ -212,14 +213,48 @@ export async function openPreviewDocument(
   bytes: Uint8Array,
   isStale: () => boolean = () => false,
 ): Promise<PreviewDocument> {
-  const opened = await withPdfTimeout(async (open) => {
-    const pdfjs = await loadPdfJsLib();
-    // pdf.js transfers the buffer to its worker; a copy keeps the stamped bytes usable for writing.
-    const task = pdfjs.getDocument({ data: bytes.slice() });
-    open.task = task;
-    return { task, doc: await task.promise };
-  }, isStale);
-  return new PdfPreviewDocument(opened.task, opened.doc);
+  // Set once the race ended in failure: work that is still running must not start or keep a loading task.
+  let abandoned = false;
+  const unwanted = () => abandoned || isStale();
+  try {
+    const opened = await withPdfTimeout(async (open) => {
+      const pdfjs = await loadPdfJsLib();
+      if (unwanted()) throw new Error('The preview is no longer needed');
+      // pdf.js transfers the buffer to its worker; a copy keeps the stamped bytes usable for writing.
+      const raw = pdfjs.getDocument({ data: bytes.slice() });
+      // One destroy for every path (timeout, stale poll, failure, the document's own destroy()).
+      let released = false;
+      const task: PdfLoadingTask = {
+        promise: raw.promise,
+        destroy: () => {
+          if (released) return;
+          released = true;
+          try {
+            void Promise.resolve(raw.destroy()).catch(() => undefined);
+          } catch {
+            // Already gone.
+          }
+        },
+      };
+      open.task = task;
+      let doc: PdfDocument;
+      try {
+        doc = await task.promise;
+      } catch (e) {
+        void task.destroy();
+        throw e;
+      }
+      if (unwanted()) {
+        void task.destroy();
+        throw new Error('The preview is no longer needed');
+      }
+      return { task, doc };
+    }, isStale);
+    return new PdfPreviewDocument(opened.task, opened.doc);
+  } catch (e) {
+    abandoned = true;
+    throw e;
+  }
 }
 
 export interface TextBoxScan {
