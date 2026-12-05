@@ -2,7 +2,7 @@ Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-05
-Change log: 2026-12-05 added §5 "Release 0.2.0", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 content, unchanged.
+Change log: 2026-12-05 added §5 "Release 0.2.0", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 content, unchanged. 2026-12-05 added decisions D27 to D29, made by the owner after the 8.14 security review.
 
 # Product Requirements Document (PRD) — Brand Kit
 
@@ -218,6 +218,9 @@ The owner approved every recommendation below on 2026-12-05; the design document
 | D24 | Accessibility of stamped content | Mark all stamped drawing as artifacts so tagged PDFs keep clean tags. | TRD §5.5.11 |
 | D25 | Real-world test files | The owner provides a few anonymized real PDFs (scanned, protected, signed, rotated, mixed sizes) for manual checks; they stay outside the repository unless they are license-clean. | [TESTING-GUIDE §3](TESTING-GUIDE.md#3-release-020-additions) |
 | D26 | Library bugs | The owner may report the two library bugs upstream with a minimal reproduction (no project data). Optional; it does not block 0.2.0. | TRD §5.1 |
+| D27 | Signature data in a protected copy (decided 2026-12-05, after the 8.14 security review) | Encrypt every string, including the `/Contents` of signature dictionaries. Keeping the ISO exemption let a tampered source leak plain text into the protected copy. The signature is already invalid after stamping; strict validators may report it as damaged rather than modified. | TRD §5.5.4 |
+| D28 | Owner password typed to unlock (decided 2026-12-05) | Detect it. When the typed password is the source's owner password and the source has an open password, ask for a new open password for the protected copy, so recipients never learn the owner password. | TRD §5.5.4 |
+| D29 | Permissions per feature (decided 2026-12-05) | Each feature respects its own permission: stamping needs "modify", shrink also needs "annotate" (it moves annotations), and the cover also needs "assemble" (it inserts a page). A denied feature is skipped with a note. | TRD §5.5.4 |
 
 ### 5.7 Success metrics for 0.2.0
 
@@ -233,4 +236,4 @@ The owner approved every recommendation below on 2026-12-05; the design document
 - [ ] v1 scope and non-goals are agreed with no major open questions (see 2.7).
 - [x] Success metrics are measurable.
 - [x] Header `Status` is set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
-- [x] 0.2.0 scope, non-goals and decisions D11 to D26 are agreed (§5).
+- [x] 0.2.0 scope, non-goals and decisions D11 to D29 are agreed (§5).

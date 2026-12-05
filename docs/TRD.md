@@ -2,7 +2,7 @@ Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-05
-Change log: 2026-12-05 added §5 "Release 0.2.0 design", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 design, unchanged.
+Change log: 2026-12-05 added §5 "Release 0.2.0 design", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 design, unchanged. 2026-12-05 §5.5.4 updated for owner decisions D27 to D29 (signature strings encrypted, owner password detected, permissions per feature) after the 8.14 security review.
 
 # Technical Requirements Document (TRD) — Brand Kit
 
@@ -307,7 +307,7 @@ Excluded: `mupdf` (AGPL-3.0). No code is copied from Advanced PDF Export (GPL-3.
 
 ## 5. Release 0.2.0 design
 
-Approved by the owner on 2026-12-05. It designs the 0.2.0 scope in [PRD §5](PRD.md#5-release-020) and the flows in [APP-FLOW §2.6](APP-FLOW.md#26-release-020-flows-and-states). Two ADRs hold the main design choices: [ADR-0007](decisions/0007-shrink-content-with-a-wrapped-transform.md) (content shrink) and [ADR-0008](decisions/0008-letterhead-pdf-asset-drawn-under-each-page.md) (letterhead). Open decisions are D11 to D26 in [PRD §5.6](PRD.md#56-decisions-020).
+Approved by the owner on 2026-12-05. It designs the 0.2.0 scope in [PRD §5](PRD.md#5-release-020) and the flows in [APP-FLOW §2.6](APP-FLOW.md#26-release-020-flows-and-states). Two ADRs hold the main design choices: [ADR-0007](decisions/0007-shrink-content-with-a-wrapped-transform.md) (content shrink) and [ADR-0008](decisions/0008-letterhead-pdf-asset-drawn-under-each-page.md) (letterhead). Decisions are D11 to D29 in [PRD §5.6](PRD.md#56-decisions-020).
 
 Library behaviour was checked on 2026-12-05 against `@cantoo/pdf-lib` 2.11.1. File paths in §5.1 are relative to `node_modules/@cantoo/pdf-lib/src/`. The checks were throwaway experiments whose output was read back with `pdfjs-dist` 5.7 (the dev dependency) and with the library itself. Anything not checked is marked UNVERIFIED.
 
@@ -499,13 +499,15 @@ Library errors map to reasons: `NEEDS PASSWORD` → `needs-password`; `Password 
 
 1. Load the stamped plain bytes strictly.
 2. Call `encrypt({ userPassword, ownerPassword, permissions, algorithm: 'AES-256' })`. The owner password is 32 random bytes from `crypto.getRandomValues`, as hex; it is never stored or shown.
-3. For every indirect object except the `/Encrypt` dictionary, replace each string (also inside stream dictionaries, arrays and nested dictionaries) with a hex string encrypted by `security.getEncryptFn(objectNumber, generationNumber)`. The `/Contents` string of a signature dictionary is left as it is (ISO 32000-2 §7.6.2 [inferred, not re-read]).
+3. For every indirect object except the `/Encrypt` dictionary, replace each string (also inside stream dictionaries, arrays and nested dictionaries) with a hex string encrypted by `security.getEncryptFn(objectNumber, generationNumber)`. Signature `/Contents` strings are encrypted too (D27): an exemption would let a tampered source carry plain text into the copy. Before encrypting, cross-reference and object streams of the input are dropped, a direct trailer `/Info` is made indirect, and a direct `/Root` is refused.
 4. Save without object streams.
-5. Self-check: reload with the user password and compare the page count. On failure throw, so a broken file is never written.
+5. Self-check: reload with the user password and compare the page count and every object; read the raw file and require AES-256 (V 5, R 6, `/StdCF` with `/AESV3`), the requested `/P`, a trailer that holds only references and `/ID`, and an AES-shaped value for every string outside `/Encrypt`. On failure throw, so a broken file is never written.
 
 Policy (D12, D13):
 
 - Refuse when the modify permission (bit 4) is denied: "The owner of this PDF does not allow changes, so it cannot be stamped."
+- Each feature respects its own permission (D29): shrink also needs annotate (bit 6), the cover also needs assemble (bit 11). A denied feature is skipped with a note; the stamp itself still goes ahead.
+- When the typed password is the owner password and the source has an open password (D28), the dialog asks for a new open password for the copy, so the owner password is never handed on. The unlock reports which password matched.
 - "Keep password protection", on by default: AES-256; user password = the password the user typed (`""` for owner-only files); the source's permissions; a random owner password. The branded copy opens with the typed password. The owner of the original keeps the original file.
 - Turning protection off is allowed only when the source denies no permission; otherwise the toggle stays on, with a note that says why.
 - Protected inputs are always stamped to a new file (no overwrite), so the protected original stays as it was.
@@ -672,4 +674,4 @@ No new runtime or dev dependency. `@cantoo/pdf-lib` moves from `^2.11.1` to exac
 - [x] Header `Status` set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
 - [x] 0.2.0: every new kit key has a type, default and validation, and a migration from schema 1 (§5.3, §5.4).
 - [x] 0.2.0: library feasibility checked with file references; unverified points marked (§5.1).
-- [x] 0.2.0: owner decisions D11 to D26 recorded in PRD §5.6.
+- [x] 0.2.0: owner decisions D11 to D29 recorded in PRD §5.6.
