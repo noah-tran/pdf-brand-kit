@@ -121,6 +121,9 @@ export interface StampContext {
 export interface StampAssets {
   logo?: Uint8Array;
   logoType?: 'png' | 'jpg';
+  /** Bytes of `watermark-image`; absent when the file is missing (no watermark is drawn then). */
+  watermarkImage?: Uint8Array;
+  watermarkImageType?: 'png' | 'jpg';
 }
 
 export type StampWarningCode =
@@ -128,7 +131,8 @@ export type StampWarningCode =
   | 'unknown-placeholder'
   | 'overlap' // existing content found inside a band (from preflight)
   | 'user-unit' // a page has /UserUnit other than 1; sizes in mm may look scaled in some viewers
-  | 'shrink'; // shrink left a page unchanged (scale below 0.5) or scaled it below 0.8
+  | 'shrink' // shrink left a page unchanged (scale below 0.5) or scaled it below 0.8
+  | 'watermark-image'; // the watermark image could not be read; no watermark was drawn
 
 export interface StampWarning {
   code: StampWarningCode;
