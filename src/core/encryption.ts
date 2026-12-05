@@ -764,7 +764,7 @@ export function featurePermissions(source: EncryptionInfo | null): FeaturePermis
 
 export type ProtectionPlan =
   | { ok: true; protection: OutputProtection }
-  | { ok: false; reason: 'unsupported' | 'modify-denied' | 'needs-password' | 'needs-open-password' };
+  | { ok: false; reason: 'unsupported' | 'modify-denied' | 'needs-password' | 'needs-open-password' | 'open-password-is-owner' };
 
 /**
  * The protection policy of TRD §5.5.4 (D12, D13) for a source file: refuse when changes are forbidden,
@@ -779,7 +779,8 @@ export type ProtectionPlan =
  *   is the key to the source's full owner rights, and the open password of a copy is shared with
  *   whoever reads it, so the user must choose a new one.
  *   Without one the plan is `needs-open-password` (the caller asks, then calls again). An empty
- *   `newOpenPassword` counts as not given.
+ *   `newOpenPassword` counts as not given. A new open password equal to the typed owner password
+ *   is refused (`open-password-is-owner`, D28): it would hand that key to every reader of the copy.
  */
 export function outputProtectionFor(
   source: EncryptionInfo,
@@ -794,6 +795,7 @@ export function outputProtectionFor(
   if (source.needsPassword) {
     if (passwordKind === 'owner') {
       if (!newOpenPassword) return { ok: false, reason: 'needs-open-password' };
+      if (newOpenPassword === typedPassword) return { ok: false, reason: 'open-password-is-owner' };
       userPassword = newOpenPassword;
     } else {
       userPassword = typedPassword;

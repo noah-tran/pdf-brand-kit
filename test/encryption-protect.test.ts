@@ -816,6 +816,16 @@ describe('outputProtectionFor and mayDropProtection (D12, D13)', () => {
     expect(plan).toEqual({ ok: true, protection: { userPassword: 'fresh-open', permissions } });
   });
 
+  it('refuses a new open password that is the owner password that was typed (D28)', () => {
+    expect(outputProtectionFor(open, 'owner-typed', 'owner', 'owner-typed')).toEqual({ ok: false, reason: 'open-password-is-owner' });
+    // Only an exact match: a different password is accepted, and an owner-only source ignores the new password.
+    expect(outputProtectionFor(open, 'owner-typed', 'owner', 'owner-typed2')).toMatchObject({ ok: true, protection: { userPassword: 'owner-typed2' } });
+    expect(outputProtectionFor(open, 'owner-typed', 'owner', 'Owner-Typed')).toMatchObject({ ok: true });
+    expect(outputProtectionFor({ ...open, needsPassword: false }, 'owner-typed', 'owner', 'owner-typed')).toMatchObject({ ok: true, protection: { userPassword: '' } });
+    // The modify check still comes first.
+    expect(outputProtectionFor({ ...open, permissions: { ...ALLOWED, modify: false }, restricted: true }, 'owner-typed', 'owner', 'owner-typed')).toEqual({ ok: false, reason: 'modify-denied' });
+  });
+
   it('a user password typed keeps that password; a new open password is not needed and not used', () => {
     expect(outputProtectionFor(open, 'user-typed', 'user')).toMatchObject({ ok: true, protection: { userPassword: 'user-typed' } });
     expect(outputProtectionFor(open, 'user-typed', 'user', 'ignored')).toMatchObject({ ok: true, protection: { userPassword: 'user-typed' } });

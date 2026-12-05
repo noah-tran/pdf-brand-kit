@@ -51,7 +51,7 @@ export { detectSignatures, isSigned, signatureWarning, SIGNED_OVERWRITE_NOTE, NO
 //     throws ProtectPdfError with a fixed message and a reason, never the password or a library message)
 //   outputProtectionFor(source: EncryptionInfo, typedPassword: string, passwordKind: PasswordKind, newOpenPassword?: string): ProtectionPlan
 //     (D12: refuse when changes are forbidden, else keep every permission; an owner password typed for a source that has a user
-//     password needs a new open password, else the plan is 'needs-open-password')
+//     password needs a new open password, else the plan is 'needs-open-password'; one equal to the owner password is 'open-password-is-owner')
 //   mayDropProtection(source: EncryptionInfo): boolean   (D12: only when the source denies nothing)
 //   featurePermissions(source: EncryptionInfo | null): { stamp: boolean; shrink: boolean; cover: boolean }
 //     (stamp needs modify; shrink also annotate; cover also assemble; null = not encrypted = everything; unsupported = nothing)
