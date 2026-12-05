@@ -25,7 +25,7 @@ Write an ADR whenever you make a decision that is:
 | [0002](0002-english-only-standard-fonts.md) | English-only plugin with standard PDF fonts | Accepted |
 | [0003](0003-desktop-only-first-release.md) | Desktop-only first release | Accepted |
 | [0004](0004-license-gpl-3-or-later.md) | License GPL-3.0-or-later | Accepted |
-| [0007](0007-shrink-content-with-a-wrapped-transform.md) | Shrink page content with a wrapped transform (release 0.2.0) | Proposed |
-| [0008](0008-letterhead-pdf-asset-drawn-under-each-page.md) | Letterhead as a PDF asset drawn under each page (release 0.2.0) | Proposed |
+| [0007](0007-shrink-content-with-a-wrapped-transform.md) | Shrink page content with a wrapped transform (release 0.2.0) | Accepted |
+| [0008](0008-letterhead-pdf-asset-drawn-under-each-page.md) | Letterhead as a PDF asset drawn under each page (release 0.2.0) | Accepted |
 
 Numbers 0005 and 0006 are reserved for records drafted on another branch.

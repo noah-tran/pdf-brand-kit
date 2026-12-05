@@ -1,8 +1,8 @@
-Status: Draft
+Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); the 0.2.0 section is not approved yet
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-05
-Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states" as a draft for owner approval; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged.
+Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states", approved by the owner on 2026-12-05; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged.
 
 # Application Flow — Brand Kit
 
@@ -141,9 +141,9 @@ Rhino theme import (F9): pick Rhino's theme JSON (`.obsidian/rhino-pdf-themes.js
 | Kit picker | "No kits" | — | — |
 | Import | — | "Importing…" | Invalid file → "Not a brand kit file." Newer schema → "This kit was made with a newer version of the plugin." |
 
-### 2.6 Release 0.2.0 flows and states (draft)
+### 2.6 Release 0.2.0 flows and states
 
-This section adds the 0.2.0 scope ([PRD §5](PRD.md#5-release-020-draft-for-approval), F14 to F24) to the flows above. The technical design is in [TRD §5](TRD.md#5-release-020-design-draft). There is no new view, sidebar or command: everything happens in the kit editor and the stamp dialog, and every v0.1 flow keeps working as described above.
+This section adds the 0.2.0 scope ([PRD §5](PRD.md#5-release-020), F14 to F24) to the flows above. The technical design is in [TRD §5](TRD.md#5-release-020-design). There is no new view, sidebar or command: everything happens in the kit editor and the stamp dialog, and every v0.1 flow keeps working as described above.
 
 #### What changes where
 
@@ -270,6 +270,6 @@ The new-PDF notice (Flow 3) still skips protected PDFs.
 - [x] Every v1 scope item in `PRD.md` maps to a flow and a screen.
 - [x] All screens have empty, loading and error states.
 - [x] Navigation is unambiguous.
-- [ ] Header `Status` is set to `Approved` with approver name and date (back to `Draft` on 2026-12-05 for §2.6).
+- [x] Header `Status` is set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
 - [x] 0.2.0: every user-facing scope item (F14, F15, F17 to F20, F22 to F24) maps to a flow (7 to 11) and a screen, with empty, loading and error states (§2.6). F16 (page geometry) and F21 (performance tests) have no flow of their own.
-- [ ] 0.2.0: §2.6 approved by the owner.
+- [x] 0.2.0: §2.6 approved by the owner.

@@ -1,8 +1,8 @@
-Status: Draft
+Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); the 0.2.0 section is not approved yet
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-05
-Change log: 2026-12-05 added §3 "Release 0.2.0 additions" as a draft for owner approval; §1 and §2 are the approved v0.1 strategy, unchanged.
+Change log: 2026-12-05 added §3 "Release 0.2.0 additions", approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 strategy, unchanged.
 
 # Testing Guide — Brand Kit
 
@@ -111,9 +111,9 @@ Set-up: a test vault with the plugin symlinked into `.obsidian/plugins/<id>/`, d
 
 - [ ] N1 No network request in dev tools during all of the above.
 
-## 3. Release 0.2.0 additions (draft)
+## 3. Release 0.2.0 additions
 
-How 0.2.0 ([PRD §5](PRD.md#5-release-020-draft-for-approval), design in [TRD §5](TRD.md#5-release-020-design-draft)) is verified. Everything in §2 still applies; the tasks that create each test are in [IMPLEMENTATION-PLAN §3](IMPLEMENTATION-PLAN.md#3-release-020-draft).
+How 0.2.0 ([PRD §5](PRD.md#5-release-020), design in [TRD §5](TRD.md#5-release-020-design)) is verified. Everything in §2 still applies; the tasks that create each test are in [IMPLEMENTATION-PLAN §3](IMPLEMENTATION-PLAN.md#3-release-020).
 
 ### 3.1 Layers and commands (additions)
 
@@ -225,6 +225,6 @@ Same set-up as §2.4. Use sample files only (D25 covers the owner's real files).
 
 - [x] Unit, integration and guard commands exist and pass in CI.
 - [ ] Manual checklist completed on Windows and macOS (mobile items deferred until mobile support).
-- [ ] Header `Status` is set to `Approved` with approver name and date (back to `Draft` on 2026-12-05 for §3).
+- [x] Header `Status` is set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
 - [ ] 0.2.0: the canary, encryption and performance tests exist and pass in CI.
 - [ ] 0.2.0: the manual additions of §3.5 are completed on Windows and macOS.

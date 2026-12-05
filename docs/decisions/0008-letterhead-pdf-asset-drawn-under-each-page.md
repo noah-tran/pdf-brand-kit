@@ -1,11 +1,11 @@
 # ADR-0008: Letterhead as a PDF asset drawn under each page
 
 - **Date:** 2026-12-05
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 
-Users want their documents to look printed on their organization's letterhead: a page designed elsewhere (logo, address bar, footer art, sometimes a colored side band), often with a different design for the first page ([PRD §5](../PRD.md#5-release-020-draft-for-approval), F22). The kit must store the template so it syncs and is shared like the logo, and the stamp must draw it on every page of PDFs of any size and rotation.
+Users want their documents to look printed on their organization's letterhead: a page designed elsewhere (logo, address bar, footer art, sometimes a colored side band), often with a different design for the first page ([PRD §5](../PRD.md#5-release-020), F22). The kit must store the template so it syncs and is shared like the logo, and the stamp must draw it on every page of PDFs of any size and rotation.
 
 Constraints:
 

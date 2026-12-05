@@ -1,8 +1,8 @@
-Status: Draft
+Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); the 0.2.0 section is not approved yet
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-05
-Change log: 2026-12-05 added §5 "Release 0.2.0" as a draft for owner approval; sections 1 to 4 are the approved v0.1 content, unchanged.
+Change log: 2026-12-05 added §5 "Release 0.2.0", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 content, unchanged.
 
 # Product Requirements Document (PRD) — Brand Kit
 
@@ -120,9 +120,9 @@ Related plugins and their licenses: [research Q12](research/brand-kit-findings.m
 - Works next to other plugins through files only. Never calls into another plugin's internals; never copies another plugin's code.
 - No company or brand names in code, docs, README or plugin name.
 
-## 5. Release 0.2.0 (draft for approval)
+## 5. Release 0.2.0
 
-The owner decided the scope of 0.2.0 on 2026-12-05. No 0.2.0 code is written before this section, the 0.2.0 sections of [APP-FLOW](APP-FLOW.md#26-release-020-flows-and-states-draft), [TRD](TRD.md#5-release-020-design-draft), [IMPLEMENTATION-PLAN](IMPLEMENTATION-PLAN.md#3-release-020-draft) and [TESTING-GUIDE](TESTING-GUIDE.md#3-release-020-additions-draft), and the decisions in §5.6 are approved (AGENTS.md rule 3).
+The owner decided the scope of 0.2.0 on 2026-12-05. No 0.2.0 code is written before this section, the 0.2.0 sections of [APP-FLOW](APP-FLOW.md#26-release-020-flows-and-states), [TRD](TRD.md#5-release-020-design), [IMPLEMENTATION-PLAN](IMPLEMENTATION-PLAN.md#3-release-020) and [TESTING-GUIDE](TESTING-GUIDE.md#3-release-020-additions), and the decisions in §5.6 are approved (AGENTS.md rule 3).
 
 ### 5.1 Problem statement
 
@@ -196,11 +196,11 @@ A 0.2.0 build is accepted when all of these hold on desktop (Windows and macOS):
 
 For 0.2.0 this section replaces two v1 non-goals of §2.6: "PDF templates" (now the letterhead, F22) and, for the single generated cover page, "page manipulation".
 
-### 5.6 Needs decision (0.2.0)
+### 5.6 Decisions (0.2.0)
 
-Each row has a recommendation and a draft default that the design documents assume. Nothing here is approved until the owner answers.
+The owner approved every recommendation below on 2026-12-05; the design documents follow them.
 
-| # | Decision | Recommendation (draft default) | Details |
+| # | Decision | Decision (approved 2026-12-05) | Details |
 | --- | --- | --- | --- |
 | D11 | Protected output ("Keep password protection") needs our own string encryption, because the library's is broken. Build it in 0.2.0, or write only unprotected copies for now? | Build it: verified with pdf.js and the library, about 60 lines, guarded by an exact version pin and canary tests. | [TRD §5.5.4](TRD.md#554-password-protected-pdfs-f17) |
 | D12 | Permission policy | Refuse when the owner forbids changes; when protection is kept, keep every restriction; allow removing protection only when the source has no restriction. | TRD §5.5.4 |
@@ -213,10 +213,10 @@ Each row has a recommendation and a draft default that the design documents assu
 | D19 | Image and text watermark together | The image replaces the text when set. | TRD §5.5.6 |
 | D20 | Overlap time limit | 10 s; Stamp waits with progress and a "Skip check" link. | TRD §5.5.3 |
 | D21 | Where performance tests run | In `npm test` on every CI run, with budgets far above the baseline. | TRD §5.7 |
-| D22 | Release shape | One release, 0.2.0, with both milestones and one schema bump; no separate public beta unless the owner wants early feedback on milestone A. | [IMPLEMENTATION-PLAN §3](IMPLEMENTATION-PLAN.md#3-release-020-draft) |
+| D22 | Release shape | One release, 0.2.0, with both milestones and one schema bump; no separate public beta unless the owner wants early feedback on milestone A. | [IMPLEMENTATION-PLAN §3](IMPLEMENTATION-PLAN.md#3-release-020) |
 | D23 | Library version | Pin `@cantoo/pdf-lib` to exactly 2.11.1; upgrades only through the canary tests. | [TRD §5.9](TRD.md#59-dependencies-020) |
 | D24 | Accessibility of stamped content | Mark all stamped drawing as artifacts so tagged PDFs keep clean tags. | TRD §5.5.11 |
-| D25 | Real-world test files | The owner provides a few anonymized real PDFs (scanned, protected, signed, rotated, mixed sizes) for manual checks; they stay outside the repository unless they are license-clean. | [TESTING-GUIDE §3](TESTING-GUIDE.md#3-release-020-additions-draft) |
+| D25 | Real-world test files | The owner provides a few anonymized real PDFs (scanned, protected, signed, rotated, mixed sizes) for manual checks; they stay outside the repository unless they are license-clean. | [TESTING-GUIDE §3](TESTING-GUIDE.md#3-release-020-additions) |
 | D26 | Library bugs | The owner may report the two library bugs upstream with a minimal reproduction (no project data). Optional; it does not block 0.2.0. | TRD §5.1 |
 
 ### 5.7 Success metrics for 0.2.0
@@ -232,5 +232,5 @@ Each row has a recommendation and a draft default that the design documents assu
 - [x] Target users are defined.
 - [ ] v1 scope and non-goals are agreed with no major open questions (see 2.7).
 - [x] Success metrics are measurable.
-- [ ] Header `Status` is set to `Approved` with approver name and date (back to `Draft` on 2026-12-05 for §5).
-- [ ] 0.2.0 scope, non-goals and decisions D11 to D26 are agreed (§5).
+- [x] Header `Status` is set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
+- [x] 0.2.0 scope, non-goals and decisions D11 to D26 are agreed (§5).

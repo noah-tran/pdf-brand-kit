@@ -1,11 +1,11 @@
 # ADR-0007: Shrink page content with a wrapped transform
 
 - **Date:** 2026-12-05
-- **Status:** Proposed
+- **Status:** Accepted
 
 ## Context
 
-Stamps collide with page content when an export has small margins, when a logo is taller than its band, or when a letterhead has its own header art. v0.1 can only warn (the overlap check). Release 0.2.0 adds an optional shrink: the existing page content is scaled down so the header and footer bands (or the space a letterhead needs) stay free, while the stamp itself is drawn at full size ([PRD §5](../PRD.md#5-release-020-draft-for-approval), F14).
+Stamps collide with page content when an export has small margins, when a logo is taller than its band, or when a letterhead has its own header art. v0.1 can only warn (the overlap check). Release 0.2.0 adds an optional shrink: the existing page content is scaled down so the header and footer bands (or the space a letterhead needs) stay free, while the stamp itself is drawn at full size ([PRD §5](../PRD.md#5-release-020), F14).
 
 Constraints:
 

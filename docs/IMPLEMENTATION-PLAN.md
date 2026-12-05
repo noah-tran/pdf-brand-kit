@@ -1,8 +1,8 @@
-Status: Draft
+Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 plan); the 0.2.0 section is not approved yet
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-05
-Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10) as a draft for owner approval; §1 and §2 are the approved v0.1 plan, unchanged.
+Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10), approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 plan, unchanged.
 
 # Implementation Plan — Brand Kit
 
@@ -244,9 +244,9 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
   - [ ] `docs/RELEASE.md` filled; release built by CI; submission PR to the community directory prepared by the owner.
 - **Verification:** `docs/RELEASE.md` checklist
 
-## 3. Release 0.2.0 (draft)
+## 3. Release 0.2.0
 
-**Gate.** No task below starts before the owner approves the 0.2.0 sections of [PRD](PRD.md#5-release-020-draft-for-approval), [APP-FLOW](APP-FLOW.md#26-release-020-flows-and-states-draft), [TRD](TRD.md#5-release-020-design-draft), this plan and [TESTING-GUIDE](TESTING-GUIDE.md#3-release-020-additions-draft), and answers decisions D11 to D26 ([PRD §5.6](PRD.md#56-needs-decision-020)). AGENTS.md rule 3 applies.
+**Gate.** No task below starts before the owner approves the 0.2.0 sections of [PRD](PRD.md#5-release-020), [APP-FLOW](APP-FLOW.md#26-release-020-flows-and-states), [TRD](TRD.md#5-release-020-design), this plan and [TESTING-GUIDE](TESTING-GUIDE.md#3-release-020-additions), and answers decisions D11 to D26 ([PRD §5.6](PRD.md#56-decisions-020)). AGENTS.md rule 3 applies.
 
 **Order.** Milestone A (M8) is built and gated first; M9 starts when M8 is done. Both ship in one release, 0.2.0 (D22), with one schema bump done at the start (task 8.3). `minAppVersion` 1.13.0 is set by another branch and assumed here; `isDesktopOnly` stays `true`.
 
@@ -268,8 +268,8 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** this draft
 - **Scope / files:** `docs/PRD.md` §5.6, the 0.2.0 sections of the five lifecycle docs, ADR-0007 and ADR-0008
 - **Acceptance criteria:**
-  - [ ] D11 to D26 answered and recorded in PRD §5.6; documents adjusted where an answer differs from the draft default.
-  - [ ] The five lifecycle docs are `Approved` again; ADR-0007 and ADR-0008 are `Accepted` (or replaced).
+  - [x] D11 to D26 answered and recorded in PRD §5.6; documents adjusted where an answer differs from the draft default.
+  - [x] The five lifecycle docs are `Approved` again; ADR-0007 and ADR-0008 are `Accepted` (or replaced).
 - **Verification:** doc headers and the index in `docs/decisions/README.md`.
 
 #### Task 8.2: Library pin and canary tests
@@ -555,6 +555,6 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - [x] Every PRD feature is covered by at least one task.
 - [x] Every task has scope, acceptance criteria and a verification step.
 - [x] Dependencies are explicit and acyclic.
-- [ ] Header `Status` is set to `Approved` with approver name and date (back to `Draft` on 2026-12-05 for §3).
+- [x] Header `Status` is set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
 - [x] 0.2.0: every scope item F14 to F24 has at least one task; every task has a tier.
-- [ ] 0.2.0: §3 approved by the owner.
+- [x] 0.2.0: §3 approved by the owner.

@@ -1,8 +1,8 @@
-Status: Draft
+Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); the 0.2.0 section is not approved yet
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
 Last updated: 2026-12-05
-Change log: 2026-12-05 added §5 "Release 0.2.0 design" as a draft for owner approval; sections 1 to 4 are the approved v0.1 design, unchanged.
+Change log: 2026-12-05 added §5 "Release 0.2.0 design", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 design, unchanged.
 
 # Technical Requirements Document (TRD) — Brand Kit
 
@@ -304,9 +304,9 @@ Excluded: `mupdf` (AGPL-3.0). No code is copied from Advanced PDF Export (GPL-3.
 | `loadPdfJs()` returns a pdf.js version with a changed API | Low | Low | Preview only; feature-detect; preview failure never blocks stamping |
 | Overlap with existing `letterhead` plugin | Unknown | Medium | Product review (D8) |
 
-## 5. Release 0.2.0 design (draft)
+## 5. Release 0.2.0 design
 
-Draft for owner approval. It designs the 0.2.0 scope in [PRD §5](PRD.md#5-release-020-draft-for-approval) and the flows in [APP-FLOW §2.6](APP-FLOW.md#26-release-020-flows-and-states-draft). Two ADRs hold the main design choices: [ADR-0007](decisions/0007-shrink-content-with-a-wrapped-transform.md) (content shrink) and [ADR-0008](decisions/0008-letterhead-pdf-asset-drawn-under-each-page.md) (letterhead). Open decisions are D11 to D26 in [PRD §5.6](PRD.md#56-needs-decision-020).
+Approved by the owner on 2026-12-05. It designs the 0.2.0 scope in [PRD §5](PRD.md#5-release-020) and the flows in [APP-FLOW §2.6](APP-FLOW.md#26-release-020-flows-and-states). Two ADRs hold the main design choices: [ADR-0007](decisions/0007-shrink-content-with-a-wrapped-transform.md) (content shrink) and [ADR-0008](decisions/0008-letterhead-pdf-asset-drawn-under-each-page.md) (letterhead). Open decisions are D11 to D26 in [PRD §5.6](PRD.md#56-decisions-020).
 
 Library behaviour was checked on 2026-12-05 against `@cantoo/pdf-lib` 2.11.1. File paths in §5.1 are relative to `node_modules/@cantoo/pdf-lib/src/`. The checks were throwaway experiments whose output was read back with `pdfjs-dist` 5.7 (the dev dependency) and with the library itself. Anything not checked is marked UNVERIFIED.
 
@@ -584,7 +584,7 @@ The stamp's own drawing (letterhead, watermark, header, footer, logo) is wrapped
 ### 5.6 Contracts (0.2.0)
 
 ```ts
-// core/types.ts additions (draft)
+// core/types.ts additions
 export type StampWarningCode =
   | 'unsupported-characters' | 'unknown-placeholder' | 'overlap'
   | 'shrink' | 'letterhead-size' | 'page-labels' | 'user-unit';
@@ -668,7 +668,7 @@ No new runtime or dev dependency. `@cantoo/pdf-lib` moves from `^2.11.1` to exac
 - [x] Data model and contracts cover every flow in `APP-FLOW.md`.
 - [x] Security, validation and environments defined.
 - [x] `Project facts` in `AGENTS.md` filled with real commands.
-- [ ] Header `Status` set to `Approved` with approver name and date (back to `Draft` on 2026-12-05 for the 0.2.0 section).
+- [x] Header `Status` set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
 - [x] 0.2.0: every new kit key has a type, default and validation, and a migration from schema 1 (§5.3, §5.4).
 - [x] 0.2.0: library feasibility checked with file references; unverified points marked (§5.1).
-- [ ] 0.2.0: owner decisions D11 to D26 recorded in PRD §5.6.
+- [x] 0.2.0: owner decisions D11 to D26 recorded in PRD §5.6.
