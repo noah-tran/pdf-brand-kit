@@ -15,6 +15,7 @@ import {
   type PDFPage,
 } from '@cantoo/pdf-lib';
 import { hexToRgb01 } from './color';
+import { inspectEncryption, lostEncryption, unsupportedEncryptionInfo } from './encryption';
 import {
   MM,
   effectiveBox,
@@ -135,9 +136,13 @@ function safeDetectSignatures(doc: PDFDocument): SignatureInfo {
 export async function preflight(input: Uint8Array): Promise<PreflightResult> {
   try {
     const doc = await PDFDocument.load(input, LOAD_OPTIONS);
+    if (lostEncryption(doc, input)) {
+      return { encrypted: false, encryption: null, pageCount: 0, title: null, signatures: NO_SIGNATURES, error: UNREADABLE_PDF_MESSAGE };
+    }
     const title = doc.getTitle()?.trim();
     return {
       encrypted: false,
+      encryption: null,
       pageCount: doc.getPageCount(),
       title: title ? title : null,
       signatures: safeDetectSignatures(doc),
@@ -152,9 +157,10 @@ export async function preflight(input: Uint8Array): Promise<PreflightResult> {
       } catch {
         // page count stays 0: an encrypted file is rejected anyway
       }
-      return { encrypted: true, pageCount, title: null, signatures: NO_SIGNATURES, error: null };
+      const encryption = (await inspectEncryption(input)) ?? unsupportedEncryptionInfo();
+      return { encrypted: true, encryption, pageCount, title: null, signatures: NO_SIGNATURES, error: null };
     }
-    return { encrypted: false, pageCount: 0, title: null, signatures: NO_SIGNATURES, error: errorMessage(e) };
+    return { encrypted: false, encryption: null, pageCount: 0, title: null, signatures: NO_SIGNATURES, error: errorMessage(e) };
   }
 }
 
@@ -173,6 +179,7 @@ export async function stampPdf(
     }
     throw new Error(UNREADABLE_PDF_MESSAGE, { cause: e });
   }
+  if (lostEncryption(doc, input)) throw new Error(UNREADABLE_PDF_MESSAGE);
 
   const warnings: StampWarning[] = [];
   const warned = new Set<string>();

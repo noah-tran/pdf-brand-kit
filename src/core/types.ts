@@ -2,6 +2,8 @@
 // PURE: this file and everything in src/core must not import 'obsidian',
 // Node built-ins or Electron.
 
+import type { EncryptionInfo } from './encryption';
+
 /** Current kit schema version written to `brand-kit-schema`. */
 export const KIT_SCHEMA_VERSION = 2;
 
@@ -157,6 +159,8 @@ export interface SignatureInfo {
 
 export interface PreflightResult {
   encrypted: boolean;
+  /** What `inspectEncryption` found; null when the file is not encrypted. */
+  encryption: EncryptionInfo | null;
   pageCount: number;
   /** PDF Title metadata (trimmed); null when missing, empty, encrypted or unreadable. */
   title: string | null;

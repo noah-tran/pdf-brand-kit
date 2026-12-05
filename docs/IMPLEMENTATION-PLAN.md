@@ -403,10 +403,10 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - **Depends on:** 8.2
 - **Scope / files:** `src/core/encryption.ts` (new), `src/core/stamp.ts` (`preflight`), `src/core/index.ts`, `test/encryption.test.ts`
 - **Acceptance criteria:**
-  - [ ] `inspectEncryption` reports support, the need for a password and the permissions for AES-256, AES-128 and RC4-128 files, owner-only files and restricted files, and `supported: false` for a non-Standard security handler.
-  - [ ] `unlockPdf` with the user or the owner password returns bytes that reload strictly without a password and keep Title, Author, bookmark titles, link URIs, named destinations and `/ID`.
-  - [ ] Wrong password → `wrong-password`; an invalid object other than the cross-reference stream → `damaged`.
-  - [ ] No error message and no console output contains the password (console spied).
+  - [x] `inspectEncryption` reports support, the need for a password and the permissions for AES-256, AES-128 and RC4-128 files, owner-only files and restricted files, and `supported: false` for a non-Standard security handler.
+  - [x] `unlockPdf` with the user or the owner password returns bytes that reload strictly without a password and keep Title, Author, bookmark titles, link URIs, named destinations and `/ID`.
+  - [x] Wrong password → `wrong-password`; an invalid object other than the cross-reference stream → `damaged`.
+  - [x] No error message and no console output contains the password (console spied).
 - **Verification:** `npm test -- encryption`
 
 #### Task 8.14: Encryption core: protect
