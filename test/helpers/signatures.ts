@@ -1,6 +1,6 @@
 // Fixtures with digital signatures, built from raw objects. The signatures are fake (no certificate):
 // detection only looks at the structure.
-import { PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, StandardFonts, type PDFRef } from '@cantoo/pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString, type PDFRef } from '@cantoo/pdf-lib';
 
 export interface SigFixture {
   doc: PDFDocument;
@@ -93,52 +93,6 @@ function addSignature(doc: PDFDocument, certify: boolean): void {
     perms.set(PDFName.of('DocMDP'), sig);
     doc.catalog.set(PDFName.of('Perms'), perms);
   }
-}
-
-/** A text document: 45 lines and one internal link per page, plus an outline entry for every tenth page. */
-export async function makeLongTextPdf(pageCount: number): Promise<Uint8Array> {
-  const doc = await PDFDocument.create({ updateMetadata: false });
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  doc.setTitle('Long Fixture');
-  const ctx = doc.context;
-  const pages = Array.from({ length: pageCount }, () => doc.addPage([595.28, 841.89]));
-  pages.forEach((page, p) => {
-    for (let line = 0; line < 45; line++) {
-      page.drawText(`Page ${p + 1} line ${line + 1}: the quick brown fox jumps over the lazy dog`, {
-        x: 72,
-        y: 760 - line * 15,
-        size: 10,
-        font,
-      });
-    }
-    const target = pages[(p + 1) % pageCount]!;
-    page.node.addAnnot(
-      ctx.register(
-        ctx.obj({
-          Type: 'Annot',
-          Subtype: 'Link',
-          Rect: [72, 60, 200, 74],
-          Border: [0, 0, 0],
-          Dest: [target.ref, PDFName.of('Fit')],
-        }),
-      ),
-    );
-  });
-  const outlines = ctx.nextRef();
-  const items = pages.filter((_, p) => p % 10 === 0).map((page, i) => ({ ref: ctx.nextRef(), page, i }));
-  items.forEach(({ ref, page, i }) => {
-    const entries: Record<string, unknown> = {
-      Title: PDFHexString.fromText(`Section ${i + 1}`),
-      Parent: outlines,
-      Dest: [page.ref, PDFName.of('Fit')],
-    };
-    if (i > 0) entries.Prev = items[i - 1]!.ref;
-    if (i < items.length - 1) entries.Next = items[i + 1]!.ref;
-    ctx.assign(ref, ctx.obj(entries as never));
-  });
-  ctx.assign(outlines, ctx.obj({ Type: 'Outlines', First: items[0]!.ref, Last: items[items.length - 1]!.ref, Count: items.length }));
-  doc.catalog.set(PDFName.of('Outlines'), outlines);
-  return doc.save({ useObjectStreams: false });
 }
 
 /** Turns plain PDF bytes into a (fake) signed PDF in the requested file layout. */
