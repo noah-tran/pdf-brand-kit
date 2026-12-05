@@ -2,6 +2,7 @@
 
 - **Date:** 2026-12-05
 - **Status:** Accepted
+- **Revised:** 2026-12-06 (owner-approved) to match the shipped code
 
 ## Context
 
