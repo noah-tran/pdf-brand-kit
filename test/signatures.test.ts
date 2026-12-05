@@ -51,7 +51,7 @@ describe('detectSignatures', () => {
 
   it('ignores a /V without /ByteRange', async () => {
     const f = await sigFixture();
-    const value = f.doc.context.register(f.doc.context.obj({ Type: 'Sig', Filter: 'Adobe.PPKLite' }));
+    const value = f.doc.context.register(f.doc.context.obj({ Type: 'Sig', Filter: 'Sample.Handler' }));
     f.setFields([f.field({ FT: 'Sig', V: value })]);
     expect((await detect(await f.save())).count).toBe(0);
   });
