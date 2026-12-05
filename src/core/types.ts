@@ -138,6 +138,17 @@ export interface StampWarning {
   pages?: number[];
 }
 
+/** Options of one `stampPdf` call. */
+export interface StampOptions {
+  /**
+   * Save as an incremental update (D14): the input bytes stay an exact prefix of the output, so the
+   * signed revision of a signed PDF is kept. `undefined`: incremental when the input is signed or
+   * certified. `false`: always rewrite the whole file (a protected input after it was unlocked,
+   * where the original bytes are no longer the file that was signed).
+   */
+  incremental?: boolean;
+}
+
 export interface StampResult {
   bytes: Uint8Array;
   warnings: StampWarning[];
