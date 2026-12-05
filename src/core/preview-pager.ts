@@ -37,12 +37,11 @@ export function stepPage(page: number, total: number, delta: number): number {
 
 /**
  * Maps a page number of the INPUT PDF (what the overlap check reports) to a page of the stamped
- * preview. A cover page is inserted at the front, so the preview then has exactly one page more
- * than the input and every input page moves back by one.
+ * preview. `coverPages` is how many pages the stamp put in front of the input (1 when the kit adds a
+ * cover page, else 0); every input page moves back by that many.
  */
-export function previewPageForInputPage(inputPage: number, inputPages: number, previewPages: number): number {
-  const offset = inputPages > 0 && previewPages === inputPages + 1 ? 1 : 0;
-  return clampPage(inputPage + offset, previewPages);
+export function previewPageForInputPage(inputPage: number, coverPages: number, previewPages: number): number {
+  return clampPage(inputPage + Math.max(0, Math.floor(coverPages) || 0), previewPages);
 }
 
 /** A piece of a message: plain text, or a page number the user can click. */

@@ -62,22 +62,24 @@ describe('stepPage', () => {
 });
 
 describe('previewPageForInputPage', () => {
-  it('is the same page number when the preview has as many pages as the input', () => {
-    expect(previewPageForInputPage(9, 12, 12)).toBe(9);
+  it('is the same page number without a cover page', () => {
+    expect(previewPageForInputPage(9, 0, 12)).toBe(9);
   });
 
   it('moves one page on when a cover page was added', () => {
-    expect(previewPageForInputPage(1, 12, 13)).toBe(2);
-    expect(previewPageForInputPage(12, 12, 13)).toBe(13);
+    expect(previewPageForInputPage(1, 1, 13)).toBe(2);
+    expect(previewPageForInputPage(12, 1, 13)).toBe(13);
   });
 
   it('never leaves the preview', () => {
-    expect(previewPageForInputPage(99, 12, 12)).toBe(12);
-    expect(previewPageForInputPage(0, 12, 12)).toBe(1);
+    expect(previewPageForInputPage(99, 0, 12)).toBe(12);
+    expect(previewPageForInputPage(0, 0, 12)).toBe(1);
+    expect(previewPageForInputPage(12, 1, 12)).toBe(12);
   });
 
-  it('adds no offset when the input page count is unknown', () => {
-    expect(previewPageForInputPage(3, 0, 5)).toBe(3);
+  it('does not depend on how many pages the input has, and ignores a negative or odd cover count', () => {
+    expect(previewPageForInputPage(3, -1, 5)).toBe(3);
+    expect(previewPageForInputPage(3, Number.NaN, 5)).toBe(3);
   });
 });
 

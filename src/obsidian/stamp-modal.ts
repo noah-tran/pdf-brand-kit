@@ -360,7 +360,8 @@ export class StampModal extends Modal {
     }
 
     // Opens the stamped bytes once; any page is drawn on request. Never rejects and never blocks Stamp.
-    const previewDone = this.preview.show(result.bytes, this.pre?.pageCount ?? 0, stale);
+    // 0 cover pages for now: task 9.4 passes `prepared.kit.cover ? 1 : 0` once the cover (9.3) lands.
+    const previewDone = this.preview.show(result.bytes, 0, stale);
     await scanReady;
     if (stale()) return;
     this.showOverlap(prepared);

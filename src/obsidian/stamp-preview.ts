@@ -17,8 +17,8 @@ export class StampPreview {
   private doc: PreviewDocument | null = null;
   /** The page the user is on (1-based). It survives a new result, so a refresh keeps the page when it still exists. */
   private page = 1;
-  /** Pages of the input PDF; tells a cover page apart when mapping page numbers from the overlap check. */
-  private inputPages = 0;
+  /** Pages the stamp put in front of the input (a cover page); shifts page numbers from the overlap check. */
+  private coverPages = 0;
   /** Counts page renders; only the newest one may draw. */
   private renderSeq = 0;
 
@@ -65,9 +65,9 @@ export class StampPreview {
    * a failure shows "Preview unavailable" and the dialog carries on. `isStale` is true once a newer
    * result or the close of the dialog made this one obsolete; the document is then destroyed unused.
    */
-  async show(bytes: Uint8Array, inputPages: number, isStale: () => boolean): Promise<void> {
+  async show(bytes: Uint8Array, coverPages: number, isStale: () => boolean): Promise<void> {
     this.destroyDoc();
-    this.inputPages = inputPages;
+    this.coverPages = coverPages;
     let doc: PreviewDocument;
     try {
       doc = await openPreviewDocument(bytes, isStale);
@@ -93,7 +93,7 @@ export class StampPreview {
   /** Shows the page of the stamped PDF that holds page `inputPage` of the input (an overlap warning's number). */
   showInputPage(inputPage: number): void {
     if (!this.doc) return;
-    this.goTo(previewPageForInputPage(inputPage, this.inputPages, this.doc.pageCount));
+    this.goTo(previewPageForInputPage(inputPage, this.coverPages, this.doc.pageCount));
     this.frameEl.scrollIntoView({ block: 'nearest' });
   }
 
