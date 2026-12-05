@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `@cantoo/pdf-lib` is pinned to exactly 2.11.1. Canary tests fail the build if an update changes the two library behaviors the 0.2.0 password support works around (strings left unencrypted on save, trailer `/Info` lost when unlocking a file with cross-reference streams).
 - `minAppVersion` is now 1.13.0 (was 1.8.7). The settings tab is declarative only: the deprecated `display()` fallback is removed, and the tab works through `getSettingDefinitions()` and its render items. Destructive confirm buttons call `setDestructive()` and `setCta()` directly. Settings, labels, order and behavior are unchanged for Obsidian 1.13 and later; older versions keep the last release that supports them. The version number and `versions.json` change with the next release. See [ADR-0005](docs/decisions/0005-min-app-version-1-13.md).
 
+### Fixed
+
+- Page geometry now matches what PDF viewers show: the visible area is the CropBox intersected with the MediaBox, a `/Rotate` that is not a multiple of 90 or not a number counts as 0, `/Rotate` is inherited from the page tree, a page with an unusable MediaBox is treated as US Letter instead of failing, and a page with `/UserUnit` other than 1 gives a `user-unit` warning. Header, footer and the overlap check now share one page plan; stamps on ordinary pages are unchanged from 0.1.2.
+
 ## [0.1.2] - 2026-12-05
 
 Patch release: fixes the findings of the Obsidian plugin directory's automated review of 0.1.1; no new features, no kit-schema change.
