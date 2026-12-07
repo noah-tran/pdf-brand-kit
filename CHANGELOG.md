@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-07
+
+Patch release: data compatibility across versions (a kit made with a newer version stays read-only and is never overwritten), a small invisible mark on stamped pages, ignored note properties listed in the stamp dialog, a full-width output name, and a fix for Save in the kit editor. No kit-schema change (kit schema 2). Desktop only, Obsidian 1.13.0 or later.
+
 ### Added
 
 - Stamped PDFs carry a small fixed mark: every page the plugin stamps, and the cover it adds, starts its stamp with an invisible mark (`/PDBK_Stamp`), so that a later version can recognize pages it has already stamped. The mark holds no kit name, path, date or plugin version, and it does not change how the page looks. See the README Disclosures and [ADR-0010](docs/decisions/0010-mark-stamped-output-pdfs.md).

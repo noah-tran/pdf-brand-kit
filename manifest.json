@@ -1,7 +1,7 @@
 {
   "id": "pdf-brand-kit",
   "name": "PDF Brand Kit",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "minAppVersion": "1.13.0",
   "description": "Stamp reusable brand kits (logo, colors, header, footer, page numbers, watermark) stored in your vault onto any PDF.",
   "author": "Noah Tran",
