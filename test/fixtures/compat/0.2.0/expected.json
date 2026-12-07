@@ -57,10 +57,10 @@
   },
   "body": "# Sample Kit\n\nBrand notes for people.\n",
   "files": [
+    "assets/letterhead-first.pdf",
+    "assets/letterhead.pdf",
     "assets/logo.png",
     "assets/watermark.png",
-    "assets/letterhead.pdf",
-    "assets/letterhead-first.pdf",
     "blocks/intro.md"
   ],
   "handwritten": {

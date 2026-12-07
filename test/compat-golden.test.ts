@@ -1,6 +1,7 @@
 // ADR-0009, enforcement test 3: golden output per release. The text and image positions of the fixture PDFs stamped
-// with a release's corpus kit were recorded from that release's own stamping code (test/fixtures/compat/<version>/
-// golden.json, never regenerated). The current code puts every item at the same place within 0.5 pt, or the change
+// with a release's corpus kit were recorded from that release's own stamping code by `npm run gen:compat -- <tag>`
+// (scripts/gen-compat-corpus.mjs) into test/fixtures/compat/<version>/golden.json, which is never regenerated after the
+// release. The current code puts every item at the same place within 0.5 pt, or the change
 // needs a CHANGELOG `Fixed` entry that says what moves and a decision to refresh the golden file (ADR-0009, section 2).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
