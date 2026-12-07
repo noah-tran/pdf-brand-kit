@@ -31,3 +31,4 @@ Write an ADR whenever you make a decision that is:
 | [0008](0008-letterhead-pdf-asset-drawn-under-each-page.md) | Letterhead as a PDF asset drawn under each page (release 0.2.0) | Accepted |
 | [0009](0009-data-compatibility-across-plugin-versions.md) | Data compatibility across plugin versions (from release 0.2.1) | Accepted (2026-12-07) |
 | [0010](0010-mark-stamped-output-pdfs.md) | Mark stamped output PDFs (release 0.2.1) | Accepted (2026-12-07) |
+| [0011](0011-mobile-support-from-0-3-0.md) | Mobile support from release 0.3.0 | Proposed |
