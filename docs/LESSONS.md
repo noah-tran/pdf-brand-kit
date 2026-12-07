@@ -17,6 +17,12 @@ A running try-and-fail log recorded during development and **Stage 7 (Post-relea
 
 <!-- Add newest entries at the top -->
 
+### 2026-12-07 — Reading Obsidian toggles in a scripted live test
+
+- **What we tried:** in the 0.2.0 post-release smoke test, set the kit editor's toggles through the debugging protocol and read their state from `input.checked`.
+- **What happened:** `input.checked` did not reflect the toggle, so the first stamp ran without page numbers and without the page 1 header. Synthetic clicks also logged "Blocked call to navigator.vibrate" errors, which come from Obsidian's own haptics, not from the plugin.
+- **What we do now:** read a toggle's state from the `is-enabled` class on its `.checkbox-container`, and leave the `navigator.vibrate` lines out when counting console errors.
+
 ### 2026-12-05 — A template's marked content and graphics state travel into the form unchanged
 
 - **What we tried:** embed the template page and wrap the form's `Do` in our own `/Artifact BMC … EMC` and `q … Q`.
