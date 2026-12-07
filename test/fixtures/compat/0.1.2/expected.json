@@ -1,0 +1,80 @@
+{
+  "writtenBy": "0.1.2",
+  "kitSchema": 1,
+  "kit": {
+    "name": "Sample Kit",
+    "logo": "assets/logo.png",
+    "logo-position": "footer-right",
+    "logo-height-mm": 12,
+    "color-primary": "#0A5C36",
+    "color-secondary": "#444444",
+    "font": "times",
+    "header-left": "Sample Kit",
+    "header-center": "{date}",
+    "header-right": "{file}",
+    "header-size": 11,
+    "header-rule": false,
+    "footer-left": "{title}",
+    "footer-center": "Draft for review",
+    "footer-right": "p. {page}/{pages}",
+    "footer-size": 7,
+    "page-numbers": false,
+    "date-format": "DD.MM.YYYY",
+    "watermark": true,
+    "watermark-text": "SAMPLE",
+    "watermark-opacity": 0.25,
+    "watermark-angle": -30,
+    "watermark-size": 60,
+    "watermark-color": "#CC0000",
+    "band-top-mm": 6,
+    "band-bottom-mm": 7,
+    "band-left-mm": 20,
+    "band-right-mm": 22,
+    "first-page-header": false,
+    "first-page-footer": false,
+    "first-page-number": false
+  },
+  "extra": {
+    "tags": [
+      "brand-kit"
+    ]
+  },
+  "body": "# Sample Kit\n\nBrand notes for people.\n",
+  "files": [
+    "assets/logo.png",
+    "blocks/intro.md"
+  ],
+  "handwritten": {
+    "kit": {
+      "name": "Hand Kit",
+      "color-primary": "#abc",
+      "font": "times",
+      "header-size": 10,
+      "page-numbers": false,
+      "header-left": "Sample, Kit"
+    },
+    "extra": {
+      "x-note": "kept"
+    }
+  },
+  "note": {
+    "applied": [
+      "header-left",
+      "footer-right",
+      "watermark",
+      "page-numbers",
+      "first-page-header"
+    ],
+    "ignored": [
+      "brand-header-size",
+      "brand-foo"
+    ],
+    "values": {
+      "header-left": "Client A",
+      "footer-right": "",
+      "watermark": true,
+      "page-numbers": true,
+      "first-page-header": true
+    }
+  }
+}
