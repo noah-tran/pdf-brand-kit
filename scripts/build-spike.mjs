@@ -2,7 +2,11 @@
 // The spike keeps its own plugin id (pdf-brand-kit-spike), so it never collides with the real plugin.
 import esbuild from 'esbuild';
 import { builtinModules as builtins } from 'node:module';
-import { copyFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+
+// The release license comment, taken from esbuild.config.mjs so it cannot drift.
+const license = /js: '(\/\*[^']*\*\/)'/.exec(readFileSync('esbuild.config.mjs', 'utf8'))?.[1];
+if (!license) throw new Error('build-spike: the license banner was not found in esbuild.config.mjs');
 
 rmSync('dist-spike', { recursive: true, force: true });
 mkdirSync('dist-spike', { recursive: true });
@@ -18,8 +22,9 @@ await esbuild.build({
   treeShaking: true,
   minify: true, // the same as the real release build, so the bundle size and parse cost are realistic
   outfile: 'dist-spike/main.js',
-  // First statement of the bundle: the spike measures how long the module takes to evaluate.
-  banner: { js: 'globalThis.__pdbkSpikeT0=performance.now();' },
+  // The release license comment, then "use strict" (a directive must come before any other statement, so the bundle
+  // stays strict mode), then the timing statement: the spike measures how long the module takes to evaluate.
+  banner: { js: `${license}\n"use strict";globalThis.__pdbkSpikeT0=performance.now();` },
 });
 
 copyFileSync('spike/manifest.json', 'dist-spike/manifest.json');

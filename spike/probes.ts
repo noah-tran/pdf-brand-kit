@@ -1,4 +1,6 @@
 // The spike probes. They call the real functions of the plugin (core, stamp service, pdf-preview, dialogs).
+// Deliberate, spike-only exception to project rule 7 (pdf.js only via src/obsidian/pdf-preview.ts): probe b1 calls
+// Obsidian's loadPdfJs() directly, to time it and read the pdf.js version. Product code must not do this.
 import { Notice, Platform, apiVersion, loadPdfJs } from 'obsidian';
 import type { App, Modal, TFile } from 'obsidian';
 import {
@@ -12,14 +14,13 @@ import {
 import type { Kit, PreflightResult } from '../src/core';
 import type BrandKitPlugin from '../src/obsidian/main';
 import { KitEditorModal } from '../src/obsidian/kit-editor-modal';
-import { PREVIEW_MAX_BYTES, openPreviewDocument } from '../src/obsidian/pdf-preview';
+import { PREVIEW_MAX_BYTES, extractTextBoxes, openPreviewDocument } from '../src/obsidian/pdf-preview';
 import { StampModal } from '../src/obsidian/stamp-modal';
 import {
   needsOverlapCheck,
   overlapWarnings,
   prepareStamp,
   readPdf,
-  readTextBoxes,
   runStamp,
   scanNote,
   writeNewOutput,
@@ -48,7 +49,7 @@ export interface SpikeCtx {
 
 // ------------------------------------------------------------------------------------------ sample kit
 
-/** A sample kit that switches every drawing feature on: header, footer, page numbers, logo, watermark, cover. */
+/** A sample kit that switches every drawing feature on: header, footer, page numbers, logo, watermark, cover, shrink. */
 function spikeKit(): Kit {
   return {
     ...DEFAULT_KIT,
@@ -68,6 +69,7 @@ function spikeKit(): Kit {
     'cover-title': '{title}',
     'cover-subtitle': 'Sample cover page',
     'cover-date': '{date}',
+    'shrink-content': true,
   };
 }
 
@@ -117,8 +119,12 @@ export async function writeVault(app: App, path: string, bytes: Uint8Array): Pro
   return app.vault.createBinary(path, toArrayBuffer(bytes));
 }
 
+/** Deletes a file through the vault API, so the vault index stays in step (no false "File already exists"). */
 async function removeIfExists(app: App, path: string): Promise<void> {
-  if (await app.vault.adapter.exists(path)) await app.vault.adapter.remove(path);
+  const file = app.vault.getFileByPath(path);
+  if (file) await app.vault.delete(file, true);
+  // A file the index does not know yet (just synced) is removed on disk.
+  else if (await app.vault.adapter.exists(path)) await app.vault.adapter.remove(path);
 }
 
 // --------------------------------------------------------------------------------------- a: environment
@@ -178,6 +184,24 @@ async function environment(ctx: SpikeCtx): Promise<ProbeOut> {
   // Memory.
   const m = memSnap();
   add('performance.memory', memAvailable() ? `used ${mb(m.used ?? 0)} MB, total ${mb(m.total ?? 0)} MB, limit ${mb(m.limit ?? 0)} MB` : 'not available');
+  add(
+    'heap numbers: limits',
+    'performance.memory covers only the main-thread JS heap (not the pdf.js worker, canvas bitmaps, and possibly not ArrayBuffers). Without site isolation Chromium rounds the values and refreshes them rarely (likely in Android WebView). The 20 ms sampler misses peaks inside synchronous pdf-lib work. Treat heap numbers as indications only.',
+  );
+  if (memAvailable()) {
+    // Freeze check: allocate about 20 MB of JS objects and see whether the reading moves.
+    const before = memSnap().used ?? 0;
+    const junk: { n: number; s: string }[] = [];
+    for (let i = 0; i < 250_000; i++) junk.push({ n: i, s: `item ${i}` });
+    await sleep(50);
+    const after = memSnap().used ?? 0;
+    add(
+      'performance.memory freeze check',
+      after === before
+        ? `performance.memory looks frozen (${mb(before)} MB before and after allocating about 20 MB of objects, ${junk.length} items)`
+        : `changes with allocation (${mb(before)} -> ${mb(after)} MB after allocating about 20 MB of objects, ${junk.length} items)`,
+    );
+  }
   const measure = perf['measureUserAgentSpecificMemory'];
   if (typeof measure !== 'function') add('measureUserAgentSpecificMemory', 'not available');
   else if (!window.crossOriginIsolated) add('measureUserAgentSpecificMemory', 'API exists but is not allowed (page is not cross-origin isolated)');
@@ -206,17 +230,27 @@ async function environment(ctx: SpikeCtx): Promise<ProbeOut> {
   }
   add('main.js size', bundle);
   const t0 = TIMING.t0;
-  add('startup: module evaluation (first line of main.js to end of imports)', t0 !== undefined ? `${(TIMING.evalEnd - t0).toFixed(1)} ms` : 'not measured');
-  add('startup: onload() duration', `${(TIMING.onloadEnd - TIMING.onloadStart).toFixed(2)} ms`);
+  add(
+    'startup: module evaluation of the whole real bundle (first line of main.js to end of imports; EXCLUDES reading, parsing and compiling main.js)',
+    t0 !== undefined ? `${(TIMING.evalEnd - t0).toFixed(1)} ms` : 'not measured',
+  );
+  add(
+    "startup: the spike's own onload() (3 addCommand calls only; NOT the real plugin's onload, which also loads settings, builds the kit store, starts a vault watcher and registers about 10 commands and a settings tab)",
+    `${(TIMING.onloadEnd - TIMING.onloadStart).toFixed(2)} ms`,
+  );
   add('startup: performance.now() at bundle start / onload start / onload end', `${t0?.toFixed(0)} / ${TIMING.onloadStart.toFixed(0)} / ${TIMING.onloadEnd.toFixed(0)} ms since page load`);
 
   const bad = lines.filter((l) => l.includes('MISSING') || l.includes('FAILED'));
   return { detail: bad.length > 0 ? `PROBLEMS: ${bad.join(' ; ')}` : 'see the lines below', lines };
 }
 
-function canvasLimits(): ProbeOut {
+/** Squares of these sides are drawn. The small ones run early; the big ones run last (they can kill a low-memory phone). */
+const CANVAS_SIDES_EARLY = [2048, 3000, 4096, 5000];
+const CANVAS_SIDES_LATE = [8192, 11000];
+
+function canvasLimits(sides: number[]): ProbeOut {
   const out: string[] = [];
-  for (const side of [2048, 3000, 4096, 5000, 8192, 11000]) {
+  for (const side of sides) {
     const canvas = document.createElement('canvas');
     try {
       canvas.width = side;
@@ -241,29 +275,38 @@ function canvasLimits(): ProbeOut {
 
 // ------------------------------------------------------------------------------------------ b: pdf.js
 
+/** Renders page index 0 (the cover of a stamped file) and page index 1 (an image page) and reports each. */
 async function renderFirstPage(bytes: Uint8Array): Promise<string> {
   const doc = await openPreviewDocument(bytes);
   try {
     const host = document.body.createDiv();
     host.hide();
     try {
-      await doc.render(0, host);
-      const canvas = host.querySelector('canvas');
-      if (!canvas) return `${doc.pageCount} pages, NO canvas was drawn`;
-      const g = canvas.getContext('2d');
-      let dark = 0;
-      let samples = 0;
-      if (g) {
-        // Sample the bitmap: a page that came out all white would still "succeed" with a broken pdf.js.
-        const w = canvas.width;
-        const h = canvas.height;
-        const data = g.getImageData(0, 0, w, h).data;
-        for (let i = 0; i < data.length; i += 4 * 97) {
-          samples++;
-          if ((data[i] ?? 255) < 200) dark++;
+      const parts: string[] = [`${doc.pageCount} pages`];
+      for (const index of [0, 1]) {
+        if (index >= doc.pageCount) break;
+        const t0 = performance.now();
+        await doc.render(index, host);
+        const ms = performance.now() - t0;
+        const canvas = host.querySelector('canvas');
+        if (!canvas) {
+          parts.push(`page index ${index}: NO canvas was drawn`);
+          continue;
         }
+        const g = canvas.getContext('2d');
+        let dark = 0;
+        let samples = 0;
+        if (g) {
+          // Sample the bitmap: a page that came out all white would still "succeed" with a broken pdf.js.
+          const data = g.getImageData(0, 0, canvas.width, canvas.height).data;
+          for (let i = 0; i < data.length; i += 4 * 97) {
+            samples++;
+            if ((data[i] ?? 255) < 200) dark++;
+          }
+        }
+        parts.push(`page index ${index}: canvas ${canvas.width}x${canvas.height}, ${ms.toFixed(0)} ms, dark samples ${dark}/${samples}${dark === 0 ? ' (BLANK?)' : ''}`);
       }
-      return `${doc.pageCount} pages, canvas ${canvas.width}x${canvas.height}, dark samples ${dark}/${samples}${dark === 0 ? ' (BLANK?)' : ''}`;
+      return parts.join('; ');
     } finally {
       host.remove();
     }
@@ -370,19 +413,19 @@ async function runCase(ctx: SpikeCtx, c: Case): Promise<void> {
   // The overlap check the stamp dialog runs (pdf.js text boxes + the core band check), 10 s budget as in the dialog.
   await run.probe(`${tag}: overlap check (pdf.js text, real budget)`, async () => {
     if (!needsOverlapCheck(prepared, pre.pageCount)) return 'not needed';
-    const scan = await readTextBoxes(input);
-    if (!scan) return 'pdf.js could not read the text (the dialog would skip the check)';
+    // extractTextBoxes directly (not readTextBoxes, which swallows the error): a pdf.js failure is recorded.
+    const scan = await extractTextBoxes(input);
     const warnings = overlapWarnings(prepared, scan);
     return `checked ${scan.checked} of ${scan.total} pages, stopped by ${scan.stoppedBy}, warnings ${warnings.length}${scanNote(scan) ? ` (${scanNote(scan)})` : ''}`;
   });
 
-  // The dialog previews the stamped result unless it is above PREVIEW_MAX_BYTES; the spike renders it anyway,
-  // to learn whether that limit could be raised on mobile.
-  const beyond = output.length > PREVIEW_MAX_BYTES;
-  await run.probe(
-    `${tag}: preview of the stamped result (pdf.js render, page 1${beyond ? `; forced, the dialog skips files above ${mb(PREVIEW_MAX_BYTES)} MB` : ''})`,
-    () => renderFirstPage(output),
-  );
+  // The dialog previews the stamped result unless it is above PREVIEW_MAX_BYTES. A larger result is rendered only
+  // in the forced pass after every case (`forcedPreviews`), so a crash there cannot hide the later cases.
+  if (output.length > PREVIEW_MAX_BYTES) {
+    await run.append(`- SKIPPED | ${tag}: preview | above the dialog's limit of ${mb(PREVIEW_MAX_BYTES)} MB; see the forced pass at the end`);
+  } else {
+    await run.probe(`${tag}: preview of the stamped result (pdf.js render, page indexes 0 and 1)`, () => renderFirstPage(output));
+  }
 
   if (c.encrypt) {
     const holder: { protectedBytes?: Uint8Array } = {};
@@ -405,6 +448,20 @@ async function runCase(ctx: SpikeCtx, c: Case): Promise<void> {
   await sleep(300); // let the garbage collector see the dropped buffers before the next, larger case
 }
 
+/** Not a product step: renders the stamped results the dialog would not preview (above its size limit), largest last. */
+async function forcedPreviews(ctx: SpikeCtx, ran: Case[]): Promise<void> {
+  const { app } = ctx.plugin;
+  for (const c of ran) {
+    const path = `${SPIKE_FOLDER}/out-${slug(c.label)} (branded).pdf`;
+    const file = app.vault.getFileByPath(path);
+    if (!file || file.stat.size <= PREVIEW_MAX_BYTES) continue;
+    await ctx.run.probe(
+      `x forced preview of ${c.label} output (NOT A PRODUCT STEP: the dialog skips files above ${mb(PREVIEW_MAX_BYTES)} MB; pdf.js render of page indexes 0 and 1)`,
+      async () => renderFirstPage(await readPdf(app, file)),
+    );
+  }
+}
+
 // -------------------------------------------------------------------------------------------- the run
 
 function describeModal(modal: Modal): string {
@@ -421,8 +478,23 @@ function describeModal(modal: Modal): string {
   ].join(', ');
 }
 
-/** Opens a dialog, lets its async start-up finish, records, then waits for the owner to close it. */
-async function dialogProbe(ctx: SpikeCtx, name: string, make: () => Modal, settleMs: number): Promise<void> {
+const READY_TIMEOUT_MS = 30_000;
+
+/** Polls every 100 ms until `ready()` is true or the timeout passes. */
+async function waitUntil(ready: () => boolean): Promise<{ ok: boolean; ms: number }> {
+  const t0 = performance.now();
+  while (!ready()) {
+    if (performance.now() - t0 > READY_TIMEOUT_MS) return { ok: false, ms: performance.now() - t0 };
+    await sleep(100);
+  }
+  return { ok: true, ms: performance.now() - t0 };
+}
+
+/**
+ * Opens a dialog, waits until `ready` says it has loaded (polled every 100 ms, at most 30 s), records, then waits
+ * for the owner to close it. The probe's duration is the open plus the wait, not the time the owner looks at it.
+ */
+async function dialogProbe(ctx: SpikeCtx, name: string, make: () => Modal, ready: (modal: Modal) => boolean, readyWhat: string): Promise<void> {
   let closed: Promise<void> | null = null;
   await ctx.run.probe(
     name,
@@ -432,8 +504,9 @@ async function dialogProbe(ctx: SpikeCtx, name: string, make: () => Modal, settl
       closed = whenClosed(modal);
       modal.open();
       const openMs = performance.now() - t0;
-      await sleep(settleMs);
-      return `open() took ${openMs.toFixed(0)} ms and did not throw; after ${settleMs} ms: ${describeModal(modal)}`;
+      const waited = await waitUntil(() => ready(modal));
+      await sleep(300); // one more beat for the layout to settle before it is measured
+      return `open() took ${openMs.toFixed(0)} ms and did not throw; ${readyWhat} ${waited.ok ? `after ${waited.ms.toFixed(0)} ms` : `NOT reached within ${READY_TIMEOUT_MS} ms (TIMED OUT)`}; ${describeModal(modal)}`;
     },
     { quiet: true },
   );
@@ -448,7 +521,7 @@ export async function runAll(ctx: SpikeCtx): Promise<void> {
   const app = plugin.app;
 
   await run.probe('a1 environment', () => environment(ctx));
-  await run.probe('a2 canvas size limits', async () => canvasLimits());
+  await run.probe('a2 canvas size limits (small squares; the big ones run at the end)', async () => canvasLimits(CANVAS_SIDES_EARLY));
 
   // Kit and a small test PDF the dialogs need.
   const kitOk = await run.probe('setup: create the sample kit through the real kit store', async () => {
@@ -477,8 +550,8 @@ export async function runAll(ctx: SpikeCtx): Promise<void> {
         const bytes = await readPdf(app, file);
         const pre = await preflight(bytes);
         const prepared = await prepare(ctx, file, pre);
-        const scan = await readTextBoxes(bytes);
-        if (!scan) return 'pdf.js could not read the text';
+        // extractTextBoxes directly (not readTextBoxes, which swallows the error): a pdf.js failure is recorded.
+        const scan = await extractTextBoxes(bytes);
         const items = scan.pages.reduce((n, p) => n + p.items.length, 0);
         const direct = findBandOverlaps(prepared.kit, scan.pages, { totalPages: scan.total });
         return `checked ${scan.checked} of ${scan.total} pages, stopped by ${scan.stoppedBy}, ${items} text boxes, overlap warnings ${direct.length}`;
@@ -496,7 +569,9 @@ export async function runAll(ctx: SpikeCtx): Promise<void> {
       await closed;
       const p = modal.pick;
       if (p.outcome === 'file') {
-        return `FILE ARRIVED: name "${p.name}", ${p.size} bytes, type "${p.type}"${p.readMs !== undefined ? `, read into memory in ${p.readMs.toFixed(0)} ms` : ''}${p.readError ? `, read failed: ${p.readError}` : ''}`;
+        // Only facts about the file, never its name (a device file name can hold private data).
+        const read = p.tooLarge ? ', too large, not read' : p.readMs !== undefined ? `, read into memory in ${p.readMs.toFixed(0)} ms` : '';
+        return `FILE ARRIVED: name length ${p.nameLength}, ends in .pdf ${p.endsWithPdf}, ${p.size} bytes, type "${p.type}"${read}${p.readError ? `, read failed: ${p.readError}` : ''}`;
       }
       return p.outcome === 'cancelled' ? 'NO FILE: the picker was cancelled' : 'NO FILE: nothing was chosen before the dialog was closed';
     },
@@ -505,13 +580,26 @@ export async function runAll(ctx: SpikeCtx): Promise<void> {
 
   // e: dialogs on a small screen (the owner looks at them by eye)
   if (kitOk) {
-    await dialogProbe(ctx, 'e1 kit editor opens (screen size: look at it, then close it)', () => new KitEditorModal(plugin, SPIKE_KIT_ID), 1500);
+    await dialogProbe(
+      ctx,
+      'e1 kit editor opens (screen size: look at it, then close it)',
+      () => new KitEditorModal(plugin, SPIKE_KIT_ID),
+      (modal) => modal.contentEl.querySelectorAll('button').length > 0,
+      'its buttons existed',
+    );
     if (testFile) {
-      await dialogProbe(ctx, 'e2 stamp dialog opens on the test PDF (look at it, then close it)', () => new StampModal(plugin, { kind: 'vault', file: testFile }), 3500);
+      await dialogProbe(
+        ctx,
+        'e2 stamp dialog opens on the test PDF (look at it, then close it)',
+        () => new StampModal(plugin, { kind: 'vault', file: testFile }),
+        (modal) => modal.contentEl.querySelector('canvas, .pdf-brand-kit-error') !== null,
+        'a preview canvas or an error text appeared',
+      );
     }
   }
 
   // c: the stamp pipeline, smallest first, largest last
+  const ran: Case[] = [];
   for (const c of CASES) {
     if (c.mb > ctx.maxMB) {
       await run.append(`- SKIPPED | c ${c.label} | above the ${ctx.maxMB} MB limit of this run`);
@@ -522,12 +610,29 @@ export async function runAll(ctx: SpikeCtx): Promise<void> {
       continue;
     }
     await runCase(ctx, c);
+    ran.push(c);
+  }
+
+  // Not product steps, last on purpose: they can use a lot of memory and kill a low-memory device.
+  await forcedPreviews(ctx, ran);
+  if (Number.isFinite(ctx.maxMB)) {
+    await run.append('- SKIPPED | a2 canvas size limits, big squares (8192, 11000) | not run in the "skip over 10 MB" variant');
+  } else {
+    await run.probe('a2 canvas size limits, big squares (NOT A PRODUCT STEP; last on purpose)', async () => canvasLimits(CANVAS_SIDES_LATE));
   }
 }
 
+/** Deletes the whole spike-pdfs folder (test PDFs, outputs and the sample kit) through the vault API, permanently. */
 export async function deleteSpikeFiles(app: App): Promise<number> {
-  if (!(await app.vault.adapter.exists(SPIKE_FOLDER))) return 0;
-  const listing = await app.vault.adapter.list(SPIKE_FOLDER);
-  await app.vault.adapter.rmdir(SPIKE_FOLDER, true);
-  return listing.files.length;
+  const folder = app.vault.getFolderByPath(SPIKE_FOLDER);
+  if (!folder) {
+    // Not in the index (for example just synced): remove it on disk.
+    if (!(await app.vault.adapter.exists(SPIKE_FOLDER))) return 0;
+    const listing = await app.vault.adapter.list(SPIKE_FOLDER);
+    await app.vault.adapter.rmdir(SPIKE_FOLDER, true);
+    return listing.files.length;
+  }
+  const count = app.vault.getFiles().filter((f) => f.path.startsWith(`${SPIKE_FOLDER}/`)).length;
+  await app.vault.delete(folder, true);
+  return count;
 }
