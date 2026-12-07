@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
+import { extractTagSource } from './lib/tag-source.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -50,9 +51,7 @@ const kitSchema = Number(frontmatter['brand-kit-schema']);
 /** Loads `parseKit` and the schema number of a release tag, from the tag's own source. */
 function loadTag(tag, scratch) {
   const dir = join(scratch, tag);
-  execFileSync('tar', ['-x', '-C', dir], {
-    input: execFileSync('git', ['archive', '--format=tar', tag, 'src/core'], { cwd: root, maxBuffer: 1 << 28 }),
-  });
+  extractTagSource(tag, dir);
   const outfile = join(scratch, `${tag}.cjs`);
   buildSync({
     stdin: { contents: "export * from './kit-schema';", resolveDir: join(dir, 'src', 'core'), loader: 'ts' },
