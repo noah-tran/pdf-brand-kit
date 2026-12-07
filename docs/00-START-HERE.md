@@ -88,7 +88,7 @@ To turn it off, delete the text between `<!-- model-routing:start -->` and `<!--
 ├── .github/
 │   ├── ISSUE_TEMPLATE/
 │   └── workflows/
-│       ├── ci.yml              # Plugin lint/test/build job and docs lint
+│       ├── ci.yml              # Docs lint; plugin lint/test/build (Linux); unit tests on Windows and macOS
 │       └── release.yml         # Tag push: lint/test/build, version checks, attest and publish the GitHub release
 └── scripts/
     ├── check-no-network.mjs    # Network guard: fails the build if main.js contains a network API

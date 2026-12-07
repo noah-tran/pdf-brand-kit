@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The stamp dialog's **Output name** field uses the whole row, and a line under it shows the complete file name, so a long name is never cut off.
+- The README screenshots show the 0.2.0 stamp dialog with a cover, a letterhead page, the overlap warning and the password step.
+- CI runs the unit tests on Windows and macOS as well as Linux. The bug report form lists iOS, iPadOS and Android.
+
+### Fixed
+
+- In the kit editor, **Save** no longer stays disabled when a step after saving fails (for example making the kit the default). The editor shows what failed and Save works again.
+
 ## [0.2.0] - 2026-12-06
 
 Minor release: content shrink, password-protected PDFs, signed PDFs, image watermark, letterhead, cover page, multi-page preview and a full overlap check. Kit schema 2; schema 1 kits are migrated. Desktop only, Obsidian 1.13.0 or later.
