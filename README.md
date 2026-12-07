@@ -143,7 +143,7 @@ These keys can be overridden:
 
 File paths (the logo, the watermark image and the letterhead PDFs) and all other kit values cannot be overridden from a note.
 
-The stamp dialog shows which kit was chosen and how many overrides were applied.
+The stamp dialog shows which kit was chosen and how many overrides were applied. It also lists any `brand-` properties of the note that this version does not use.
 
 ## Making room (content shrink)
 
@@ -330,6 +330,14 @@ Fields the importer does not convert, such as cover page, table of contents, bod
 - **Offer to stamp new PDFs:** show a notice with a Stamp button when a PDF is created in the vault.
 - **Allow overwriting the original:** adds an **Overwrite original** switch to the stamp dialog. The original is replaced. A temporary `.brandkit-backup` copy of the original is kept only until the write has succeeded, then moved to the trash, following Obsidian's **Deleted files** setting. The switch is disabled for signed and password-protected PDFs, which are always stamped to a new file.
 
+## Compatibility
+
+Kits, `.brandkit.json` packages and note properties written by any released version are read by later versions and migrated in memory; nothing is written back until you save.
+
+- A version of the plugin opens a kit made with a newer version read-only, and can still stamp with it. Update the plugin on every device that uses the vault, so that you can edit such a kit.
+- **Duplicate** and **Export** copy a kit made with a newer version as it is written. **Import** refuses a kit package made with a newer version.
+- Older versions ignore `brand-*` properties they do not know. New overridable properties are always named `brand-` followed by the kit key.
+
 ## Limitations
 
 - **No Unicode fonts.** Text uses the standard PDF fonts (Helvetica, Times, Courier) with Western European characters (Windows-1252, "WinAnsi": Latin letters with accents, €, curly quotes, dashes). Any other character, such as Cyrillic, Greek, CJK, Thai, Arabic or Vietnamese letters outside that set, is replaced with `?`, and the stamp dialog shows a warning. Custom fonts are not supported. This applies to the cover page too.
@@ -363,6 +371,7 @@ Fields the importer does not convert, such as cover page, table of contents, bod
 - **Files outside the vault (desktop only).** **Stamp a PDF from disk…** reads a PDF that you pick with a file picker from anywhere on your computer, and the stamped copy is written into a vault folder you choose. The same picker is used to import a logo, a watermark image, a letterhead PDF, a Rhino theme file or a kit file from disk. Nothing outside the vault is written or changed.
 - **Files inside the vault.** Stamping writes a new PDF next to the original. With **Allow overwriting the original** on, the original is replaced and a temporary `.brandkit-backup` copy of the original is kept only until the write has succeeded, then moved to the trash, following Obsidian's **Deleted files** setting. Kit export writes a `.brandkit.json` file to the vault root. Picking a logo, watermark image or letterhead copies it into the kit's `assets/` folder. When the kit editor closes, a copy that the saved kit does not use (the editor was cancelled, or another file was picked) is moved to the trash, following Obsidian's **Deleted files** setting; so is a letterhead pick that was rejected, at once. A file that was already in `assets/` is never removed.
 - **Passwords.** The password of a protected PDF is used in memory for one stamp. It is not saved and not written to any file, and it is forgotten when the stamp dialog closes. The unlocked copy of the PDF is also kept only in memory.
+- **A mark in stamped PDFs.** From 0.2.1, every page the plugin stamps, and the cover it adds, carries an invisible mark in the page content (`/PDBK_Stamp`), so that a later version can recognize pages it has already stamped. The mark only says that the page was stamped with this plugin and whether it is the cover. It contains no kit name, file name, folder, date, plugin version or anything else from your vault, and the PDF's document properties are not changed. Tools that rebuild a PDF may remove the mark.
 - **Hidden vault files.** The Rhino theme import reads `.obsidian/rhino-pdf-themes.json` in your own vault if it exists. It can also read a theme file that you pick from disk.
 
 ## Third-party software

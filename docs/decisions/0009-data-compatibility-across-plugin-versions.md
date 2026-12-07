@@ -165,6 +165,7 @@ Answered by the owner on 2026-12-07.
 2. **Show ignored `brand-*` properties in the stamp dialog from 0.2.1?** Recommendation: yes, one line under "Using 'Client A' from note properties (2 overrides)", naming the properties this version does not use. It is the only way an older device can tell the user that a newer override was skipped. **Answer: yes, one line.**
 3. **Duplicate and Export of a read-only kit: copy as written, or refuse?** Recommendation: copy as written. The user keeps both actions, and the copy or package is exactly as good as the original for a newer plugin. **Answer: copy as written.**
 4. **May a new surface (the 0.4.0 dossier note format) first ship as "experimental"?** Option A: the format may change in the next minor release without a migration, behind a visible "experimental" label in the UI and the README. Option B: the label covers behavior and UI only; the data format is versioned from its first release and migrated like kits. Recommendation: B, because the promise covers data from any released version and A would make 0.4.0 dossiers the one exception; the cost of B is one version key and a migration table from the start. **Answer: option B. The 0.4.0 dossier note format is versioned and migrated like kits from its first release; there is no "experimental" exemption.**
+
 ## Follow-up doc changes
 
 Approved by the owner on 2026-12-07 (these docs are `Approved`, so each edit is recorded in the doc's change log):

@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
-Last updated: 2026-12-05
-Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10), approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 plan, unchanged.
+Last updated: 2026-12-07
+Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10), approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 plan, unchanged. 2026-12-07 added §4 "Release 0.2.1" (milestone M11); the former §4 "Done when" is now §5; approved by the owner on 2026-12-07.
 
 # Implementation Plan — Brand Kit
 
@@ -552,7 +552,84 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
   - [ ] Version 0.2.0 everywhere, with `minAppVersion` 1.13.0 (from the other branch); CHANGELOG entries moved under `[0.2.0]`; CI green; the RELEASE.md checklist followed.
 - **Verification:** `docs/RELEASE.md` checklist
 
-## 4. Done when
+## 4. Release 0.2.1
+
+Approved by the owner on 2026-12-07 with [ADR-0009](decisions/0009-data-compatibility-across-plugin-versions.md) and [ADR-0010](decisions/0010-mark-stamped-output-pdfs.md); scope and decisions are in [PRD §6](PRD.md#6-release-021-and-the-road-to-100) (F25, F26, D30 to D32). 0.2.1 changes no kit schema. Tiers as in §3. Every task is `fast-worker`, because the ADRs hold the exact design, except task 11.7.
+
+| Milestone | Goal | Ships |
+| --- | --- | --- |
+| M11 | Data compatibility and the stamp mark | F25, F26 |
+
+### M11: Data compatibility and the stamp mark
+
+#### Task 11.1: Stamp mark
+
+- **Tier:** `fast-worker`
+- **Depends on:** none
+- **Scope / files:** `src/core/stamp-mark.ts` (new), `src/core/stamp.ts`, `src/core/cover.ts`, `test/stamp-artifact.test.ts`, a new stamp-mark test
+- **Acceptance criteria:**
+  - [ ] `writeStampMark(page, role)` writes `/Artifact << /PDBK_Stamp << /V 1 /Role /Page >> >> BDC` and `EMC` (`/Cover` on a cover) from constants only; `stampPdf` calls it for each page after `applyShrink` and the letterhead `under` block and before `drawLetterheadOver`; `createCoverPage` calls it right after it sets the page boxes.
+  - [ ] The six checks of [TESTING-GUIDE §2.2](TESTING-GUIDE.md#22-core-tests-in-detail) "Mark check" pass, and a file stamped by 0.2.1 is kept for the release corpus (task 11.5).
+- **Verification:** `npm test -- stamp cover`
+
+#### Task 11.2: Schema manifest
+
+- **Tier:** `fast-worker`
+- **Depends on:** none
+- **Scope / files:** `src/core/kit-schema.ts`, `test/kit-schema.test.ts`, `test/fixtures/compat/schema-<n>.json`
+- **Acceptance criteria:**
+  - [ ] `kitSchemaManifest()` (or the tables `RANGES` and `PATH_EXTENSIONS`) is exported; the manifest test equals the file for `KIT_SCHEMA_VERSION` and requires each schema's manifest to extend the one before.
+- **Verification:** `npm test -- kit-schema`
+
+#### Task 11.3: Writers keep kits they cannot read
+
+- **Tier:** `fast-worker`
+- **Depends on:** none
+- **Scope / files:** `src/obsidian/vault-kit-store.ts` (`duplicate`, `LoadedKit`), `src/obsidian/kit-sharing.ts` (`exportKitFlow`, `importKitFlow`, `importErrorMessage`), `src/core/kit-package.ts` (`unpackKit`), tests
+- **Acceptance criteria:**
+  - [ ] Duplicate and Export of a read-only kit write the frontmatter as read, changing only `name`; Import refuses a package whose `formatVersion`, `kitSchema` or kit `brand-kit-schema` is newer, with "This kit was made with a newer version of the plugin."
+  - [ ] "Writers never default" test of [TESTING-GUIDE §2.2](TESTING-GUIDE.md#22-core-tests-in-detail) passes.
+- **Verification:** `npm test -- kit-package kit-sharing`
+
+#### Task 11.4: Notices for read-only kits and ignored properties
+
+- **Tier:** `fast-worker`
+- **Depends on:** none
+- **Scope / files:** `src/obsidian/kit-editor-modal.ts`, `src/obsidian/stamp-modal.ts`, tests
+- **Acceptance criteria:**
+  - [ ] For a read-only kit, the parse-issue notice of the kit editor does not invite a save; it says that those values are kept in `kit.md`.
+  - [ ] The stamp dialog shows one line under "Using '<kit>' from note properties (N overrides)" that names the `brand-*` properties this version does not use (`applyNoteOverrides` already returns them).
+- **Verification:** `npm test`
+
+#### Task 11.5: Release corpus, golden output and skew check
+
+- **Tier:** `fast-worker`
+- **Depends on:** 11.1, 11.2
+- **Scope / files:** `test/fixtures/compat/<version>/` (0.1.0, 0.1.1, 0.1.2, 0.2.0, backfilled from their tags, and 0.2.1), a script in `scripts/`, `test/stamp-snapshot.test.ts` and the new compatibility tests
+- **Acceptance criteria:**
+  - [ ] HEAD reads every corpus kit and package with no `FieldError`, applies the overrides, and matches the golden positions within 0.5 pt; the skew script passes against every earlier tag.
+- **Verification:** `npm test`, then the skew script
+
+#### Task 11.6: Documents
+
+- **Tier:** `fast-worker`
+- **Depends on:** 11.1 to 11.5
+- **Scope / files:** `CHANGELOG.md` (`[Unreleased]`), `README.md` where the shipped behavior differs from the text already added
+- **Acceptance criteria:**
+  - [ ] CHANGELOG lists the mark, the compatibility rules and the kit-editor and stamp-dialog changes; the README matches the code.
+- **Verification:** `npx -y markdownlint-cli2 "**/*.md" "#.git/**" "#node_modules/**"`
+
+#### Task 11.7: Release 0.2.1
+
+- **Tier:** `fast-worker` and `user`
+- **Depends on:** 11.1 to 11.6
+- **Scope / files:** `manifest.json`, `package.json`, `versions.json`, `CHANGELOG.md`, `docs/RELEASE.md` checklist, `docs/TESTING-GUIDE.md` §2.4 (U1) and §3.5
+- **Acceptance criteria:**
+  - [ ] The one-vault upgrade check U1 passes with a vault made with 0.1.2, and the manual checklist passes on Windows and macOS.
+  - [ ] Version 0.2.1 everywhere; CHANGELOG entries moved under `[0.2.1]`; CI green; the RELEASE.md checklist followed.
+- **Verification:** `docs/RELEASE.md` checklist
+
+## 5. Done when
 
 - [x] Every PRD feature is covered by at least one task.
 - [x] Every task has scope, acceptance criteria and a verification step.
@@ -560,3 +637,4 @@ Tier column follows the model routing section of [AGENTS.md](../AGENTS.md) (`orc
 - [x] Header `Status` is set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
 - [x] 0.2.0: every scope item F14 to F24 has at least one task; every task has a tier.
 - [x] 0.2.0: §3 approved by the owner.
+- [x] 0.2.1: §4 approved by the owner on 2026-12-07; every scope item F25 and F26 has at least one task; every task has a tier.

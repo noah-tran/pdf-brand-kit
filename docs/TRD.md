@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
-Last updated: 2026-12-06
-Change log: 2026-12-05 added §5 "Release 0.2.0 design", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 design, changed only where the 2026-12-06 entry below says. 2026-12-05 §5.5.4 and §5.7 updated for owner decisions D27 to D29 (signature strings encrypted, owner password detected, permissions per feature) after the 8.14 security review. 2026-12-06 (owner-approved) §2.4 (a pointer to §5.6), §3 (the `@cantoo/pdf-lib` row), §5.1, §5.2, §5.5.3, §5.5.4, §5.5.8, §5.5.9, §5.5.11, §5.6, §5.7, §5.9, §5.10 and the new §5.11 updated to match the shipped 0.2.0 code: the letterhead is a Form XObject built by hand from sanitized template content, with limits; the full warning codes and core contracts; library bugs and workaround C, canaries 4 and 5; the /Perms check; D28 restated; performance tests as implemented; known limits. 2026-12-06 (owner-approved, later) §2.4 (a pointer to `removeAsset`), §5.2, the new §5.5.12 and §5.5.13, §5.6 and §5.8 updated to match the shipped code: the `band-fit` warning, the `copyProtection` and `resultNoticeText` contracts, the kit editor's cleanup of unused file copies (`assetsToRemove`, `KitStore.removeAsset`).
+Last updated: 2026-12-07
+Change log: 2026-12-05 added §5 "Release 0.2.0 design", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 design, changed only where the 2026-12-06 entry below says. 2026-12-05 §5.5.4 and §5.7 updated for owner decisions D27 to D29 (signature strings encrypted, owner password detected, permissions per feature) after the 8.14 security review. 2026-12-06 (owner-approved) §2.4 (a pointer to §5.6), §3 (the `@cantoo/pdf-lib` row), §5.1, §5.2, §5.5.3, §5.5.4, §5.5.8, §5.5.9, §5.5.11, §5.6, §5.7, §5.9, §5.10 and the new §5.11 updated to match the shipped 0.2.0 code: the letterhead is a Form XObject built by hand from sanitized template content, with limits; the full warning codes and core contracts; library bugs and workaround C, canaries 4 and 5; the /Perms check; D28 restated; performance tests as implemented; known limits. 2026-12-06 (owner-approved, later) §2.4 (a pointer to `removeAsset`), §5.2, the new §5.5.12 and §5.5.13, §5.6 and §5.8 updated to match the shipped code: the `band-fit` warning, the `copyProtection` and `resultNoticeText` contracts, the kit editor's cleanup of unused file copies (`assetsToRemove`, `KitStore.removeAsset`). 2026-12-07 added §2.7 "Compatibility across versions" and updated §2.3 (kit rules, per-note properties, placeholders, single-file kit, plugin settings), §2.4 (stamping behaviour), §5.4, §5.5.9, §5.5.11, §5.8 and §5.11 for ADR-0009 (data compatibility across versions) and ADR-0010 (the stamp mark), approved by the owner on 2026-12-07.
 
 # Technical Requirements Document (TRD) — Brand Kit
 
@@ -136,7 +136,8 @@ Content blocks live in `blocks/`.
 
 Rules:
 
-- `brand-kit-schema` is an integer. Load: if lower than current, run migrations in order in memory; write back only on save. If higher than current: open read-only with a warning.
+- `brand-kit-schema` is an integer. Load: if lower than current, run migrations in order in memory; write back only on save. If higher than current: open read-only with a warning. Every kit change (a new key, enum value or path extension, a widened range, a new meaning) raises it by one and registers a migration step (ADR-0009). Nothing writes a kit with a higher schema: Duplicate and Export copy it as written, Import refuses it.
+- Keys, enum values and ranges are never removed or narrowed, and the defaults of existing keys never change.
 - Unknown keys are preserved on save (other plugins or users may add properties).
 - Validation: hex colors, `font` is one of the three standard fonts, numbers in range (opacity 0–1, sizes 4–200), the logo file exists and is PNG/JPG.
 
@@ -145,7 +146,7 @@ Rules:
 | Property | Meaning |
 | --- | --- |
 | `brand` | Kit name. Overrides the default kit. |
-| `brand-<key>` | Overrides kit key `<key>` for this note, for a whitelist: `header-*`, `footer-*`, `watermark`, `watermark-text`, `first-page-*`, `page-numbers`. |
+| `brand-<key>` | Overrides kit key `<key>` for this note, for the keys in `OVERRIDABLE_KEYS` (`src/core/types.ts`; schema 2 additions in §5.3). Older versions ignore `brand-*` properties they do not know. |
 
 #### Placeholders (F4)
 
@@ -157,7 +158,7 @@ Rules:
 | `{prop:key}` | Any note property; lists joined with ", "; missing → empty |
 | `{file}` | PDF file base name |
 
-Text is NFC-normalized, then converted to WinAnsi. All output text goes through this conversion before drawing: typographic characters (curly quotes, dashes, ellipsis, bullet) map to their WinAnsi equivalents, and any other character outside WinAnsi is replaced with `?` and reported as an `unsupported-characters` warning. Unknown placeholders are printed as-is (visible typo, not silent loss).
+Text is NFC-normalized, then converted to WinAnsi. All output text goes through this conversion before drawing: typographic characters (curly quotes, dashes, ellipsis, bullet) map to their WinAnsi equivalents, and any other character outside WinAnsi is replaced with `?` and reported as an `unsupported-characters` warning. Unknown placeholders are printed as-is (visible typo, not silent loss). A new placeholder may be added without a schema bump; older versions print it as written, with an `unknown-placeholder` warning.
 
 #### Single-file kit (F8): `<name>.brandkit.json` (D4 default)
 
@@ -175,11 +176,11 @@ Text is NFC-normalized, then converted to WinAnsi. All output text goes through 
 }
 ```
 
-Import validates `format`, rejects paths with `..` or absolute paths, and caps total size at 20 MB.
+Import validates `format`, rejects paths with `..` or absolute paths, and caps total size at 20 MB. A package whose `formatVersion`, `kitSchema` or kit `brand-kit-schema` is above the plugin's is refused with "This kit was made with a newer version of the plugin." The 20 MB cap may rise, never fall.
 
 #### Plugin settings (`data.json`)
 
-`kitsRoot` (string), `defaultKit` (string), `offerToStampNewPdfs` (bool, default false), `outputSuffix` (default " (branded)"), `allowOverwrite` (bool, default false), `tipDismissed` (bool, default false; set after the first stamp, hides the margin tip).
+`kitsRoot` (string), `defaultKit` (string), `offerToStampNewPdfs` (bool, default false), `outputSuffix` (default " (branded)"), `allowOverwrite` (bool, default false), `tipDismissed` (bool, default false; set after the first stamp, hides the margin tip). Additive only: keys are added, never renamed, retyped or reused (ADR-0009).
 
 ### 2.4 Contracts
 
@@ -229,6 +230,7 @@ Stamping behaviour (from the prototype):
 - Use each page's CropBox and `/Rotate` for geometry (the prototype did not cover this; task M1.3).
 - Fonts: embed the standard font chosen by `kit.font` (no font files, nothing to subset); all text goes through `winansi.ts` first.
 - Save with object streams enabled in production (smaller), disabled in debug.
+- Every page the stamp processes, and the cover, starts its stamp stream with the stamp mark `/Artifact << /PDBK_Stamp << /V 1 /Role /Page >> >> BDC EMC` (`/Cover` on the cover) (ADR-0010).
 
 ### 2.5 Security and privacy
 
@@ -245,6 +247,36 @@ Stamping behaviour (from the prototype):
 | Local core | Unit tests on the core | `npm test` (Node 22) |
 | Dev vault | Manual tests in Obsidian desktop | A test vault with the plugin symlinked into `.obsidian/plugins/<id>/` |
 | Mobile | Deferred until mobile support (D10) | Same vault synced to an iOS or Android device |
+
+### 2.7 Compatibility across versions
+
+Accepted by the owner on 2026-12-07 ([ADR-0009](decisions/0009-data-compatibility-across-plugin-versions.md)). Release 1.0.0 is a data-compatibility promise: kits, `.brandkit.json` packages and note properties written by any released version keep working in every later version, migrated automatically. The rules apply from 0.2.1. [ADR-0009 §2](decisions/0009-data-compatibility-across-plugin-versions.md#2-the-frozen-surface) holds the full tables.
+
+**Frozen surface.**
+
+- The keys, types, units, allowed values and defaults of the kit file (`kit.md` frontmatter, schema 2) and the parse rules of `parseKit`.
+- The kit folder layout (`<kits root>/<kit folder>/kit.md`, with `assets/` and `blocks/`).
+- The kit package format (`formatVersion` 1), with a size cap that may rise, never fall.
+- The note properties `brand` and `brand-<key>` (`OVERRIDABLE_KEYS` only grows) and the placeholders.
+- The command ids (added, never renamed, removed or reused).
+- The names of the files the plugin writes (the stamped copy, the overwrite backup, the export).
+- The output guarantees: input unchanged, Info, XMP, outline, links and destinations kept, incremental update for signed input, artifacts, the cover's page label, layout within 0.5 pt, and the stamp mark of ADR-0010.
+- The settings (`data.json`): additive only.
+
+**Not covered.** UI text and notices, CSS classes, warning codes and messages, the TypeScript API of `src/core` and `src/importers`, the bytes of a stamped file as long as the guarantees hold, the order of keys and the YAML formatting in `kit.md`, how the Rhino theme importer maps fields, speed and memory use.
+
+**Change rules.**
+
+1. Every kit change bumps `brand-kit-schema` and registers `MIGRATIONS[n]` (an identity step when nothing moves). Within one schema number, nothing that `parseKit` accepts or rejects changes.
+2. Prefer a new key to a new value of an existing key while 0.1.x and 0.2.0 are in use.
+3. Nothing narrows: accepted keys, enum values and ranges stay accepted, and defaults of existing keys never change.
+4. Old formats are read forever (kit schemas 0, 1, 2 and every later one; package `formatVersion` 1). Migrations are never deleted.
+5. Nothing writes a kit it cannot read: an older plugin opens a newer kit read-only and may stamp with it; Duplicate and Export copy it as written; Import refuses it.
+6. An older version ignores `brand-*` properties it does not know. New overridable keys are named `brand-<kit key>`.
+7. `minAppVersion` may rise in a minor release; the README names the last release for older Obsidian versions.
+8. New surfaces (such as the 0.4.0 dossier notes) carry a format version of their own from their first release and follow rules 1 to 5, with no "experimental" exemption.
+
+**Enforcement** (tests and the skew check): see [ADR-0009 §4](decisions/0009-data-compatibility-across-plugin-versions.md#4-enforcement) and [TESTING-GUIDE §2.2](TESTING-GUIDE.md#22-core-tests-in-detail).
 | Release | Community directory | GitHub release with `main.js`, `manifest.json`, `styles.css`, built and attested by a GitHub Actions workflow on a tag push ([ADR-0006](decisions/0006-release-via-github-actions.md)) |
 
 ## 3. Dependencies
@@ -439,7 +471,7 @@ cover-date: "{date}"
 
 - `MIGRATIONS[1]` upgrades v1 frontmatter to v2. It changes no existing key and adds none: the defaults of the new keys reproduce v0.1 behaviour (for example `first-page-watermark: true` keeps the watermark on page 1). The step is registered so the migration runner, its tests and the schema number stay explicit.
 - Load: a v1 kit is migrated in memory. Nothing is written until the user saves in the kit editor, which then writes `brand-kit-schema: 2` and every key.
-- A kit with a schema above 2 opens read-only, as today.
+- A kit with a schema above 2 opens read-only, as today. Duplicate and Export copy it as written; Import refuses it (ADR-0009).
 - Regression guarantee (test): a v1 kit stamped by 0.2.0 puts every header, footer, logo and watermark item at the same position as 0.1.2 did (pdf.js text positions against a stored snapshot, tolerance 0.5 pt).
 
 ### 5.5 Feature design
@@ -643,7 +675,7 @@ export function coverPageCount(kit: Pick<Kit, 'cover'>, inputPages: number): 0 |
 - Rules (D17): the cover is inserted at index 0, with page 1's visible size and no rotation. It never gets a header, footer, page number or letterhead. It gets the watermark when `watermark` is on. First-page options keep meaning the PDF's own first page. `{page}`, `{pages}` and the odd/even parity count the PDF's own pages only.
 - Page labels: when the input has no `/PageLabels`, add `0 → /P (Cover)` and `1 → /S /D /St 1`, so viewers show "Cover, 1, 2, …". When it has a flat `/Nums` array, shift every key by one and add the cover label. A label tree with `/Kids` is left as it is, with a `page-labels` warning.
 - Bookmarks, links and named destinations need no change: they reference page objects, not page indexes.
-- Reuse: the later dossier release calls `createCoverPage` on its merged document; nothing in it depends on the stamp loop.
+- Reuse: the later dossier release calls `createCoverPage` on its merged document; nothing in it depends on the stamp loop. `createCoverPage` writes the stamp mark with `/Role /Cover`, so the dossier's cover is marked too (ADR-0010).
 
 #### 5.5.10 Multi-page preview (F24)
 
@@ -653,7 +685,7 @@ export function coverPageCount(kit: Pick<Kit, 'cover'>, inputPages: number): 0 |
 
 #### 5.5.11 Stamped content marked as artifacts (D24)
 
-The stamp's own drawing (letterhead, watermark, header, footer, logo) is wrapped in `/Artifact BMC … EMC`. Assistive technology then skips it in tagged PDFs, and the tags of the original content stay intact. The letterhead's own structure marks are removed when its template content is cleaned (§5.5.8), because tagged content may not sit inside an artifact. The content of the generated cover page is not tagged; this is a known limitation for tagged PDFs.
+The stamp's own drawing (letterhead, watermark, header, footer, logo) is wrapped in `/Artifact BMC … EMC`. One empty sequence carries the stamp mark of ADR-0010; it is the only artifact with a property list. Assistive technology then skips it in tagged PDFs, and the tags of the original content stay intact. The letterhead's own structure marks are removed when its template content is cleaned (§5.5.8), because tagged content may not sit inside an artifact. The content of the generated cover page is not tagged; this is a known limitation for tagged PDFs.
 
 #### 5.5.12 Header and footer fit
 
@@ -827,6 +859,7 @@ How the tests are built (`test/perf.test.ts`, `test/helpers/perf-fixtures.ts`, `
 - **Signed inputs** are never overwritten; signature dictionaries are never edited.
 - **Templates and images** are untrusted input like any PDF: parsed with caught errors and the existing size limits; a template that needs a password is rejected.
 - **No network** (unchanged; the network guard covers the bundle).
+- **Stamp mark (0.2.1).** Holds only the key, `/V` and `/Role`; never kit, file, vault, date or version data (ADR-0010).
 - **Tests:** the error messages of unlock, protect and stamp never contain the password, and nothing is logged during the encryption tests (console spied).
 
 ### 5.9 Dependencies (0.2.0)
@@ -864,7 +897,7 @@ Limits of the shipped code that are accepted for 0.2.0. The README lists them fo
 - **Optional-content layers of a template.** `/OC … BDC` sequences are kept, with the layer definitions they use, but the stamped PDF's catalog is not changed to declare them. A viewer therefore shows the layers of the template whatever their default state in the template file.
 - **The preview and the content cap.** The 32 MB cap and the limits of §5.5.8 apply to the template page's own content streams, when the editor inspects a template and when the stamp builds the form. Images and nested forms are copied as they are, and the preview (pdf.js, reading the stamped bytes) decodes them without a memory limit.
 - **Very large pages.** Header and footer sizes (`header-size`, `footer-size`) are in points and the bands are in millimetres, and they do not scale with the page, so on a very large page (A0) the text is small in proportion to the page.
-- **Stamping a stamped file.** The plugin does not detect that a PDF was stamped before. Stamping it again draws the header, footer, watermark and letterhead again and adds another cover.
+- **Stamping a stamped file.** The plugin does not detect that a PDF was stamped before. Stamping it again draws the header, footer, watermark and letterhead again and adds another cover. From 0.2.1 the stamp writes a mark that a later release can read (ADR-0010).
 - **Older passwords.** For RC4 and AES-128 files, a password with characters outside Latin-1 may not be accepted (§5.10).
 
 ## 6. Done when

@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
-Last updated: 2026-12-06
-Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states", approved by the owner on 2026-12-05; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged. 2026-12-05 Flow 7 updated for owner decisions D28 (new open password) and D29 (shrink and cover permissions). 2026-12-06 (owner-approved) Flow 7 and the Flow 7 state-matrix row matched to the code (refused files are refused before the password step; "Unlocking…" shown under the field, or on the message line for an owner-only file), Flow 11 step 3 (the dialog cannot change note overrides), and a new "Messages in 0.2.0" list with the exact user-facing strings of the password dialog, the letterhead and watermark image notes, the cover and shrink warnings, the kit editor letterhead pickers and the kit export and import notices. 2026-12-06 (owner-approved, later) the result notice suffixes ("(password-protected)" only for a copy that needs a password, "(restrictions kept)"), the `band-fit` warning, the kit editor cleanup of unused file copies (Flow 10 step 9) and its two notices matched to the code.
+Last updated: 2026-12-07
+Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states", approved by the owner on 2026-12-05; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged. 2026-12-05 Flow 7 updated for owner decisions D28 (new open password) and D29 (shrink and cover permissions). 2026-12-06 (owner-approved) Flow 7 and the Flow 7 state-matrix row matched to the code (refused files are refused before the password step; "Unlocking…" shown under the field, or on the message line for an owner-only file), Flow 11 step 3 (the dialog cannot change note overrides), and a new "Messages in 0.2.0" list with the exact user-facing strings of the password dialog, the letterhead and watermark image notes, the cover and shrink warnings, the kit editor letterhead pickers and the kit export and import notices. 2026-12-06 (owner-approved, later) the result notice suffixes ("(password-protected)" only for a copy that needs a password, "(restrictions kept)"), the `band-fit` warning, the kit editor cleanup of unused file copies (Flow 10 step 9) and its two notices matched to the code. 2026-12-07 Flow 1 (the failure path after saving), Flow 2 step 3, Flow 4 step 3 (ignored `brand-*` properties), Flow 5 (kits made with a newer version), the stamp dialog layout, the §2.4 and §2.5 rows, the notices table and the messages list (the newer-version message for packages, the kit editor save notices) updated for ADR-0009 and the 0.2.1 UI fix (full-width Output name with the full file name under it), approved by the owner on 2026-12-07.
 
 # Application Flow — Brand Kit
 
@@ -73,12 +73,13 @@ Command ids do not include the plugin id (submission rule).
 3. Kit editor opens. User picks a logo (vault file picker, or desktop file picker which copies the file into `assets/`), colors, font, header and footer texts with placeholders, page numbers, watermark, band offsets, first-page options.
 4. Save writes `kit.md`. If it is the only kit it becomes the default.
 5. Notice: "Kit 'Client A' saved." The kit folder is visible in the file explorer and can also be edited by hand.
+6. Failure path: once `kit.md` is written, the kit counts as saved. If making it the default kit fails, or a later step after saving fails, the editor stays open instead of closing, with the notice "Kit 'Client A' was saved, but setting it up as the default failed: <reason>" (or "Kit 'Client A' was saved, but a step after saving failed: <reason>"), and **Save** works again.
 
 #### Flow 2 — Stamp an existing PDF (F5, F2, F10, F12, F13)
 
 1. User right-clicks `report.pdf` → **Stamp with brand kit…** (or runs a stamp command).
 2. Stamp dialog opens with the kit pre-selected by this rule: the `brand` property of the note with the same base name in the same folder, if any → otherwise the default kit.
-3. Dialog shows: kit dropdown, output name (`report (branded).pdf`), "Overwrite original" checkbox (off, with a warning when on), and the first-page preview.
+3. Dialog shows: kit dropdown, output name (`report (branded).pdf`; the field uses the full width of its row, a long name scrolls inside the one-line field, and the complete file name, name plus `.pdf`, is shown on a muted, wrapping line under it, updated as you type), "Overwrite original" checkbox (off, with a warning when on), and the first-page preview.
 4. User clicks **Stamp**. A progress notice shows for files over 5 MB.
 5. Output is written next to the input. Notice: "Stamped → report (branded).pdf" with an **Open** action.
 6. Placeholder values (`{title}`, `{prop:x}`) come from the matching note when one exists; otherwise `{title}` is the PDF's Title metadata or its file name.
@@ -97,7 +98,7 @@ Tip shown once in the dialog: the default kit fits Obsidian's built-in export wi
 
 1. User adds `brand: Client A` to a note's properties.
 2. Optional overrides with flat keys: `brand-watermark: false`, `brand-header-right: "Draft for {prop:client}"`.
-3. Stamping a PDF linked to that note (Flow 2 rule) uses the kit and the overrides. The dialog shows "Using 'Client A' from note properties (2 overrides)".
+3. Stamping a PDF linked to that note (Flow 2 rule) uses the kit and the overrides. The dialog shows "Using 'Client A' from note properties (2 overrides)", and one more line that names the `brand-*` properties of the note that this version of the plugin does not use (ADR-0009: an older version ignores `brand-*` properties it does not know, so the user learns that a newer override was skipped).
 
 #### Flow 5 — Export and import a kit (F8, F9)
 
@@ -111,6 +112,8 @@ Import:
 1. **Import brand kit from file…** → pick a `.brandkit.json` (vault or disk).
 2. If a kit with that name exists: **Replace**, **Keep both** (adds " (2)") or **Cancel**.
 3. Kit folder is created; notice lists the imported assets.
+
+Kits made with a newer version (ADR-0009): a kit whose `brand-kit-schema` is higher than the plugin's opens read-only in the kit editor and can still be used to stamp. **Duplicate** and **Export** copy it as written, so values this version does not know are not replaced by defaults. **Import** refuses a package whose `formatVersion`, `kitSchema` or kit `brand-kit-schema` is newer, with "This kit was made with a newer version of the plugin."
 
 Rhino theme import (F9): pick Rhino's theme JSON (`.obsidian/rhino-pdf-themes.json` or an exported theme file) → choose theme(s) → each becomes a kit. A summary lists fields not imported (cover, TOC, legal text, body typography).
 
@@ -126,7 +129,7 @@ Rhino theme import (F9): pick Rhino's theme JSON (`.obsidian/rhino-pdf-themes.js
 | --- | --- | --- | --- |
 | Settings tab | Settings → Brand Kit | Manage kits | Root folder, default kit, kit list, behaviour options |
 | Kit editor (modal) | Create / Edit kit | Save | All F3 fields grouped: Identity, Colors, Font, Header, Footer, Page numbers, Watermark, Margins, First page |
-| Stamp dialog (modal) | Stamp commands, file menu, notice | Stamp | Kit picker, kit source (default / note property), overrides, output name, overwrite toggle, preview |
+| Stamp dialog (modal) | Stamp commands, file menu, notice | Stamp | Kit picker, kit source (default / note property), overrides, output name (full-width field, with the complete file name on a line under it), overwrite toggle, preview |
 | Kit picker (suggest modal) | Commands that need a kit | Choose | Kit names, default marked |
 | Import conflict (modal) | Import when name exists | Replace / Keep both | Existing vs incoming kit name |
 | Notices | After actions | Open file / Stamp | Result and output path |
@@ -139,7 +142,7 @@ Rhino theme import (F9): pick Rhino's theme JSON (`.obsidian/rhino-pdf-themes.js
 | Kit editor | New kit shows defaults (Helvetica, no logo, footer "Page {page} of {pages}") | — | Inline errors that disable Save: invalid hex color, logo file missing from the kit folder or not PNG/JPG. Unknown placeholder is a warning only |
 | Stamp dialog | No kits → message + **Create kit** button; Stamp disabled | Preview spinner; "Stamping…" notice for files over 5 MB | Encrypted PDF → "This PDF is password-protected." Corrupt or truncated PDF → "Could not read this PDF. Try re-saving or printing it to a new PDF, then stamp that file." Unsupported characters (outside Western European characters, Windows-1252) replaced with '?' → warning "<slot>: characters the standard PDF fonts cannot draw were replaced with "?": …" (<slot> is the header, footer or watermark field) (stamp still allowed). Content overlap detected on the first pages of the input → warning with "Stamp anyway" (the check is skipped when pdf.js cannot read the file). PDF over 50 MB on mobile → warning before any work starts, with Continue and Cancel. Write failure → error notice that says what happened to the original ("not changed" only when true; an overwrite keeps a backup until the new file is written) |
 | Kit picker | "No kits" | — | — |
-| Import | — | "Importing…" | Invalid file → "Not a brand kit file." Newer schema → "This kit was made with a newer version of the plugin." |
+| Import | — | "Importing…" | Invalid file → "Not a brand kit file." Newer schema, newer `formatVersion` or a package whose kit has a newer schema → "This kit was made with a newer version of the plugin." |
 
 ### 2.6 Release 0.2.0 flows and states
 
@@ -185,7 +188,9 @@ Stamp dialog layout in 0.2.0 (rows appear only when they apply):
 Stamp "report.pdf"
   [Password step: shown alone until the PDF is unlocked]
 Kit          [Client A ▾]   Using 'Client A' from note properties (2 overrides)
-Output       [report (branded)] .pdf
+Output name
+             [report (branded)                          ]
+             report (branded).pdf
 Options      [x] Shrink content to make room    [ ] Overwrite original
 Protection   [x] Keep password protection (the copy opens with the same password)
 Warnings     ! This PDF is digitally signed. …
@@ -257,7 +262,7 @@ The new-PDF notice (Flow 3) still skips protected PDFs.
 | Kit editor (modal) | New sections Pages, Make room, Letterhead and Cover; Watermark gains an image and a first-page option | Template size and page count; inline errors for files |
 | Stamp dialog (modal) | Password step; Protection row; signature warning; shrink toggle; overlap progress and page lists; pager | Protection and signature state; pages checked; current page |
 | Notices | The result notice adds "(password-protected)" when the copy needs a password to open, or "(restrictions kept)" when it keeps restrictions only | Result and output path |
-| Notices | The kit editor tells about a rejected letterhead pick and about an unused file it could not remove | Reason, or the file path |
+| Notices | The kit editor tells about a rejected letterhead pick, about an unused file it could not remove, and about a step after saving that failed (the kit is saved, the editor stays open) | Reason, or the file path |
 
 #### State matrix in 0.2.0
 
@@ -334,6 +339,15 @@ The exact texts that the code shows. `<path>` is the file's path relative to the
 | A letterhead pick that cannot be used is removed at once and the field is cleared | A notice (10 seconds) with the field's error text: "This file cannot be used: <reason>." with the reasons above; a password-protected file adds " Save an unprotected copy of the letterhead first." |
 | A file the editor copied in could not be moved to the trash | "Could not remove the unused file "<path>": <reason>" |
 
+**Kit editor: saving** (`src/obsidian/kit-editor-modal.ts`). Once `kit.md` is written, the kit counts as saved. If a step after the write fails, the editor stays open and **Save** works again:
+
+| Case | Text |
+| --- | --- |
+| Saved | "Kit '<kit name>' saved." |
+| `kit.md` could not be written | "Could not save the kit: <reason>" |
+| Making the kit the default failed | "Kit '<kit name>' was saved, but setting it up as the default failed: <reason>" |
+| Another step after saving failed | "Kit '<kit name>' was saved, but a step after saving failed: <reason>" |
+
 **Kit export and import notices** (`src/obsidian/kit-sharing.ts`, `src/core/kit-package.ts`):
 
 | Case | Text |
@@ -346,7 +360,7 @@ The exact texts that the code shows. `<path>` is the file's path relative to the
 | Import, not a kit file | "Not a brand kit file." |
 | Import, package too large | "Kit package is too large (limit 20 MB)." |
 | Import, unsafe or duplicate path, bad data | "Unsafe file path "<path>": <problem>.", "Duplicate file path "<path>".", "File "<path>" has invalid base64 data." |
-| Import, newer schema | "This kit was made with a newer version of the plugin." |
+| Import, newer schema (the package's `kitSchema`, its `formatVersion`, or the kit's own `brand-kit-schema`) | "This kit was made with a newer version of the plugin." |
 | Import done | "Imported kit '<name>' with N files: <up to 5 paths, then …and N more>." |
 | Import skipped files outside `assets/` and `blocks/` | Adds " Skipped N files outside the assets and blocks folders." |
 | Import, the package lacks a file the kit names | Adds " The package does not contain: <paths>." |

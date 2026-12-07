@@ -145,6 +145,7 @@ Answered by the owner on 2026-12-07. The questions are numbered 1 to 3 here; in 
 1. **Register the developer prefix `PDBK`?** It was not in the public prefix registry on 2026-12-07. Registration is a public request that names an organization, a contact person and an email address. Recommendation: register it under the project's name before 0.2.1 ships (the registry also mentions private listings, if the contact should not be public [unverified]). If you decline: ship `PDBK_Stamp` unregistered rather than with the shared `XX` prefix, which Annex E reserves for files that stay inside one process. Whatever ships is frozen. **Answer: use `PDBK` without registering it in the public prefix registry (the owner's choice). The small risk of a later clash with another developer's `PDBK` key is accepted.**
 2. **Put the plugin version in the mark?** Recommendation: no. It works as a rough date and a tool fingerprint, and detection does not need it. If support ever needs it, a `/Gen` field can be added without raising `/V`. **Answer: no plugin version in the mark.**
 3. **Mark every page, or only pages the stamp draws on?** Recommendation: every page. The mark then means "this page went through the stamp", which is what a rule against stamping twice needs; the cost is the library's `q … Q` wrap on pages without drawing. **Answer: mark every page.**
+
 ## Follow-up doc changes
 
 Approved by the owner on 2026-12-07 (these docs are `Approved`, so each edit is recorded in the doc's change log):

@@ -36,6 +36,7 @@ Working values.
 5. **No code from other plugins without a recorded license check.** Never copy code from AGPL plugins or plugins without a license (Letterhead is AGPL-3.0). Advanced PDF Export and Rhino PDF Export are GPL-3.0 (research Q12); no code has been copied from either, and copying any needs the owner's approval first. Code taken from another plugin must be recorded, with its source and license, in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Reading the file formats those plugins write is always allowed.
 6. **Dependencies must be GPL-3.0-compatible (for example MIT, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0).** Record each one in the dependency table in [docs/TRD.md](docs/TRD.md).
 7. **pdf.js only via `src/obsidian/pdf-preview.ts`**, using the public `loadPdfJs()`.
+8. **Every kit change bumps `brand-kit-schema`** ([ADR-0009](docs/decisions/0009-data-compatibility-across-plugin-versions.md)); the schema manifest test fails otherwise.
 
 <!-- model-routing:start -->
 ## Model routing (Claude Code only)

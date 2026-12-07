@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
-Last updated: 2026-12-06
-Change log: 2026-12-05 added §3 "Release 0.2.0 additions", approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 strategy, unchanged. 2026-12-06 (owner-approved) §3.1, §3.3, §3.4 and S17 of §3.5 matched to the implemented performance tests (own Vitest project `perf`, per-test fixtures, median of 3 runs, measured numbers) and to the five canary tests. 2026-12-06 (owner-approved, later) §3.2 (band fit, asset cleanup and the result notice tests) and §3.5 (S18 to S20, L6, K6 to K8) updated for the `band-fit` warning, the kit editor's cleanup of unused file copies and the "(restrictions kept)" notice.
+Last updated: 2026-12-07
+Change log: 2026-12-05 added §3 "Release 0.2.0 additions", approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 strategy, unchanged. 2026-12-06 (owner-approved) §3.1, §3.3, §3.4 and S17 of §3.5 matched to the implemented performance tests (own Vitest project `perf`, per-test fixtures, median of 3 runs, measured numbers) and to the five canary tests. 2026-12-06 (owner-approved, later) §3.2 (band fit, asset cleanup and the result notice tests) and §3.5 (S18 to S20, L6, K6 to K8) updated for the `band-fit` warning, the kit editor's cleanup of unused file copies and the "(restrictions kept)" notice. 2026-12-07 added the compatibility tests, the mark check, the compat fixtures and the one-vault upgrade check U1 (§2.2 to §2.4) for ADR-0009 and ADR-0010, and updated check S19 and the kit editor assets tests (§3.2, §3.5) for the 0.2.1 UI fix, approved by the owner on 2026-12-07.
 
 # Testing Guide — Brand Kit
 
@@ -43,6 +43,23 @@ How we verify the stamping core (automated, outside Obsidian) and the plugin (ma
 
 **Performance.** Not automated yet. Planned coarse guard: stamp a 20-page fixture in < 2 s and a 200-page fixture in < 15 s in Node (CI machine).
 
+**Compatibility across versions** (0.2.1, [ADR-0009](decisions/0009-data-compatibility-across-plugin-versions.md) §4; `npm test` runs these in CI).
+
+- **Schema manifest.** A manifest per schema, `test/fixtures/compat/schema-<n>.json`, lists every key with its type, default, range, enum values, path extensions, and whether it is clearable and overridable. The test builds the manifest from the code and requires it to equal the file for `KIT_SCHEMA_VERSION`. It also requires each schema's manifest to extend the one before: no key removed, type and default unchanged, ranges only widened, enum values, extensions and overridable keys only added. A change without a schema bump fails here.
+- **Release corpus.** `test/fixtures/compat/<version>/`, never edited after its release: the frontmatter that release's `serializeKit` writes for a sample kit with every key set away from its default, a hand-written frontmatter without a schema key, a package from that release's `packKit` with an asset and a block, and note properties with `brand` and `brand-*` overrides. HEAD reads every kit and package with no `FieldError` and the expected values and asset bytes, and applies the overrides. 0.1.0, 0.1.1, 0.1.2 and 0.2.0 are backfilled from their tags; a file stamped by 0.2.1 joins the corpus for the 0.4.0 reader.
+- **Golden output.** For each release, the text and image positions of the fixture PDFs stamped with that release's corpus kit; HEAD matches within 0.5 pt (`test/stamp-snapshot.test.ts` does this for 0.1.2).
+- **Writers never default.** Duplicate, Export and Import of a kit with a newer schema and an unknown enum value keep the value as written, or refuse.
+- **Skew check** at each release (a script in `scripts/`, listed in [RELEASE.md](RELEASE.md)): the `parseKit` of every earlier tag reads HEAD's newest corpus kit read-only when HEAD's schema is newer, and without errors when it is not.
+
+**Mark check** (0.2.1, [ADR-0010](decisions/0010-mark-stamped-output-pdfs.md); `test/stamp-artifact.test.ts` and a new stamp-mark test).
+
+1. Every page of a stamped PDF holds exactly one mark: the first operator pair of the last content stream, at `q` depth 0, with `/Role /Page` and exactly the bytes `/Artifact << /PDBK_Stamp << /V 1 /Role /Page >> >> BDC` and `EMC`. A cover holds one with `/Role /Cover`.
+2. A kit that draws nothing on a page still writes the mark. This replaces "does not open an empty artifact when nothing is drawn" in `test/stamp-artifact.test.ts`; "writes a plain /Artifact BMC, no property list" changes to "every other begin is `/Artifact BMC`", and the full-kit test counts ten artifact sequences per page instead of nine.
+3. Survival: shrink on; letterhead `under` and `over`; a signed input (the mark is in the update, the signed bytes stay an exact prefix); a protected output (after unlocking with its password); pages copied into a new document; stamping twice (two marks per page; each cover has one).
+4. Privacy: a stamp with kit "Sample Kit", file "Client A report" and note properties writes none of those values into any mark; Info and XMP stay unchanged (the preservation checks above).
+5. pdf.js text and positions do not change (the text and position checks above and the snapshot tests stay green).
+6. A stamped PDF used as a letterhead template brings no mark into the form.
+
 ### 2.3 Fixtures
 
 Kept in `test/fixtures/`, small and license-clean (we generate them ourselves). All fixture text, sample kits and sample notes are English:
@@ -53,6 +70,7 @@ Kept in `test/fixtures/`, small and license-clean (we generate them ourselves). 
 | `builtin-export.pdf` | Exported by Obsidian's built-in export from a fixture note (manual, committed) | real-world margins |
 | `better-export.pdf` | Exported by Better Export PDF with its header/footer on and off | collision pre-flight |
 | `xmp.pdf`, `encrypted.pdf`, `rotated-90.pdf`, `cropbox-offset.pdf`, `mixed-sizes.pdf`, `large-200p.pdf` | Generated by a script with the PDF library | edge cases |
+| `test/fixtures/compat/schema-<n>.json` and `test/fixtures/compat/<version>/` (0.2.1) | The schema manifests, and per release the kit frontmatter, the package, the note properties and the golden positions that release wrote; never edited after the release | schema manifest, release corpus, golden output, skew check |
 
 Tests write outputs to a temp directory that is deleted on teardown.
 
@@ -107,6 +125,10 @@ Set-up: a test vault with the plugin symlinked into `.obsidian/plugins/<id>/`, d
 - [ ] M3 (deferred until mobile support) Record memory behaviour with a 50 MB PDF (open research item Q7).
 - [ ] M4 (deferred until mobile support) Stamping a PDF larger than 50 MB shows a warning first; Continue goes on, Cancel stops.
 
+**Compatibility (0.2.1)**
+
+- [ ] U1 One-vault upgrade ([ADR-0009](decisions/0009-data-compatibility-across-plugin-versions.md) §4). A vault made with 0.1.2 (two kits, a default kit, notes with `brand` and overrides, an exported package) is opened with the release candidate. Everything stamps as before, and no kit file changes until Save. Run at every minor release and at 0.9.0.
+
 **Policy**
 
 - [ ] N1 No network request in dev tools during all of the above.
@@ -146,7 +168,7 @@ All of these run in `npm test` and in CI.
 
 **Band fit** (`test/band-fit.test.ts`). A long title in a header slot, a centered text past the edge of A5, a footer with its own wording, both bands in one run (header first), narrow pages (A6, a card) with short text, and a logo that meets a text each give one `band-fit` warning per band with the pages; the default kit on A4, with and without a logo, and on the real exports gives none. Mirrored even pages, a cover (pages are the input PDF's own), `/Rotate 90` and a CropBox are measured as drawn. Text is measured by its drawn width without kerning. `bandItemsCollide` ignores overlaps of 0.5 pt or less, needs the items to overlap in height too, and flags an item past any edge. The message splits into clickable page numbers.
 
-**Kit editor assets** (`test/asset-cleanup.test.ts`, `test/kit-editor-assets.test.ts`). `assetsToRemove` lists a copy that no kept field refers to, never a path that was not copied this session, compares paths without regard to case, slash style or a leading `./`, and lists each file once. With the real editor and store over a stub vault: Cancel trashes this session's copy and keeps a file that was already in `assets/`; Save then close keeps the saved copy and trashes the replaced ones; a close while a copy or the write of `kit.md` is running removes only what the saved kit does not use; a rejected letterhead is dropped at once while another copy in flight stays tracked; a failed trash keeps the path tracked for the next pass; a partial copy after a failed write is removed; Save waits while a copy is written, and a second Save during a save does nothing.
+**Kit editor assets** (`test/asset-cleanup.test.ts`, `test/kit-editor-assets.test.ts`). `assetsToRemove` lists a copy that no kept field refers to, never a path that was not copied this session, compares paths without regard to case, slash style or a leading `./`, and lists each file once. With the real editor and store over a stub vault: Cancel trashes this session's copy and keeps a file that was already in `assets/`; Save then close keeps the saved copy and trashes the replaced ones; a close while a copy or the write of `kit.md` is running removes only what the saved kit does not use; a rejected letterhead is dropped at once while another copy in flight stays tracked; a failed trash keeps the path tracked for the next pass; a partial copy after a failed write is removed; Save waits while a copy is written, and a second Save during a save does nothing. When a step after `kit.md` is written fails (making the kit the default kit, refreshing the list), Save is released, the user is told, and the written kit counts as saved for asset cleanup.
 
 **Result notice** (`test/password-flow.test.ts`, `test/password-flow-integration.test.ts`). `copyProtection` says "password" only when the copy needs a password to open, "restrictions" for an owner-only source (even when the toggle says no, because the toggle is locked on a restricted source) and "none" when an unrestricted source drops protection; `resultNoticeText` adds the matching suffix.
 
@@ -201,7 +223,7 @@ Same set-up as §2.4. Use sample files only (D25 covers the owner's real files).
 - [ ] S16 Shrink on a document with a landscape (rotated) page → content scaled and centered on every page; stamp upright.
 - [ ] S17 A 200-page PDF → progress "Checking pages for overlap… N of M" shows and Stamp stays disabled; the check ends within 10 s (`OVERLAP_BUDGET_MS`) or says "Checked N of M pages (time limit). Later pages were not checked."; **Skip check** ends it earlier with "Overlap check skipped after N of M pages."
 - [ ] S18 A header slot with a very long title (for example 130 characters in `{title}`), or an A6 page with text in all three header slots → one warning "Header items overlap or run past the page edge on pages …" with the page numbers as links; a click shows that page in the preview; nothing is moved; Stamp still works. A footer slot gives "Footer items …".
-- [ ] S19 The stamp dialog's **Output name** field uses the full width of its row and shows a long name in full.
+- [ ] S19 The stamp dialog's **Output name** field uses the full width of its row. A long name scrolls inside the one-line field, and the complete file name (the name plus `.pdf`) is shown on a muted, wrapping line under it, updated as you type.
 - [ ] S20 Owner-only PDF (restrictions, no open password) → the result notice reads "Stamped → … (restrictions kept)". A PDF with an open password → "(password-protected)". With protection turned off on a PDF without restrictions → no suffix.
 
 **Watermark and pages**
