@@ -179,12 +179,19 @@
 }
 
 .pdf-brand-kit-wide-text-row > .setting-item-info {
-  flex: 0 0 auto;
+  flex: 1 1 100%;
+  min-width: 0;
 }
 
 .pdf-brand-kit-wide-text-row > .setting-item-control {
-  flex: 1 1 12em;
+  flex: 1 1 100%;
   min-width: 0;
+}
+
+/* The complete file name under a one-line field: wraps at any character, so a long name with no spaces stays visible. */
+.pdf-brand-kit-name-full {
+  margin: 0 0 var(--size-4-2);
+  overflow-wrap: anywhere;
 }
 
 .pdf-brand-kit-wide-text-row > .setting-item-control input[type='text'] {

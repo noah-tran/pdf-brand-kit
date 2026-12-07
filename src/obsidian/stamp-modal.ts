@@ -117,6 +117,7 @@ export class StampModal extends Modal {
   private stepEl!: HTMLElement;
   private sourceEl!: HTMLElement;
   private coverEl!: HTMLElement;
+  private nameFullEl!: HTMLElement;
   private messageEl!: HTMLElement;
   private statusEl!: HTMLElement;
   private warningsEl!: HTMLElement;
@@ -415,6 +416,17 @@ export class StampModal extends Modal {
     return path.slice(path.lastIndexOf('/') + 1);
   }
 
+  /** The typed name without `.pdf`, as the file is written (before any " 2" for a taken name); an empty one falls back to the default. */
+  private outputBaseName(): string {
+    const typed = sanitizeName(this.outputName.replace(/\.pdf$/i, ''));
+    return typed === '' ? `${this.pdfBase}${this.plugin.settings.outputSuffix}`.trim() : typed;
+  }
+
+  /** The complete file name for the line under the Output name field. */
+  private resultingFileName(): string {
+    return `${this.outputBaseName()}.pdf`;
+  }
+
   private buildForm(): void {
     const el = this.contentEl;
     new Setting(el).setName('Brand kit').addDropdown((dd) => {
@@ -439,8 +451,12 @@ export class StampModal extends Modal {
     nameRow.addText((t) => {
       t.setValue(this.outputName).onChange((v) => {
         this.outputName = v;
+        this.nameFullEl.setText(this.resultingFileName());
       });
     });
+    // The field is one line, so a long name scrolls inside it: this line shows the whole file name, wrapped.
+    this.nameFullEl = el.createDiv({ cls: 'pdf-brand-kit-muted pdf-brand-kit-name-full' });
+    this.nameFullEl.setText(this.resultingFileName());
 
     // Per stamp: the default is the kit value with the note override; it does not change the kit.
     // D29: without the owner's annotate permission it is off, disabled and says why.
@@ -770,9 +786,7 @@ export class StampModal extends Modal {
         out = await overwriteOutput(this.plugin, this.source.file, outBytes);
       } else {
         const folder = this.source.kind === 'vault' ? (this.source.file.parent?.path ?? '') : this.source.folder;
-        const typed = sanitizeName(this.outputName.replace(/\.pdf$/i, ''));
-        const base = typed === '' ? `${this.pdfBase}${this.plugin.settings.outputSuffix}`.trim() : typed;
-        const path = await uniquePath(this.app, folder, base, '.pdf');
+        const path = await uniquePath(this.app, folder, this.outputBaseName(), '.pdf');
         out = await writeNewOutput(this.plugin, path, outBytes);
       }
       warnings = [...prepared.notes, ...result.warnings.map((w) => w.message)];
