@@ -43,6 +43,10 @@ export { stampPdf, preflight, UNREADABLE_PDF_MESSAGE } from './stamp';
 //   coverPageCount(kit, inputPages): 0 | 1, the one rule for whether the stamp adds a cover (kit.cover and at least one page)
 export { createCoverPage, addCoverPageLabels, coverPageCount, COVER_LABEL } from './cover';
 export type { CoverOptions } from './cover';
+// stamp-mark.ts (ADR-0010): the mark every stamped page and cover starts its stamp stream with
+//   writeStampMark(page, role): pushes `/Artifact << /PDBK_Stamp << /V 1 /Role /Page >> >> BDC` and `EMC` ('Cover' on the cover)
+export { writeStampMark, stampMarkOperands, STAMP_MARK_KEY, STAMP_MARK_VERSION } from './stamp-mark';
+export type { StampMarkRole } from './stamp-mark';
 
 // signatures.ts
 //   detectSignatures(doc: PDFDocument): SignatureInfo   (raw walk of /AcroForm /Fields; never getForm())

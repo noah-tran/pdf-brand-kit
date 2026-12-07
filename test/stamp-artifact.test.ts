@@ -65,7 +65,8 @@ describe('stamp drawing is marked as artifacts', () => {
       expect(page.paintedInArtifact.filter((o) => o === 'Tj' || o === 'TJ').length).toBe(7);
       expect(page.paintedInArtifact.filter((o) => o === 'Do').length).toBe(1);
       expect(page.paintedInArtifact.filter((o) => o === 'S').length).toBe(1);
-      expect(page.qAtArtifact.length).toBe(9);
+      // Ten sequences: the stamp mark (ADR-0010) and nine drawings.
+      expect(page.qAtArtifact.length).toBe(10);
     }
   });
 
@@ -77,21 +78,24 @@ describe('stamp drawing is marked as artifacts', () => {
     expect(page!.paintedInArtifact.filter((o) => o === 'Do').length).toBe(2); // watermark + logo
   });
 
-  it('writes a plain /Artifact BMC, no property list', async () => {
+  it('writes a plain /Artifact BMC for every drawing; the only property list is the stamp mark', async () => {
     const input = await makePdf([{ size: A4 }]);
     const { bytes } = await stampPdf(input, FULL_KIT, ASSETS, ctx);
     const ops = scanContent(await pageContent(bytes, 0));
     const begins = ops.filter((o) => o.op === 'BMC' || o.op === 'BDC');
-    expect(begins.length).toBeGreaterThan(0);
-    for (const b of begins) expect(`${b.operands.join(' ')} ${b.op}`).toBe('/Artifact BMC');
+    expect(begins.length).toBeGreaterThan(1);
+    const written = begins.map((b) => `${b.operands.join(' ')} ${b.op}`);
+    expect(written[0]).toBe('/Artifact << /PDBK_Stamp << /V 1 /Role /Page >> >> BDC');
+    for (const b of written.slice(1)) expect(b).toBe('/Artifact BMC');
   });
 
-  it('does not open an empty artifact when nothing is drawn', async () => {
+  it('still writes the stamp mark, and nothing else, when nothing is drawn on the page', async () => {
     const input = await makePdf([{ size: A4 }]);
     const kit: Kit = { ...DEFAULT_KIT, 'header-right': '', 'footer-right': '', 'page-numbers': false };
     const { bytes } = await stampPdf(input, kit, {}, ctx);
     const [page] = await analyses(bytes);
-    expect(page!.qAtArtifact).toEqual([]);
+    expect(page!.qAtArtifact).toEqual([0]); // the mark only
+    expect(page!.paintedInArtifact).toEqual([]);
   });
 
   it('keeps the page numbers and the original text readable for pdf.js', async () => {

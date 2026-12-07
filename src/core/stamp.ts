@@ -48,6 +48,7 @@ import {
 import { fillPlaceholders } from './placeholders';
 import { applyShrink, createShrinkState, planShrink, shrinkDestinations, shrinkReserves } from './shrink';
 import { NO_SIGNATURES, detectSignatures, isSigned } from './signatures';
+import { writeStampMark } from './stamp-mark';
 import type {
   Kit,
   PreflightResult,
@@ -355,6 +356,12 @@ export async function stampPdf(
       if (placement.aspectMismatch) letterheadSizePages.push(pageNo);
       if (letterheadLayer === 'under') drawLetterheadUnder(page, letterhead, placement.matrix);
     }
+
+    // The stamp mark (ADR-0010) opens the stamp stream of every page, whatever the kit draws on it. It
+    // goes in here and not earlier: the first push creates the stamp stream at the end of /Contents,
+    // and applyShrink has already put its closing Q before the last entry, which must stay the
+    // library's own Q. Not later either: the letterhead `over` and the drawings come after it.
+    writeStampMark(page, 'Page');
     const pageCtx = { ...ctx, page: pageNo, pages: total };
 
     /** Fill, strip and encode one slot template. Returns '' when the slot is not drawn. */
