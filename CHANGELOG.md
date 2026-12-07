@@ -19,7 +19,7 @@ Patch release: data compatibility across versions (a kit made with a newer versi
 
 ### Changed
 
-- A kit made with a newer version of the plugin stays read-only and is never overwritten with defaults. **Duplicate** and **Export** copy it as written (a duplicate only gets its new name), and **Import** refuses a newer kit or package with "This kit was made with a newer version of the plugin." and writes nothing. A package with a newer `formatVersion` now gets the same message instead of "Not a brand kit file."
+- A kit made with a newer version of the plugin stays read-only and is never overwritten with defaults. **Duplicate** and **Export** keep every value it holds, including settings this version does not know (a duplicate only gets its new name; the YAML quoting, list style and comments may change), and **Import** refuses a newer kit or package with "This kit was made with a newer version of the plugin." and writes nothing. A package with a newer `formatVersion` now gets the same message instead of "Not a brand kit file."
 - The kit editor notice for a read-only kit whose values this version cannot read no longer invites you to save.
 - The stamp dialog's **Output name** field uses the whole row, and a line under it shows the complete file name, so a long name is never cut off.
 - The README screenshots show the 0.2.0 stamp dialog with a cover, a letterhead page, the overlap warning and the password step.

@@ -335,7 +335,7 @@ Fields the importer does not convert, such as cover page, table of contents, bod
 Kits, `.brandkit.json` packages and note properties written by any released version are read by later versions and migrated in memory; nothing is written back until you save.
 
 - A version of the plugin opens a kit made with a newer version read-only, and can still stamp with it. Update the plugin on every device that uses the vault, so that you can edit such a kit.
-- **Duplicate** and **Export** copy a kit made with a newer version as it is written. **Import** refuses a kit package made with a newer version.
+- **Duplicate** and **Export** keep every value of a kit made with a newer version, including settings this version does not know (the YAML quoting, list style and comments may change). **Import** refuses a kit package made with a newer version.
 - Older versions ignore `brand-*` properties they do not know. New overridable properties are always named `brand-` followed by the kit key.
 
 ## Limitations
