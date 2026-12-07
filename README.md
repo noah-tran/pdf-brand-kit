@@ -2,7 +2,7 @@
 
 PDF Brand Kit is an Obsidian plugin that stamps a reusable brand kit onto a PDF. A kit holds a logo, colors, a font choice, header and footer text, page numbers and an optional text or image watermark. It can also hold a letterhead (a PDF page drawn under or over every page) and a cover page. Kits are plain files in your vault. You export a note to PDF with the tool you already use, then run **Stamp with brand kit** on the PDF. The stamped copy is written next to the original, and the original's bookmarks, internal links and metadata are kept. Password-protected and digitally signed PDFs are supported, with the limits described below.
 
-![The stamp dialog with a preview of the first page](docs/assets/stamp-dialog.png)
+![The stamp dialog with the preview pager showing page 1 of 7, the cover page that the kit adds](docs/assets/stamp-dialog-cover-preview.png)
 
 ![The kit editor](docs/assets/kit-editor.png)
 
@@ -177,6 +177,8 @@ For printing on both sides of the paper, turn on **Mirror left and right on even
 
 A letterhead is a page of a PDF, such as a design with a logo, an address bar and footer artwork, that is drawn on every page of the stamped PDF. It stays vector-sharp and is embedded once per template, so the file does not grow with every page.
 
+![A stamped page with a letterhead: a blue banner with the studio name at the top and an address line at the bottom, drawn behind the page text](docs/assets/letterhead-stamped-page.png)
+
 In the kit editor's **Letterhead** section:
 
 - **Letterhead PDF:** the template for every page. Pick a PDF from the vault or from disk; it is copied into the kit's `assets/` folder. Only page 1 of the file is used. The editor shows the template's size and page count, for example "A4 portrait (210 × 297 mm), 1 page".
@@ -225,6 +227,8 @@ The preview is skipped for PDFs larger than 10 MB. If the preview cannot be draw
 
 Before you stamp, the plugin looks for existing text where the header, footer or logo will be drawn. It reads every page, within a time budget of 10 seconds.
 
+![The stamp dialog warning that existing text overlaps the header band on pages 1 to 4 and the footer band on pages 1, 2 and 4, with the Stamp anyway button](docs/assets/overlap-warning-dialog.png)
+
 - The dialog shows progress ("Checking pages for overlap… 12 of 40") and a **Skip check** link. **Stamp** stays disabled until the check ends.
 - If the time runs out, the dialog shows "Checked 85 of 300 pages (time limit). Later pages were not checked." If you press **Skip check**, it shows "Overlap check skipped after 12 of 40 pages." Either way, the pages that were read are still checked.
 - Warnings are grouped per band with a page list, for example "Existing text overlaps the header band on pages 1–3, 9." You can stamp anyway.
@@ -238,6 +242,8 @@ The stamp also checks its own header and footer. If the items of a row (the left
 ## Password-protected PDFs
 
 The stamp dialog can stamp a PDF that needs a password to open.
+
+![The password step of the stamp dialog, with a password field, the message Wrong password and an Unlock button](docs/assets/password-step-dialog.png)
 
 1. The dialog asks for the password ("This PDF is password-protected. Enter its password to stamp a copy. The password is used for this stamp only and is never saved.") and shows only that step until you press **Unlock**. A wrong password shows "Wrong password." and you can try again.
 2. The PDF is unlocked in memory and stamped like any other. The password and the decrypted content are used for this stamp only. They are never saved and are forgotten when the dialog closes. The preview and the overlap check read the unlocked copy, so Obsidian's PDF viewer never receives the password.
