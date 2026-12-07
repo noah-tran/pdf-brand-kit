@@ -28,6 +28,7 @@ import { FONT_NAMES } from './fonts';
 import { sniffImage } from './image';
 import { MM, pageFrame } from './layout';
 import { fillPlaceholders } from './placeholders';
+import { writeStampMark } from './stamp-mark';
 import type { Kit, StampAssets, StampContext, StampWarning } from './types';
 import { drawWatermark, embedWatermarkImage, usesWatermarkImage, watermarkShown } from './watermark';
 import { toWinAnsi } from './winansi';
@@ -252,6 +253,9 @@ export async function createCoverPage(
   page.setRotation(degrees(0));
   page.setMediaBox(0, 0, width, height);
   page.setCropBox(0, 0, width, height);
+
+  // The stamp mark (ADR-0010) opens the cover's only content stream, before the watermark.
+  writeStampMark(page, 'Cover');
 
   // The watermark under everything else; page 1's own first-page rule does not apply to the cover.
   if (watermarkShown(kit, false)) {

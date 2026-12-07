@@ -19,7 +19,8 @@ const kitWith = (patch: Partial<Kit> = {}): Kit => ({ ...DEFAULT_KIT, letterhead
 const stamp = (input: Uint8Array, template: Uint8Array, patch: Partial<Kit> = {}, extra: StampAssets = {}) =>
   stampPdf(input, kitWith(patch), { letterhead: template, ...extra }, ctx);
 const latin1 = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes);
-const ids = (events: MarkedEvent[]) => events.filter((e) => e.type === 'beginProps').map((e) => e.id);
+// Only sequences that have an MCID: the stamp mark (ADR-0010) is a property list without one.
+const ids = (events: MarkedEvent[]) => events.filter((e) => e.type === 'beginProps' && e.id != null).map((e) => e.id);
 
 /** The content of the one form in the output, as the library stores it (q … Q around the template's own content). */
 async function formContent(bytes: Uint8Array): Promise<string> {

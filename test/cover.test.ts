@@ -429,7 +429,9 @@ describe('watermark on the cover', () => {
   it('puts the watermark under the cover text (it is drawn first, as an artifact)', async () => {
     const { bytes } = await stampPdf(await pagesOf(1), WM, {}, ctx);
     const ops = scanContent(await pageContent(bytes, 0));
-    const artifactEnd = ops.findIndex((o) => o.op === 'EMC');
+    // The stamp mark (ADR-0010) comes first: an empty artifact, a BDC and its EMC.
+    expect(ops.slice(0, 2).map((o) => o.op)).toEqual(['BDC', 'EMC']);
+    const artifactEnd = ops.findIndex((o, i) => i > 1 && o.op === 'EMC');
     expect(ops[0]!.op === 'BMC' || ops.slice(0, artifactEnd).some((o) => o.op === 'BMC' && o.operands[0] === '/Artifact')).toBe(true);
     expect(ops.slice(0, artifactEnd).some((o) => o.op === 'Tj')).toBe(true); // the watermark text
     expect(ops.slice(artifactEnd + 1).filter((o) => o.op === 'Tj')).toHaveLength(3); // title, subtitle, date
