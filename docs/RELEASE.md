@@ -2,7 +2,7 @@ Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04
 Last updated: 2026-12-07
-Change log: 2026-12-07 added a pre-release checklist item for the release corpus, the golden output and the skew script (ADR-0009), approved by the owner on 2026-12-07.
+Change log: 2026-12-07 added a pre-release checklist item for the release corpus, the golden output and the skew script (ADR-0009), naming the generator command `npm run gen:compat -- <rev> --version <x.y.z>`, approved by the owner on 2026-12-07.
 
 # Release Runbook — PDF Brand Kit
 
@@ -18,7 +18,7 @@ This document defines the **release, submission, smoke test, and rollback** proc
 - [ ] All checks in [TESTING-GUIDE.md](TESTING-GUIDE.md) pass on the release branch.
 - [x] Target version decided per SemVer (`MAJOR.MINOR.PATCH`). The first release is `0.1.0`.
 - [x] `npm run typecheck`, `npm test`, `npm run build` and `npx -y markdownlint-cli2 "**/*.md"` pass.
-- [ ] From 0.2.1, for data compatibility ([ADR-0009](decisions/0009-data-compatibility-across-plugin-versions.md) §4): add the release's corpus (`test/fixtures/compat/<version>/`, with its golden output `golden.json`), then run `npm run check:skew` (`scripts/check-skew.mjs`), which checks every earlier tag. At 0.9.0, freeze the formats.
+- [ ] From 0.2.1, for data compatibility ([ADR-0009](decisions/0009-data-compatibility-across-plugin-versions.md) §4): add the release's corpus (`test/fixtures/compat/<version>/`, with its golden output `golden.json`) with `npm run gen:compat -- <rev> --version <x.y.z>` (`<rev>` is the release commit, or the tag once it exists; the folder is written by the code of `<rev>` and then never edited), then run `npm run check:skew` (`scripts/check-skew.mjs`), which checks every earlier tag. At 0.9.0, freeze the formats.
 - [ ] Run `npm run lint` with the latest `eslint-plugin-obsidianmd`: install the tooling once with `npm run lint:install`, update the rules with `npm install --prefix tools/lint eslint-plugin-obsidianmd@latest`, then run `npm run lint` and fix every error. The directory's automated review runs the latest rules on every new version, and a version that fails is hidden from search within 24 hours.
 - [x] `LICENSE` is the GNU GPL version 3 text, and `package.json` (`license`), the README license section and the `main.js` banner all state GPL version 3 or later (decision D7 in [PRD.md](PRD.md), [ADR-0004](decisions/0004-license-gpl-3-or-later.md)). `THIRD-PARTY-NOTICES.md` lists every bundled MIT dependency (the bundled tslib helpers are 0BSD, which needs no notice; compare with the dependency table in TRD.md).
 

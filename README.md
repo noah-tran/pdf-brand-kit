@@ -400,6 +400,8 @@ npm run build        # tsc --noEmit, esbuild production, then check:no-network
 npm run typecheck
 npm run lint:install  # once: installs the isolated lint tooling in tools/lint
 npm run lint         # eslint-plugin-obsidianmd, the rules of the Obsidian plugin review
+npm run check:skew    # release step: every earlier release reads the newest compatibility corpus kit
+npm run gen:compat -- <rev> --version <x.y.z>   # release step: writes test/fixtures/compat/<version>/ from a git revision
 ```
 
 To try the plugin in a test vault, build it, copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/pdf-brand-kit/`, and enable it. The project documents are in [docs/](docs/00-START-HERE.md): the product requirements ([PRD](docs/PRD.md)), flows ([APP-FLOW](docs/APP-FLOW.md)), architecture ([TRD](docs/TRD.md)), plan ([IMPLEMENTATION-PLAN](docs/IMPLEMENTATION-PLAN.md)), tests ([TESTING-GUIDE](docs/TESTING-GUIDE.md)) and decisions ([docs/decisions](docs/decisions/README.md)). The folder map is in [docs/00-START-HERE.md](docs/00-START-HERE.md#folder-map). Coding agents follow [AGENTS.md](AGENTS.md).
