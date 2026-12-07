@@ -16,6 +16,8 @@ export interface LoadedKit {
   body: string;
   /** Keys that are not part of the schema; preserved on save. */
   extra: Record<string, unknown>;
+  /** The frontmatter of `kit.md` exactly as read (not migrated, not defaulted). Duplicate and Export copy it for a read-only kit. */
+  frontmatter: Record<string, unknown>;
   errors: FieldError[];
   /** True when the kit was written by a newer schema version. */
   readOnly: boolean;

@@ -81,6 +81,8 @@ export interface PreparedStamp {
   kit: Kit;
   /** Override keys applied from note properties. */
   applied: string[];
+  /** `brand-*` note properties this version does not use (an override of a newer version, or a value of the wrong type). */
+  ignored: string[];
   assets: StampAssets;
   ctx: StampContext;
   /** Validation errors; stamping is blocked while there are any. */
@@ -234,7 +236,7 @@ export async function prepareStamp(
     file: pdfBaseName,
     properties: info.properties,
   };
-  return { kit, applied: merged.applied, assets, ctx, errors, readOnly: loaded.readOnly, notes };
+  return { kit, applied: merged.applied, ignored: merged.ignored, assets, ctx, errors, readOnly: loaded.readOnly, notes };
 }
 
 /**

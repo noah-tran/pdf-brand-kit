@@ -9,6 +9,7 @@ import {
   checkPasswordInput,
   coverState,
   featureState,
+  ignoredPropertiesLine,
   copyProtection,
   keepsProtection,
   overwriteRule,
@@ -116,6 +117,7 @@ export class StampModal extends Modal {
 
   private stepEl!: HTMLElement;
   private sourceEl!: HTMLElement;
+  private ignoredEl!: HTMLElement;
   private coverEl!: HTMLElement;
   private nameFullEl!: HTMLElement;
   private messageEl!: HTMLElement;
@@ -445,6 +447,8 @@ export class StampModal extends Modal {
       });
     });
     this.sourceEl = el.createDiv({ cls: 'pdf-brand-kit-muted pdf-brand-kit-source' });
+    // One muted line under the source line: the `brand-*` note properties this version does not use.
+    this.ignoredEl = el.createDiv({ cls: 'pdf-brand-kit-muted pdf-brand-kit-hidden' });
 
     const nameRow = new Setting(el).setName('Output name');
     nameRow.settingEl.addClass('pdf-brand-kit-wide-text-row');
@@ -610,6 +614,9 @@ export class StampModal extends Modal {
     this.coverEl.toggleClass('pdf-brand-kit-hidden', cover.line === null);
     this.prepared = prepared;
     this.sourceEl.setText(this.describeSource());
+    const ignoredLine = ignoredPropertiesLine(prepared.ignored);
+    this.ignoredEl.setText(ignoredLine ?? '');
+    this.ignoredEl.toggleClass('pdf-brand-kit-hidden', ignoredLine === null);
     for (const note of prepared.notes) this.addWarning(note, false);
     if (cover.note) this.addWarning(cover.note, false);
 
