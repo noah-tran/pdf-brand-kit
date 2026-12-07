@@ -1,7 +1,7 @@
 // The stamp mark (ADR-0010): the first operators of the stamp stream of every page the stamp
 // processes, and of every cover, are `/Artifact << /PDBK_Stamp << /V 1 /Role /Page >> >> BDC` and `EMC`.
 // The bytes are the same in every file; they hold nothing of the kit, the file or the note.
-import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from '@cantoo/pdf-lib';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_KIT,
@@ -54,6 +54,17 @@ const pageCount = async (bytes: Uint8Array) => (await PDFDocument.load(bytes, { 
 /** Every mark on a page, as written, in content order. */
 const marksOf = async (bytes: Uint8Array, page: number) =>
   (await streams(bytes, page)).flatMap((s) => s.match(/\/Artifact << \/PDBK_Stamp << [^>]*>> >> BDC/g) ?? []);
+
+/** The indirect references of a page's /Contents entries, in order ("ref" text such as "12 0 R"; "direct" for an inline entry). */
+async function contentRefs(bytes: Uint8Array, page: number): Promise<string[]> {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const contents = doc.getPages()[page]!.node.Contents();
+  if (!(contents instanceof PDFArray)) throw new Error('page content is not an array');
+  return Array.from({ length: contents.size() }, (_, k) => {
+    const entry = contents.get(k);
+    return entry instanceof PDFRef ? entry.toString() : 'direct';
+  });
+}
 
 /** One mark, exactly, at the very start of the last content stream of every page; none anywhere else. */
 async function expectMarked(bytes: Uint8Array, label: string, first: 'Cover' | 'Page' = 'Page') {
@@ -135,14 +146,25 @@ describe('the stamp mark survives', () => {
     for (const kit of [kitWith({ ...FULL, 'shrink-content': true }), kitWith({ ...NOTHING, 'shrink-content': true, 'shrink-top-mm': 20 })]) {
       const { bytes } = await stampPdf(input, kit, ASSETS, ctx);
       await expectMarked(bytes, 'shrink');
+      const sharedQ = new Set<string>();
+      const shrinkQ = new Set<string>();
       for (let i = 0; i < 3; i++) {
         const parts = await streams(bytes, i);
         // The library's closing Q is the entry before the stamp stream; the shrink's own end stream is before that.
         expect(parts.at(-2)!.trim(), `page ${i + 1}: the entry before the stamp stream`).toBe('Q');
+        expect(parts.at(-3)!.trim(), `page ${i + 1}: the shrink's own end stream`).toBe('Q');
+        const refs = await contentRefs(bytes, i);
+        sharedQ.add(refs.at(-2)!);
+        // The shrink registered its Q stream for this page alone: it is not the library's shared one.
+        expect(refs.at(-3), `page ${i + 1}: the shrink's Q is its own object`).not.toBe(refs.at(-2));
+        shrinkQ.add(refs.at(-3)!);
         const a = analyze(scanContent(parts.join('\n')));
         expect([a.minQ, a.endQ, a.minMarked, a.endMarked]).toEqual([0, 0, 0, 0]);
         expect(a.qAtArtifact[0]).toBe(0);
       }
+      // The library's own Q is one shared indirect object on every page; each page's shrink Q is a different one.
+      expect(sharedQ.size, 'the entry before the stamp stream is the same object on every page').toBe(1);
+      expect(shrinkQ.size, 'each page has its own shrink end stream').toBe(3);
     }
   });
 
@@ -188,8 +210,6 @@ describe('the stamp mark survives', () => {
         expect(bytes.length).toBeGreaterThan(input.length);
         expect(input.every((byte, i) => bytes[i] === byte), 'the signed revision is an exact prefix').toBe(true);
         await expectMarked(bytes, 'signed', kit.cover ? 'Cover' : 'Page');
-        // Not in the signed part: each mark lives in a stream of the update, not in an old one.
-        expect(new TextDecoder('latin1').decode(input)).not.toContain('PDBK_Stamp');
       }
     });
   }
@@ -198,8 +218,26 @@ describe('the stamp mark survives', () => {
     const input = await makePdf([{ size: A4 }, { size: A4 }]);
     const { bytes } = await stampPdf(input, kitWith({ ...FULL, ...COVER }), ASSETS, ctx);
     const protectedBytes = await protectPdf(bytes, { userPassword: 'Sample-Password-1', permissions: PERMISSIONS });
-    // Encrypted as a whole: nothing of the mark reads in the file, and it is not found without the password.
-    expect(new TextDecoder('latin1').decode(protectedBytes)).not.toContain('PDBK_Stamp');
+    // Content streams are Flate-compressed in every output, so the raw bytes prove nothing. Without the password the last
+    // content stream of every page is ciphertext: it does not inflate, or it does not inflate to the mark.
+    const lastStreamTexts = async (file: Uint8Array) => {
+      const doc = await PDFDocument.load(file, { ignoreEncryption: true, updateMetadata: false });
+      return doc.getPages().map((page) => {
+        const contents = page.node.Contents();
+        const last = contents instanceof PDFArray ? contents.lookup(contents.size() - 1) : contents;
+        expect(last instanceof PDFRawStream).toBe(true);
+        try {
+          return new TextDecoder('latin1').decode(decode(last as PDFRawStream));
+        } catch {
+          return ''; // the stream is encrypted: it does not inflate
+        }
+      });
+    };
+    // Control: the same reading finds the mark on every page of the unprotected output.
+    const open = await lastStreamTexts(bytes);
+    expect(open).toHaveLength(3);
+    for (const text of open) expect(text).toContain('PDBK_Stamp');
+    for (const text of await lastStreamTexts(protectedBytes)) expect(text).not.toContain('PDBK_Stamp');
     const unlocked = await unlockPdf(protectedBytes, 'Sample-Password-1');
     expect(unlocked.ok).toBe(true);
     if (!unlocked.ok) return;
