@@ -1,2 +1,5 @@
 * text=auto eol=lf
 *.ps1 text eol=crlf
+
+# Release corpus (ADR-0009): the bytes of these files are compared, so git must never touch their line endings.
+test/fixtures/compat/**/assets/** binary

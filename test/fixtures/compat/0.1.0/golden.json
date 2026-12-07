@@ -1,0 +1,1180 @@
+{
+ "chromium-outline": [
+  {
+   "width": 594.96,
+   "height": 841.92,
+   "text": [
+    {
+     "str": "Quarterly Report - Sample note",
+     "x": 57,
+     "y": 105.75,
+     "width": 295.541
+    },
+    {
+     "str": "This sample imitates a note exported to PDF by a Chromium-based exporter. It has headings that",
+     "x": 57,
+     "y": 139.5,
+     "width": 473.021
+    },
+    {
+     "str": "become bookmarks and internal links that must keep working after stamping.",
+     "x": 57,
+     "y": 156,
+     "width": 373.4
+    },
+    {
+     "str": "Jump links:",
+     "x": 57,
+     "y": 183,
+     "width": 54.991
+    },
+    {
+     "str": "Results",
+     "x": 115.055,
+     "y": 183,
+     "width": 36.662
+    },
+    {
+     "str": ",",
+     "x": 151.723,
+     "y": 183,
+     "width": 3.055
+    },
+    {
+     "str": "Risks",
+     "x": 157.84,
+     "y": 183,
+     "width": 26.875
+    },
+    {
+     "str": ",",
+     "x": 184.723,
+     "y": 183,
+     "width": 3.055
+    },
+    {
+     "str": "Appendix",
+     "x": 190.23,
+     "y": 183,
+     "width": 45.848
+    },
+    {
+     "str": ". External:",
+     "x": 236.086,
+     "y": 183,
+     "width": 49.499
+    },
+    {
+     "str": "example.com",
+     "x": 288.645,
+     "y": 183,
+     "width": 65.385
+    },
+    {
+     "str": ".",
+     "x": 354.035,
+     "y": 183,
+     "width": 3.055
+    },
+    {
+     "str": "1. Summary",
+     "x": 57,
+     "y": 225,
+     "width": 85.042
+    },
+    {
+     "str": "Revenue grew 12 percent against the previous quarter. Costs stayed flat. The team shipped three",
+     "x": 57,
+     "y": 255.75,
+     "width": 474.084
+    },
+    {
+     "str": "releases.",
+     "x": 57,
+     "y": 272.25,
+     "width": 44.613
+    },
+    {
+     "str": "SAMPLE",
+     "x": 178.718,
+     "y": 376.642,
+     "width": 250.02
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 594.96,
+   "height": 841.92,
+   "text": [
+    {
+     "str": "2. Results",
+     "x": 57,
+     "y": 108,
+     "width": 70.862
+    },
+    {
+     "str": "Detailed results by region follow. Back to",
+     "x": 57,
+     "y": 138.75,
+     "width": 197.4
+    },
+    {
+     "str": "top",
+     "x": 257.461,
+     "y": 138.75,
+     "width": 15.285
+    },
+    {
+     "str": ".",
+     "x": 272.754,
+     "y": 138.75,
+     "width": 3.055
+    },
+    {
+     "str": "2.1 North region",
+     "x": 57,
+     "y": 180.75,
+     "width": 115.012
+    },
+    {
+     "str": "North performed above plan.",
+     "x": 57,
+     "y": 210.75,
+     "width": 139.961
+    },
+    {
+     "str": "SAMPLE",
+     "x": 178.718,
+     "y": 376.642,
+     "width": 250.02
+    },
+    {
+     "str": "Sample Kit",
+     "x": 56.693,
+     "y": 24.521,
+     "width": 49.808
+    },
+    {
+     "str": "2026-12-04",
+     "x": 271.817,
+     "y": 24.521,
+     "width": 51.326
+    },
+    {
+     "str": "fixture",
+     "x": 503.492,
+     "y": 24.521,
+     "width": 29.326
+    },
+    {
+     "str": "Golden Title",
+     "x": 56.693,
+     "y": 807.46,
+     "width": 35.581
+    },
+    {
+     "str": "Draft for review",
+     "x": 274.915,
+     "y": 807.46,
+     "width": 45.479
+    }
+   ],
+   "images": [
+    {
+     "x": 498.582,
+     "y": 788.062,
+     "width": 34.016,
+     "height": 34.016
+    }
+   ]
+  },
+  {
+   "width": 594.96,
+   "height": 841.92,
+   "text": [
+    {
+     "str": "3. Risks",
+     "x": 57,
+     "y": 108,
+     "width": 56.704
+    },
+    {
+     "str": "Supply constraints and hiring delays remain the main risks. See",
+     "x": 57,
+     "y": 138.75,
+     "width": 309.234
+    },
+    {
+     "str": "the appendix",
+     "x": 369.293,
+     "y": 138.75,
+     "width": 62.969
+    },
+    {
+     "str": ".",
+     "x": 432.27,
+     "y": 138.75,
+     "width": 3.055
+    },
+    {
+     "str": "SAMPLE",
+     "x": 178.718,
+     "y": 376.642,
+     "width": 250.02
+    },
+    {
+     "str": "Sample Kit",
+     "x": 56.693,
+     "y": 24.521,
+     "width": 49.808
+    },
+    {
+     "str": "2026-12-04",
+     "x": 271.817,
+     "y": 24.521,
+     "width": 51.326
+    },
+    {
+     "str": "fixture",
+     "x": 503.492,
+     "y": 24.521,
+     "width": 29.326
+    },
+    {
+     "str": "Golden Title",
+     "x": 56.693,
+     "y": 807.46,
+     "width": 35.581
+    },
+    {
+     "str": "Draft for review",
+     "x": 274.915,
+     "y": 807.46,
+     "width": 45.479
+    }
+   ],
+   "images": [
+    {
+     "x": 498.582,
+     "y": 788.062,
+     "width": 34.016,
+     "height": 34.016
+    }
+   ]
+  },
+  {
+   "width": 594.96,
+   "height": 841.92,
+   "text": [
+    {
+     "str": "4. Appendix",
+     "x": 57,
+     "y": 108,
+     "width": 84.456
+    },
+    {
+     "str": "Raw numbers and definitions. Back to",
+     "x": 57,
+     "y": 138.75,
+     "width": 184.569
+    },
+    {
+     "str": "summary",
+     "x": 244.629,
+     "y": 138.75,
+     "width": 45.204
+    },
+    {
+     "str": ".",
+     "x": 289.02,
+     "y": 138.75,
+     "width": 3.055
+    },
+    {
+     "str": "SAMPLE",
+     "x": 178.718,
+     "y": 376.642,
+     "width": 250.02
+    },
+    {
+     "str": "Sample Kit",
+     "x": 56.693,
+     "y": 24.521,
+     "width": 49.808
+    },
+    {
+     "str": "2026-12-04",
+     "x": 271.817,
+     "y": 24.521,
+     "width": 51.326
+    },
+    {
+     "str": "fixture",
+     "x": 503.492,
+     "y": 24.521,
+     "width": 29.326
+    },
+    {
+     "str": "Golden Title",
+     "x": 56.693,
+     "y": 807.46,
+     "width": 35.581
+    },
+    {
+     "str": "Draft for review",
+     "x": 274.915,
+     "y": 807.46,
+     "width": 45.479
+    }
+   ],
+   "images": [
+    {
+     "x": 498.582,
+     "y": 788.062,
+     "width": 34.016,
+     "height": 34.016
+    }
+   ]
+  }
+ ],
+ "builtin-export": [
+  {
+   "width": 612,
+   "height": 792,
+   "text": [
+    {
+     "str": "Quarterly report",
+     "x": 51.75,
+     "y": 81,
+     "width": 143.405
+    },
+    {
+     "str": "Some text.",
+     "x": 51.75,
+     "y": 110.25,
+     "width": 57.357
+    },
+    {
+     "str": "Section two",
+     "x": 51.75,
+     "y": 143.25,
+     "width": 96.507
+    },
+    {
+     "str": "More text.",
+     "x": 51.75,
+     "y": 171.75,
+     "width": 53.35
+    },
+    {
+     "str": "Jump to section two",
+     "x": 51.75,
+     "y": 201,
+     "width": 106.049
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 230.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 259.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 288.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 318,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 347.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 376.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 405.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 435,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 464.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 493.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 522.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 552,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 581.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 610.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 639.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 669,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 698.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 727.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 756.75,
+     "width": 87.375
+    },
+    {
+     "str": "SAMPLE",
+     "x": 187.238,
+     "y": 351.682,
+     "width": 250.02
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 612,
+   "height": 792,
+   "text": [
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 40.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 69.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 99,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 128.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 157.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 186.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 216,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 245.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 274.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 303.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 333,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 362.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 391.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 420.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 450,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 479.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 508.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 537.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 567,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 596.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 625.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 654.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 684,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 713.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 742.5,
+     "width": 87.375
+    },
+    {
+     "str": "SAMPLE",
+     "x": 187.238,
+     "y": 351.682,
+     "width": 250.02
+    },
+    {
+     "str": "Sample Kit",
+     "x": 56.693,
+     "y": 24.521,
+     "width": 49.808
+    },
+    {
+     "str": "2026-12-04",
+     "x": 280.337,
+     "y": 24.521,
+     "width": 51.326
+    },
+    {
+     "str": "fixture",
+     "x": 520.532,
+     "y": 24.521,
+     "width": 29.326
+    },
+    {
+     "str": "Golden Title",
+     "x": 56.693,
+     "y": 757.54,
+     "width": 35.581
+    },
+    {
+     "str": "Draft for review",
+     "x": 283.436,
+     "y": 757.54,
+     "width": 45.479
+    }
+   ],
+   "images": [
+    {
+     "x": 515.622,
+     "y": 738.142,
+     "width": 34.016,
+     "height": 34.016
+    }
+   ]
+  },
+  {
+   "width": 612,
+   "height": 792,
+   "text": [
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 40.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 69.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 99,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 128.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 157.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 186.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 216,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 245.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 274.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 303.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 333,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 362.25,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 391.5,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 420.75,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 450,
+     "width": 87.375
+    },
+    {
+     "str": "Filler paragraph.",
+     "x": 51.75,
+     "y": 479.25,
+     "width": 87.375
+    },
+    {
+     "str": "Section three",
+     "x": 51.75,
+     "y": 512.25,
+     "width": 108.815
+    },
+    {
+     "str": "End.",
+     "x": 51.75,
+     "y": 540.75,
+     "width": 24.686
+    },
+    {
+     "str": "SAMPLE",
+     "x": 187.238,
+     "y": 351.682,
+     "width": 250.02
+    },
+    {
+     "str": "Sample Kit",
+     "x": 56.693,
+     "y": 24.521,
+     "width": 49.808
+    },
+    {
+     "str": "2026-12-04",
+     "x": 280.337,
+     "y": 24.521,
+     "width": 51.326
+    },
+    {
+     "str": "fixture",
+     "x": 520.532,
+     "y": 24.521,
+     "width": 29.326
+    },
+    {
+     "str": "Golden Title",
+     "x": 56.693,
+     "y": 757.54,
+     "width": 35.581
+    },
+    {
+     "str": "Draft for review",
+     "x": 283.436,
+     "y": 757.54,
+     "width": 45.479
+    }
+   ],
+   "images": [
+    {
+     "x": 515.622,
+     "y": 738.142,
+     "width": 34.016,
+     "height": 34.016
+    }
+   ]
+  }
+ ],
+ "three-pages-a4": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "SAMPLE",
+     "x": 178.878,
+     "y": 376.627,
+     "width": 250.02
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "SAMPLE",
+     "x": 178.878,
+     "y": 376.627,
+     "width": 250.02
+    },
+    {
+     "str": "Sample Kit",
+     "x": 56.693,
+     "y": 24.521,
+     "width": 49.808
+    },
+    {
+     "str": "2026-12-04",
+     "x": 271.977,
+     "y": 24.521,
+     "width": 51.326
+    },
+    {
+     "str": "fixture",
+     "x": 503.812,
+     "y": 24.521,
+     "width": 29.326
+    },
+    {
+     "str": "Golden Title",
+     "x": 56.693,
+     "y": 807.43,
+     "width": 35.581
+    },
+    {
+     "str": "Draft for review",
+     "x": 275.076,
+     "y": 807.43,
+     "width": 45.479
+    }
+   ],
+   "images": [
+    {
+     "x": 498.902,
+     "y": 788.032,
+     "width": 34.016,
+     "height": 34.016
+    }
+   ]
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 3",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "SAMPLE",
+     "x": 178.878,
+     "y": 376.627,
+     "width": 250.02
+    },
+    {
+     "str": "Sample Kit",
+     "x": 56.693,
+     "y": 24.521,
+     "width": 49.808
+    },
+    {
+     "str": "2026-12-04",
+     "x": 271.977,
+     "y": 24.521,
+     "width": 51.326
+    },
+    {
+     "str": "fixture",
+     "x": 503.812,
+     "y": 24.521,
+     "width": 29.326
+    },
+    {
+     "str": "Golden Title",
+     "x": 56.693,
+     "y": 807.43,
+     "width": 35.581
+    },
+    {
+     "str": "Draft for review",
+     "x": 275.076,
+     "y": 807.43,
+     "width": 45.479
+    }
+   ],
+   "images": [
+    {
+     "x": 498.902,
+     "y": 788.032,
+     "width": 34.016,
+     "height": 34.016
+    }
+   ]
+  }
+ ],
+ "mixed-sizes": [
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 1",
+     "x": 100,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "SAMPLE",
+     "x": 178.878,
+     "y": 376.627,
+     "width": 250.02
+    }
+   ],
+   "images": []
+  },
+  {
+   "width": 792,
+   "height": 612,
+   "text": [
+    {
+     "str": "Body text of page 2",
+     "x": 396,
+     "y": 100,
+     "width": 120.638
+    },
+    {
+     "str": "SAMPLE",
+     "x": 277.238,
+     "y": 261.682,
+     "width": 250.02
+    },
+    {
+     "str": "Sample Kit",
+     "x": 56.693,
+     "y": 24.521,
+     "width": 49.808
+    },
+    {
+     "str": "2026-12-04",
+     "x": 370.337,
+     "y": 24.521,
+     "width": 51.326
+    },
+    {
+     "str": "fixture",
+     "x": 700.532,
+     "y": 24.521,
+     "width": 29.326
+    },
+    {
+     "str": "Golden Title",
+     "x": 56.693,
+     "y": 577.54,
+     "width": 35.581
+    },
+    {
+     "str": "Draft for review",
+     "x": 373.436,
+     "y": 577.54,
+     "width": 45.479
+    }
+   ],
+   "images": [
+    {
+     "x": 695.622,
+     "y": 558.142,
+     "width": 34.016,
+     "height": 34.016
+    }
+   ]
+  },
+  {
+   "width": 500,
+   "height": 300,
+   "text": [
+    {
+     "str": "Body text of page 3",
+     "x": 222.36,
+     "y": 220,
+     "width": 120.638
+    },
+    {
+     "str": "SAMPLE",
+     "x": 131.238,
+     "y": 105.682,
+     "width": 250.02
+    },
+    {
+     "str": "Sample Kit",
+     "x": 56.693,
+     "y": 24.521,
+     "width": 49.808
+    },
+    {
+     "str": "2026-12-04",
+     "x": 224.337,
+     "y": 24.521,
+     "width": 51.326
+    },
+    {
+     "str": "fixture",
+     "x": 408.532,
+     "y": 24.521,
+     "width": 29.326
+    },
+    {
+     "str": "Golden Title",
+     "x": 56.693,
+     "y": 265.54,
+     "width": 35.581
+    },
+    {
+     "str": "Draft for review",
+     "x": 227.436,
+     "y": 265.54,
+     "width": 45.479
+    }
+   ],
+   "images": [
+    {
+     "x": 403.622,
+     "y": 246.142,
+     "width": 34.016,
+     "height": 34.016
+    }
+   ]
+  },
+  {
+   "width": 595.28,
+   "height": 841.89,
+   "text": [
+    {
+     "str": "Body text of page 4",
+     "x": 495.28,
+     "y": 420.945,
+     "width": 120.638
+    },
+    {
+     "str": "SAMPLE",
+     "x": 178.878,
+     "y": 376.627,
+     "width": 250.02
+    },
+    {
+     "str": "Sample Kit",
+     "x": 56.693,
+     "y": 24.521,
+     "width": 49.808
+    },
+    {
+     "str": "2026-12-04",
+     "x": 271.977,
+     "y": 24.521,
+     "width": 51.326
+    },
+    {
+     "str": "fixture",
+     "x": 503.812,
+     "y": 24.521,
+     "width": 29.326
+    },
+    {
+     "str": "Golden Title",
+     "x": 56.693,
+     "y": 807.43,
+     "width": 35.581
+    },
+    {
+     "str": "Draft for review",
+     "x": 275.076,
+     "y": 807.43,
+     "width": 45.479
+    }
+   ],
+   "images": [
+    {
+     "x": 498.902,
+     "y": 788.032,
+     "width": 34.016,
+     "height": 34.016
+    }
+   ]
+  }
+ ]
+}

@@ -1,6 +1,15 @@
 import { Modal, Notice, Platform, Setting, TFile } from 'obsidian';
 import type { ColorComponent, TextComponent } from 'obsidian';
-import { assetsToRemove, fillPlaceholders, inspectLetterhead, isHexColor, kitFilePaths, letterheadFieldState, validateKit } from '../core';
+import {
+  assetsToRemove,
+  fillPlaceholders,
+  inspectLetterhead,
+  isHexColor,
+  kitFilePaths,
+  letterheadFieldState,
+  parseIssueNotice,
+  validateKit,
+} from '../core';
 import type { FieldError, Kit, KitFont, LetterheadFit, LetterheadInfo, LetterheadLayer, LetterheadSlot, LogoPosition } from '../core';
 import { pickFileFromDisk } from '../platform/desktop-files';
 import type BrandKitPlugin from './main';
@@ -257,9 +266,7 @@ export class KitEditorModal extends Modal {
     }
     if (this.parseIssues.length > 0) {
       el.createDiv({
-        text:
-          'Some values in kit.md were invalid and were replaced by defaults: ' +
-          `${this.parseIssues.map((i) => i.key).join(', ')}. Save to write the corrected values.`,
+        text: parseIssueNotice(this.parseIssues.map((i) => i.key), this.readOnly),
         cls: 'pdf-brand-kit-warning',
       });
     }

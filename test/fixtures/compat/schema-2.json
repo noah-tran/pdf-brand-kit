@@ -1,0 +1,351 @@
+{
+  "schema": 2,
+  "keys": {
+    "brand-kit-schema": {
+      "type": "integer",
+      "default": 2,
+      "clearable": false,
+      "overridable": false,
+      "min": 0
+    },
+    "name": {
+      "type": "text",
+      "default": "New kit",
+      "clearable": false,
+      "overridable": false
+    },
+    "logo": {
+      "type": "path",
+      "default": "",
+      "clearable": true,
+      "overridable": false
+    },
+    "logo-position": {
+      "type": "enum",
+      "default": "header-left",
+      "clearable": false,
+      "overridable": false,
+      "values": [
+        "header-left",
+        "header-right",
+        "footer-left",
+        "footer-right",
+        "none"
+      ]
+    },
+    "logo-height-mm": {
+      "type": "number",
+      "default": 8,
+      "clearable": false,
+      "overridable": false,
+      "min": 1,
+      "max": 50
+    },
+    "color-primary": {
+      "type": "color",
+      "default": "#1F3A93",
+      "clearable": false,
+      "overridable": false
+    },
+    "color-secondary": {
+      "type": "color",
+      "default": "#555555",
+      "clearable": false,
+      "overridable": false
+    },
+    "font": {
+      "type": "enum",
+      "default": "helvetica",
+      "clearable": false,
+      "overridable": false,
+      "values": [
+        "helvetica",
+        "times",
+        "courier"
+      ]
+    },
+    "header-left": {
+      "type": "text",
+      "default": "",
+      "clearable": true,
+      "overridable": true
+    },
+    "header-center": {
+      "type": "text",
+      "default": "",
+      "clearable": true,
+      "overridable": true
+    },
+    "header-right": {
+      "type": "text",
+      "default": "{title}",
+      "clearable": true,
+      "overridable": true
+    },
+    "header-size": {
+      "type": "number",
+      "default": 9,
+      "clearable": false,
+      "overridable": false,
+      "min": 4,
+      "max": 200
+    },
+    "header-rule": {
+      "type": "boolean",
+      "default": true,
+      "clearable": false,
+      "overridable": false
+    },
+    "footer-left": {
+      "type": "text",
+      "default": "",
+      "clearable": true,
+      "overridable": true
+    },
+    "footer-center": {
+      "type": "text",
+      "default": "",
+      "clearable": true,
+      "overridable": true
+    },
+    "footer-right": {
+      "type": "text",
+      "default": "Page {page} of {pages}",
+      "clearable": true,
+      "overridable": true
+    },
+    "footer-size": {
+      "type": "number",
+      "default": 8,
+      "clearable": false,
+      "overridable": false,
+      "min": 4,
+      "max": 200
+    },
+    "page-numbers": {
+      "type": "boolean",
+      "default": true,
+      "clearable": false,
+      "overridable": true
+    },
+    "date-format": {
+      "type": "text",
+      "default": "YYYY-MM-DD",
+      "clearable": false,
+      "overridable": false
+    },
+    "watermark": {
+      "type": "boolean",
+      "default": false,
+      "clearable": false,
+      "overridable": true
+    },
+    "watermark-text": {
+      "type": "text",
+      "default": "DRAFT",
+      "clearable": true,
+      "overridable": true
+    },
+    "watermark-opacity": {
+      "type": "number",
+      "default": 0.1,
+      "clearable": false,
+      "overridable": false,
+      "min": 0,
+      "max": 1
+    },
+    "watermark-angle": {
+      "type": "number",
+      "default": 45,
+      "clearable": false,
+      "overridable": false,
+      "min": -360,
+      "max": 360
+    },
+    "watermark-size": {
+      "type": "number",
+      "default": 72,
+      "clearable": false,
+      "overridable": false,
+      "min": 4,
+      "max": 200
+    },
+    "watermark-color": {
+      "type": "color",
+      "default": "#999999",
+      "clearable": false,
+      "overridable": false
+    },
+    "band-top-mm": {
+      "type": "number",
+      "default": 4,
+      "clearable": false,
+      "overridable": false,
+      "min": 0,
+      "max": 50
+    },
+    "band-bottom-mm": {
+      "type": "number",
+      "default": 5,
+      "clearable": false,
+      "overridable": false,
+      "min": 0,
+      "max": 50
+    },
+    "band-left-mm": {
+      "type": "number",
+      "default": 18,
+      "clearable": false,
+      "overridable": false,
+      "min": 0,
+      "max": 50
+    },
+    "band-right-mm": {
+      "type": "number",
+      "default": 18,
+      "clearable": false,
+      "overridable": false,
+      "min": 0,
+      "max": 50
+    },
+    "first-page-header": {
+      "type": "boolean",
+      "default": true,
+      "clearable": false,
+      "overridable": true
+    },
+    "first-page-footer": {
+      "type": "boolean",
+      "default": true,
+      "clearable": false,
+      "overridable": true
+    },
+    "first-page-number": {
+      "type": "boolean",
+      "default": true,
+      "clearable": false,
+      "overridable": true
+    },
+    "shrink-content": {
+      "type": "boolean",
+      "default": false,
+      "clearable": false,
+      "overridable": true
+    },
+    "shrink-top-mm": {
+      "type": "number",
+      "default": 0,
+      "clearable": false,
+      "overridable": false,
+      "min": 0,
+      "max": 100
+    },
+    "shrink-bottom-mm": {
+      "type": "number",
+      "default": 0,
+      "clearable": false,
+      "overridable": false,
+      "min": 0,
+      "max": 100
+    },
+    "watermark-image": {
+      "type": "path",
+      "default": "",
+      "clearable": true,
+      "overridable": false,
+      "extensions": [
+        ".png",
+        ".jpg",
+        ".jpeg"
+      ]
+    },
+    "watermark-image-width-pct": {
+      "type": "number",
+      "default": 50,
+      "clearable": false,
+      "overridable": false,
+      "min": 5,
+      "max": 100
+    },
+    "first-page-watermark": {
+      "type": "boolean",
+      "default": true,
+      "clearable": false,
+      "overridable": true
+    },
+    "mirror-even-pages": {
+      "type": "boolean",
+      "default": false,
+      "clearable": false,
+      "overridable": false
+    },
+    "letterhead": {
+      "type": "path",
+      "default": "",
+      "clearable": true,
+      "overridable": false,
+      "extensions": [
+        ".pdf"
+      ]
+    },
+    "letterhead-first": {
+      "type": "path",
+      "default": "",
+      "clearable": true,
+      "overridable": false,
+      "extensions": [
+        ".pdf"
+      ]
+    },
+    "first-page-letterhead": {
+      "type": "boolean",
+      "default": true,
+      "clearable": false,
+      "overridable": true
+    },
+    "letterhead-fit": {
+      "type": "enum",
+      "default": "fit",
+      "clearable": false,
+      "overridable": false,
+      "values": [
+        "fit",
+        "stretch"
+      ]
+    },
+    "letterhead-layer": {
+      "type": "enum",
+      "default": "under",
+      "clearable": false,
+      "overridable": false,
+      "values": [
+        "under",
+        "over"
+      ]
+    },
+    "cover": {
+      "type": "boolean",
+      "default": false,
+      "clearable": false,
+      "overridable": true
+    },
+    "cover-title": {
+      "type": "text",
+      "default": "{title}",
+      "clearable": true,
+      "overridable": true
+    },
+    "cover-subtitle": {
+      "type": "text",
+      "default": "",
+      "clearable": true,
+      "overridable": true
+    },
+    "cover-date": {
+      "type": "text",
+      "default": "{date}",
+      "clearable": true,
+      "overridable": true
+    }
+  }
+}

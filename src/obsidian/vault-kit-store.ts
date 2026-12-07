@@ -1,6 +1,6 @@
 import { getFrontMatterInfo, parseYaml, stringifyYaml, TFile, TFolder } from 'obsidian';
 import type { App } from 'obsidian';
-import { DEFAULT_KIT, parseKit, serializeKit } from '../core';
+import { DEFAULT_KIT, NEWER_KIT_MESSAGE, parseKit, serializeKit } from '../core';
 import type { Kit } from '../core';
 import type { KitStore, KitSummary, LoadedKit } from '../ports/kit-store';
 import {
@@ -99,7 +99,7 @@ export class VaultKitStore implements KitStore {
     const raw = await this.app.vault.read(file);
     const { fm, body } = splitNote(raw);
     const result = parseKit(fm);
-    return { kit: result.kit, body, extra: result.extra, errors: result.errors, readOnly: result.readOnly };
+    return { kit: result.kit, body, extra: result.extra, frontmatter: fm, errors: result.errors, readOnly: result.readOnly };
   }
 
   async save(id: string, kit: Kit, body?: string): Promise<void> {
@@ -107,6 +107,9 @@ export class VaultKitStore implements KitStore {
     if (!file) throw new Error(`Kit "${id}" was not found.`);
     const out = serializeKit(kit);
     await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+      // The editor disables Save for a kit of a newer schema; this keeps any other caller from writing
+      // defaults over the values this version cannot read. The throw leaves the file as it is.
+      if (parseKit(fm).readOnly) throw new Error(NEWER_KIT_MESSAGE);
       for (const key of Object.keys(out)) fm[key] = out[key];
     });
     if (body !== undefined) {
@@ -256,7 +259,11 @@ export class VaultKitStore implements KitStore {
         data: new Uint8Array(await this.app.vault.readBinary(f)),
       });
     }
-    const fm = serializeKit({ ...loaded.kit, name: newId }, loaded.extra);
+    // A kit of a newer schema is copied as written: its parsed form has defaults in place of the values
+    // this version does not know, and it would be written under the newer schema number. Only `name` changes.
+    const fm = loaded.readOnly
+      ? { ...loaded.frontmatter, name: newId }
+      : serializeKit({ ...loaded.kit, name: newId }, loaded.extra);
     await this.install(newId, fm, loaded.body, files);
     return newId;
   }

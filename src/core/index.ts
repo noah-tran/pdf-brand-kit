@@ -9,7 +9,9 @@ export * from './types';
 //   parseKit(frontmatter: Record<string, unknown>): KitLoadResult   (runs migrations, fills defaults, validates)
 //   validateKit(kit: Kit): FieldError[]
 //   serializeKit(kit: Kit, extra?: Record<string, unknown>): Record<string, unknown>  (frontmatter object, schema key first)
-export { DEFAULT_KIT, parseKit, validateKit, serializeKit } from './kit-schema';
+//   kitSchemaManifest(): KitSchemaManifest   (every key with type, default, range, enum values, path extensions, clearable, overridable; the schema manifest test compares it with test/fixtures/compat/schema-<n>.json)
+export { DEFAULT_KIT, parseKit, validateKit, serializeKit, kitSchemaManifest } from './kit-schema';
+export type { KitSchemaManifest, KitKeyManifest, KitKeyType } from './kit-schema';
 
 // kit-merge.ts
 //   applyNoteOverrides(kit: Kit, properties: Record<string, unknown>):
@@ -132,9 +134,10 @@ export type { CopyProtection, CoverState, FeatureState, PasswordStage, Protectio
 //   packKit(kit: Record<string, unknown>, body: string, files: KitPackageFile[]): string   (JSON text)
 //   unpackKit(json: string): { pkg: KitPackage | null; error: string | null }
 //   MAX_PACKAGE_BYTES = 20 * 1024 * 1024
-//   importErrorMessage(error): string   ("Not a brand kit file." for format errors; size/path errors stay specific)
+//   importErrorMessage(error): string   ("Not a brand kit file." for format errors; size/path errors and the newer-version message stay specific)
 //   isAllowedPackagePath(path): boolean   (only assets/ and blocks/)
 //   isPackageSchemaSupported(kitSchema): boolean   (false for a schema newer than this plugin's)
+//   newerKitRefusal(pkg): string | null   (the newer-version message when the package's kitSchema or its kit's brand-kit-schema is newer: an import writes nothing)
 //   isTextPackagePath(path): boolean   (blocks/*.md and *.txt travel as text; every other file as base64, letterhead PDFs included)
 //   kitFilePaths(kit): string[]   (logo, watermark image and letterheads the kit refers to)
 //   kitFilesNotPackaged(kit, packaged): string[]   (referenced files missing from an export or an import)
@@ -154,9 +157,16 @@ export {
   filesToPackage,
   filesFromPackage,
   buildKitPackage,
+  newerKitRefusal,
   MAX_PACKAGE_BYTES,
 } from './kit-package';
 export type { KitFileBytes, LeftOutFiles } from './kit-package';
+
+// kit-notices.ts: text about data from another plugin version (ADR-0009)
+//   NEWER_KIT_MESSAGE: "This kit was made with a newer version of the plugin."
+//   parseIssueNotice(keys, readOnly): the kit editor notice for values that were replaced by defaults (no invitation to save for a read-only kit)
+//   ignoredPropertiesLine(ignored): the stamp dialog line for ignored `brand-*` note properties, or null
+export { NEWER_KIT_MESSAGE, parseIssueNotice, ignoredPropertiesLine } from './kit-notices';
 
 // asset-cleanup.ts
 //   assetsToRemove(copied, referenced): string[]   (files the kit editor copied into assets/ this session that no kept field refers to)

@@ -6,8 +6,8 @@ import {
   filesFromPackage,
   importErrorMessage,
   isAllowedPackagePath,
-  isPackageSchemaSupported,
   kitFilesNotPackaged,
+  newerKitRefusal,
   parseKit,
   serializeKit,
   unpackKit,
@@ -103,10 +103,13 @@ export async function exportKitFlow(plugin: BrandKitPlugin, kitId?: string): Pro
       const rel = plugin.store.relativePath(kit.id, f);
       if (isAllowedPackagePath(rel)) entries.push({ path: rel, data: new Uint8Array(await app.vault.readBinary(f)) });
     }
+    // A kit of a newer schema is packed as written (its own schema number included): its parsed form has
+    // defaults in place of the values this version does not know. A newer plugin can import it again.
+    const frontmatter = loaded.readOnly ? loaded.frontmatter : serializeKit(loaded.kit, loaded.extra);
     // The package is checked as the importer checks it, so nothing is written that cannot be imported again.
     const built = buildKitPackage(
       loaded.kit,
-      serializeKit(loaded.kit, loaded.extra),
+      frontmatter,
       loaded.body,
       entries,
       (data) => arrayBufferToBase64(toArrayBuffer(data)),
@@ -191,8 +194,10 @@ export async function importKitFlow(plugin: BrandKitPlugin): Promise<void> {
       new Notice(importErrorMessage(error));
       return;
     }
-    if (!isPackageSchemaSupported(pkg.kitSchema)) {
-      new Notice('This kit was made with a newer version of the plugin.');
+    // A kit of a newer schema is refused whole: reading it here would write defaults over its newer values.
+    const refusal = newerKitRefusal(pkg);
+    if (refusal !== null) {
+      new Notice(refusal);
       return;
     }
     const parsed = parseKit(pkg.kit);

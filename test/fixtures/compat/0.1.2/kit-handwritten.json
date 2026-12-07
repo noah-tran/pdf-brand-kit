@@ -1,0 +1,12 @@
+{
+  "name": "Hand Kit",
+  "color-primary": "#abc",
+  "font": "Times",
+  "header-size": "10",
+  "page-numbers": "false",
+  "header-left": [
+    "Sample",
+    "Kit"
+  ],
+  "x-note": "kept"
+}
