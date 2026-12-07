@@ -901,12 +901,29 @@ export class KitEditorModal extends Modal {
       else this.revalidate(); // enables Save again
       return;
     }
-    // `saving` stays set: the editor closes next, and nothing may save again.
+    // kit.md is written: the kit counts as saved from here on, whatever the steps below do.
     this.savedKit = toSave;
     this.savingKit = null;
-    await this.plugin.ensureDefaultKit(this.kitId);
-    new Notice(`Kit '${this.kit.name}' saved.`);
-    this.onSaved?.();
-    this.close();
+    try {
+      let followUpFailed = false;
+      try {
+        await this.plugin.ensureDefaultKit(this.kitId);
+      } catch (e) {
+        followUpFailed = true;
+        new Notice(`Kit '${this.kit.name}' was saved, but setting it up as the default failed: ${errorMessage(e)}`);
+      }
+      if (!followUpFailed) new Notice(`Kit '${this.kit.name}' saved.`);
+      this.onSaved?.();
+      // `saving` stays set after a successful close: nothing may save again.
+      if (!followUpFailed) this.close();
+    } catch (e) {
+      new Notice(`Kit '${this.kit.name}' was saved, but a step after saving failed: ${errorMessage(e)}`);
+    } finally {
+      // Whatever threw after the write: an editor that is still open can save again. A closed one stays guarded.
+      if (!this.closed) {
+        this.saving = false;
+        this.revalidate(); // enables Save again
+      }
+    }
   }
 }

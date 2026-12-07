@@ -6,6 +6,9 @@ import type { App, TFile, TFolder } from 'obsidian';
 import type { Kit, LetterheadInfo } from '../src/core';
 import type BrandKitPlugin from '../src/obsidian/main';
 
+// Every Notice message, in order, so a test can check what the user was told.
+const notices = vi.hoisted(() => [] as string[]);
+
 vi.mock('obsidian', () => {
   function fakeEl(): Record<string, unknown> {
     const el: Record<string, unknown> = {
@@ -38,7 +41,9 @@ vi.mock('obsidian', () => {
     }
   }
   class Notice {
-    constructor(_message?: unknown) {}
+    constructor(message?: unknown) {
+      notices.push(String(message));
+    }
     hide(): void {}
   }
   return {
@@ -87,6 +92,8 @@ interface Editor {
   kit: Kit;
   loadedKit: Kit;
   summaryEl: { setText(text: string): void };
+  saving: boolean;
+  saveButton: { setDisabled(disabled: boolean): unknown } | null;
   copiedAssets: Set<string>;
   inspections: Map<string, { read: number; info: LetterheadInfo | 'reading' }>;
   copyIntoAssets(key: 'logo' | 'letterhead', fileName: string, bytes: Uint8Array): Promise<void>;
@@ -106,6 +113,8 @@ function setup() {
     trashGate: null as Promise<void> | null,
     saveGate: null as Promise<void> | null,
     saveFails: false,
+    ensureFails: false,
+    onSavedFails: false,
     partialWrite: false,
     trashed: [] as string[],
     saved: [] as Kit[],
@@ -146,8 +155,13 @@ function setup() {
     if (ctl.saveGate) await ctl.saveGate;
     if (ctl.saveFails) throw new Error('disk full');
   };
-  const plugin = { app, store, ensureDefaultKit: () => Promise.resolve(), settings: {} } as unknown as BrandKitPlugin;
-  const m = new KitEditorModal(plugin, 'k', () => undefined) as unknown as Editor;
+  const ensureDefaultKit = () => (ctl.ensureFails ? Promise.reject(new Error('settings locked')) : Promise.resolve());
+  const plugin = { app, store, ensureDefaultKit, settings: {} } as unknown as BrandKitPlugin;
+  const onSaved = () => {
+    if (ctl.onSavedFails) throw new Error('refresh failed');
+  };
+  const m = new KitEditorModal(plugin, 'k', onSaved) as unknown as Editor;
+  notices.length = 0;
   m.loadedKit = { ...DEFAULT_KIT };
   m.kit = { ...DEFAULT_KIT };
   m.summaryEl = { setText() {} };
@@ -425,5 +439,74 @@ describe('kit editor: files copied into assets/', () => {
     expect(index.has(asset('a.png'))).toBe(false);
     expect(ctl.trashed).toEqual([asset('a.png')]);
     expect(m.kit.logo).toBe('');
+  });
+
+  describe('a step after kit.md was written fails (N1)', () => {
+    /** The Save button, recording every enabled state it is given. */
+    function watchButton(m: Editor): boolean[] {
+      const states: boolean[] = [];
+      m.saveButton = { setDisabled: (d: boolean) => states.push(d) };
+      return states;
+    }
+
+    it('ensureDefaultKit fails: the guard is released, Save is enabled again and the user is told', async () => {
+      const { m, ctl } = setup();
+      const states = watchButton(m);
+      ctl.ensureFails = true;
+      await m.save(); // must not reject
+      expect(m.saving).toBe(false);
+      expect(states.at(-1)).toBe(false);
+      expect(notices.some((n) => n.includes('was saved') && n.includes('settings locked'))).toBe(true);
+      expect(notices).not.toContain(`Kit '${DEFAULT_KIT.name}' saved.`);
+    });
+
+    it('a second Save works after the failure', async () => {
+      const { m, ctl } = setup();
+      ctl.ensureFails = true;
+      await m.save();
+      ctl.ensureFails = false;
+      await m.save();
+      expect(ctl.saved).toHaveLength(2);
+      expect(notices.at(-1)).toBe(`Kit '${DEFAULT_KIT.name}' saved.`);
+    });
+
+    it('the written kit still counts as saved: its file stays when the editor is closed afterwards', async () => {
+      const { m, index, ctl } = setup();
+      await pickLogo(m, 'a.png');
+      ctl.ensureFails = true;
+      await m.save();
+      await pickLogo(m, 'b.png'); // the editor is still open
+      m.close();
+      await settle();
+      expect(ctl.saved[0]?.logo).toBe('assets/a.png');
+      expect(index.has(asset('a.png'))).toBe(true); // the saved kit refers to it
+      expect(index.has(asset('b.png'))).toBe(false); // never saved
+    });
+
+    it('onSaved throws: the guard is released and the user is told', async () => {
+      const { m, ctl } = setup();
+      const states = watchButton(m);
+      ctl.onSavedFails = true;
+      await m.save();
+      expect(m.saving).toBe(false);
+      expect(states.at(-1)).toBe(false);
+      expect(notices.some((n) => n.includes('refresh failed'))).toBe(true);
+    });
+
+    it('ensureDefaultKit fails: the list is still refreshed, because kit.md changed', async () => {
+      const { m, ctl } = setup();
+      ctl.ensureFails = true;
+      ctl.onSavedFails = true; // the stub throws when called: its call shows as a notice
+      await m.save();
+      expect(notices.some((n) => n.includes('refresh failed'))).toBe(true);
+    });
+
+    it('a successful save keeps the guard: the editor closes and nothing saves again', async () => {
+      const { m, ctl } = setup();
+      await m.save();
+      await m.save();
+      expect(ctl.saved).toHaveLength(1);
+      expect(m.saving).toBe(true);
+    });
   });
 });
