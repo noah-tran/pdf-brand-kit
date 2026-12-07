@@ -183,7 +183,9 @@ describe('import helpers', () => {
     expect(msg('not json')).toBe('Not a brand kit file.');
     expect(msg('[]')).toBe('Not a brand kit file.');
     expect(msg(JSON.stringify({ format: 'other' }))).toBe('Not a brand kit file.');
-    expect(msg(JSON.stringify({ format: 'brand-kit', formatVersion: 2 }))).toBe('Not a brand kit file.');
+    // A newer formatVersion is a newer plugin's package (ADR-0009), not a broken file; an invalid one is still "Not a brand kit file."
+    expect(msg(JSON.stringify({ format: 'brand-kit', formatVersion: 2 }))).toBe('This kit was made with a newer version of the plugin.');
+    expect(msg(JSON.stringify({ format: 'brand-kit', formatVersion: 0 }))).toBe('Not a brand kit file.');
     expect(msg('x'.repeat(MAX_PACKAGE_BYTES * 2))).toMatch(/too large/);
     expect(importErrorMessage('Unsafe file path "../x": \'..\' segment in path.')).toMatch(/Unsafe file path/);
     expect(importErrorMessage('Duplicate file path "a".')).toMatch(/Duplicate/);

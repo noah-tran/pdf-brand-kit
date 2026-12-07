@@ -2,6 +2,7 @@
 import { isHexColor } from './color';
 import {
   KIT_SCHEMA_VERSION,
+  OVERRIDABLE_KEYS,
   type FieldError,
   type Kit,
   type KitFont,
@@ -96,8 +97,16 @@ const PATH_EXTENSIONS: Partial<Record<keyof Kit, readonly string[]>> = {
   'letterhead-first': ['.pdf'],
 };
 
+/** Allowed values of every enum key (the key order is the order of `ENUM_KEYS`). */
+const ENUM_VALUES: Partial<Record<keyof Kit, readonly string[]>> = {
+  font: FONTS,
+  'logo-position': LOGO_POSITIONS,
+  'letterhead-fit': LETTERHEAD_FITS,
+  'letterhead-layer': LETTERHEAD_LAYERS,
+};
+
 /** Enum keys: trimmed and lower-cased before validation. */
-const ENUM_KEYS: (keyof Kit)[] = ['font', 'logo-position', 'letterhead-fit', 'letterhead-layer'];
+const ENUM_KEYS: (keyof Kit)[] = Object.keys(ENUM_VALUES) as (keyof Kit)[];
 
 const COLOR_KEYS: (keyof Kit)[] = ['color-primary', 'color-secondary', 'watermark-color'];
 
@@ -111,6 +120,71 @@ const CLEARABLE_KEYS: (keyof Kit)[] = [
 
 /** Kit keys in declaration order (schema key first). */
 export const KIT_KEYS = Object.keys(DEFAULT_KIT) as (keyof Kit)[];
+
+/** What a kit key holds, as far as `parseKit` is concerned. */
+export type KitKeyType = 'integer' | 'number' | 'boolean' | 'text' | 'color' | 'path' | 'enum';
+
+/** One key of the schema manifest: everything `parseKit` accepts or rejects for it. */
+export interface KitKeyManifest {
+  type: KitKeyType;
+  default: string | number | boolean;
+  /** Numeric range, inclusive (number keys other than the schema key). */
+  min?: number;
+  max?: number;
+  /** Allowed values of an enum key. */
+  values?: string[];
+  /** File extensions a path key accepts (lower case); a path key without them takes any file name. */
+  extensions?: string[];
+  /** An emptied property means "no text" or "no file" instead of the default. */
+  clearable: boolean;
+  /** A note can override the key with a `brand-<key>` property. */
+  overridable: boolean;
+}
+
+/** The data behind the schema manifest test (ADR-0009): one entry per kit key, in declaration order. */
+export interface KitSchemaManifest {
+  schema: number;
+  keys: Record<string, KitKeyManifest>;
+}
+
+/**
+ * The frontmatter contract of this plugin version, built from the tables `parseKit` uses. The committed
+ * `test/fixtures/compat/schema-<n>.json` must equal it: a key, type, default, range, enum value, path
+ * extension, clearable or overridable change without a `KIT_SCHEMA_VERSION` bump fails the test.
+ */
+export function kitSchemaManifest(): KitSchemaManifest {
+  const keys: Record<string, KitKeyManifest> = {};
+  for (const key of KIT_KEYS) {
+    const def = DEFAULT_KIT[key];
+    const enumValues = ENUM_VALUES[key];
+    const extensions = PATH_EXTENSIONS[key];
+    const range = RANGES[key];
+    let type: KitKeyType;
+    if (key === 'brand-kit-schema') type = 'integer';
+    else if (typeof def === 'number') type = 'number';
+    else if (typeof def === 'boolean') type = 'boolean';
+    else if (enumValues) type = 'enum';
+    else if (COLOR_KEYS.includes(key)) type = 'color';
+    else if (key === 'logo' || extensions) type = 'path';
+    else type = 'text';
+    const entry: KitKeyManifest = {
+      type,
+      default: def,
+      clearable: CLEARABLE_KEYS.includes(key),
+      overridable: (OVERRIDABLE_KEYS as readonly string[]).includes(key),
+    };
+    if (range) {
+      entry.min = range[0];
+      entry.max = range[1];
+    }
+    // `parseKit` reads any whole number from 0 up as the schema; above its own it opens the kit read-only.
+    if (key === 'brand-kit-schema') entry.min = 0;
+    if (enumValues) entry.values = [...enumValues];
+    if (extensions) entry.extensions = [...extensions];
+    keys[key] = entry;
+  }
+  return { schema: KIT_SCHEMA_VERSION, keys };
+}
 
 /** True for a path that stays inside the kit folder ('' is allowed). */
 export function isSafeRelativePath(path: string): boolean {

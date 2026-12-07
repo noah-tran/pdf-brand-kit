@@ -1,4 +1,6 @@
 // Single-file kit package (F8): pure (de)serialization. PURE.
+import { parseKit } from './kit-schema';
+import { NEWER_KIT_MESSAGE } from './kit-notices';
 import { KIT_SCHEMA_VERSION, type Kit, type KitPackage, type KitPackageFile } from './types';
 
 export const MAX_PACKAGE_BYTES = 20 * 1024 * 1024;
@@ -79,13 +81,23 @@ export function isPackageSchemaSupported(kitSchema: number): boolean {
   return kitSchema <= KIT_SCHEMA_VERSION;
 }
 
-/** Serialize a kit (frontmatter object), its body and asset files to JSON text. */
+/** The schema number `parseKit` reads from a frontmatter object: a whole number from 0 up (also as text), else the current one. */
+function frontmatterSchema(kit: Record<string, unknown>): number {
+  const raw = kit['brand-kit-schema'];
+  const n = typeof raw === 'string' && raw.trim() !== '' ? Number(raw.trim()) : raw;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : KIT_SCHEMA_VERSION;
+}
+
+/**
+ * Serialize a kit (frontmatter object), its body and asset files to JSON text. `kitSchema` is the
+ * schema the frontmatter itself carries, so a kit of a newer version that is packed as written keeps
+ * its own (newer) number and the importer can refuse it.
+ */
 export function packKit(kit: Record<string, unknown>, body: string, files: KitPackageFile[]): string {
-  const schema = kit['brand-kit-schema'];
   const pkg: KitPackage = {
     format: 'brand-kit',
     formatVersion: 1,
-    kitSchema: typeof schema === 'number' ? schema : KIT_SCHEMA_VERSION,
+    kitSchema: frontmatterSchema(kit),
     kit,
     body,
     files,
@@ -114,7 +126,10 @@ export function unpackKit(json: string): { pkg: KitPackage | null; error: string
   if (!isRecord(data)) return fail('Not a kit package: expected a JSON object.');
   if (data.format !== 'brand-kit') return fail('Not a kit package: "format" must be "brand-kit".');
   if (data.formatVersion !== 1) {
-    return fail(`Unsupported package format version: ${String(data.formatVersion)}.`);
+    const v = data.formatVersion;
+    // A newer plugin wrote it: say so, instead of calling it a broken file.
+    if (typeof v === 'number' && Number.isInteger(v) && v > 1) return fail(NEWER_KIT_MESSAGE);
+    return fail(`Unsupported package format version: ${String(v)}.`);
   }
   if (typeof data.kitSchema !== 'number' || !Number.isInteger(data.kitSchema) || data.kitSchema < 0) {
     return fail('Invalid package: "kitSchema" must be a whole number.');
@@ -165,11 +180,22 @@ export function unpackKit(json: string): { pkg: KitPackage | null; error: string
 const SPECIFIC_PACKAGE_ERROR = /too large|unsafe file path|duplicate file path|invalid base64/i;
 
 /**
- * Message to show for a failed `unpackKit`: every format error reads "Not a brand kit file.";
- * size, path and data errors keep their specific message.
+ * Message to show for a failed `unpackKit`: a package of a newer plugin version says so; every other
+ * format error reads "Not a brand kit file."; size, path and data errors keep their specific message.
  */
 export function importErrorMessage(error: string | null): string {
+  if (error === NEWER_KIT_MESSAGE) return error;
   return error !== null && SPECIFIC_PACKAGE_ERROR.test(error) ? error : 'Not a brand kit file.';
+}
+
+/**
+ * Why an import must write nothing because a newer plugin version made the package, or null when this
+ * version can read it: the package's `kitSchema`, or the `brand-kit-schema` of the kit inside it (which
+ * `parseKit` opens read-only), is newer than this plugin's. Importing it would write defaults over the
+ * values this version does not know.
+ */
+export function newerKitRefusal(pkg: Pick<KitPackage, 'kitSchema' | 'kit'>): string | null {
+  return !isPackageSchemaSupported(pkg.kitSchema) || parseKit(pkg.kit).readOnly ? NEWER_KIT_MESSAGE : null;
 }
 
 /** Only files under `assets/` and `blocks/` may be written from a package. */
