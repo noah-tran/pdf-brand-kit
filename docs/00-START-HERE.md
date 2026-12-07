@@ -84,7 +84,7 @@ To turn it off, delete the text between `<!-- model-routing:start -->` and `<!--
 │   ├── LESSONS.md              # Stage 7: Try-and-fail log
 │   ├── assets/                 # Screenshots used by README.md
 │   ├── research/               # Answers to the 12 research questions, with sources
-│   └── decisions/              # Stage 7: Architecture Decision Records (ADRs 0001 to 0008)
+│   └── decisions/              # Stage 7: Architecture Decision Records (ADRs 0001 to 0010)
 ├── .github/
 │   ├── ISSUE_TEMPLATE/
 │   └── workflows/
