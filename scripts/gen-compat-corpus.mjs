@@ -1,9 +1,12 @@
 // Release corpus generator (ADR-0009, enforcement tests 2 and 3). Run at release time, once per release:
 //
-//   npm run gen:compat -- <tag> [--out <dir>]
+//   npm run gen:compat -- <rev> [--version <x.y.z>] [--out <dir>]      (the options may come before or after <rev>)
 //
-// It reads src/core of the release tag from git (no network, no checkout), bundles it with esbuild and writes
-// <out>/<tag>/ (default: test/fixtures/compat/<tag>/) with what THAT release's own code writes for neutral sample data:
+// <rev> is a release tag or any git revision (for example the commit that is about to be tagged). --version names the
+// release: the output folder and `writtenBy`; it is required when <rev> is not itself an x.y.z tag.
+// It reads src/core of <rev> from git (no network, no checkout), bundles it with esbuild and writes
+// <out>/<version>/ (default: test/fixtures/compat/<version>/) with what THAT release's own code writes for neutral sample data.
+// Everything is built in a temporary folder; the target folder is replaced only after every step succeeded.
 //   kit.json               serializeKit of a sample kit with every key away from its default
 //   kit-handwritten.json   a hand-written frontmatter without a schema key (text, lists, upper case)
 //   package.brandkit.json  packKit of the kit with an asset, a block and the body, files sorted by path as an export lists them
@@ -13,8 +16,8 @@
 //   assets/, blocks/       the files of the package
 // Everything is deterministic (fixed dates, fixed sample data). Commit the folder; it is never edited afterwards.
 // A schema key without a sample value below makes the script stop: add the sample values for the new schema first.
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -143,20 +146,53 @@ async function letterheadPdf(text) {
 
 // ------------------------------------------------------------------ main
 
-const args = process.argv.slice(2);
-const tag = args.find((a) => !a.startsWith('--'));
-const outIndex = args.indexOf('--out');
-const outBase = resolve(outIndex >= 0 ? (args[outIndex + 1] ?? '') : join(repoRoot, 'test', 'fixtures', 'compat'));
-if (!tag || (outIndex >= 0 && !args[outIndex + 1])) {
-  console.error('usage: npm run gen:compat -- <tag> [--out <dir>]   (for example: npm run gen:compat -- 0.2.1)');
+const USAGE = [
+  'usage: npm run gen:compat -- <rev> [--version <x.y.z>] [--out <dir>]',
+  '  <rev>        a release tag or any git revision (the source of src/core)',
+  '  --version    the release the corpus belongs to (folder name and writtenBy); required unless <rev> is an x.y.z tag',
+  '  --out <dir>  the folder that holds the <version> folders (default: test/fixtures/compat)',
+  'for example: npm run gen:compat -- 0.2.1   or   npm run gen:compat -- HEAD --version 0.2.1',
+].join('\n');
+const isVersion = (s) => /^\d+\.\d+\.\d+$/.test(s);
+const fail = (message) => {
+  console.error(`gen:compat: ${message}\n${USAGE}`);
   process.exit(1);
+};
+
+/** Order-independent: options and the one positional <rev> may come in any order. */
+function parseArgs(argv) {
+  const parsed = { rev: undefined, version: undefined, out: undefined };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--version' || a === '--out') {
+      const value = argv[++i];
+      if (value === undefined || value.startsWith('--')) fail(`${a} needs a value.`);
+      parsed[a.slice(2)] = value;
+    } else if (a.startsWith('--')) {
+      fail(`unknown option ${a}.`);
+    } else if (parsed.rev === undefined) {
+      parsed.rev = a;
+    } else {
+      fail(`more than one revision given (${parsed.rev}, ${a}).`);
+    }
+  }
+  return parsed;
 }
 
+const parsed = parseArgs(process.argv.slice(2));
+if (!parsed.rev) fail('a revision is required.');
+const rev = parsed.rev;
+if (parsed.version !== undefined && !isVersion(parsed.version)) fail(`--version must look like x.y.z, got "${parsed.version}".`);
+if (parsed.version === undefined && !isVersion(rev)) fail(`"${rev}" is not an x.y.z tag, so --version <x.y.z> is required.`);
+const tag = parsed.version ?? rev; // the release the corpus belongs to: folder name and writtenBy
+const finalBase = resolve(parsed.out ?? join(repoRoot, 'test', 'fixtures', 'compat'));
+
 const scratch = mkdtempSync(join(tmpdir(), 'brand-kit-corpus-'));
+const outBase = join(scratch, 'out'); // everything is built here; finalBase/<tag> is replaced at the very end
 const genDir = join(repoRoot, 'node_modules', '.compat-gen'); // inside the repo so the bundle finds @cantoo/pdf-lib
 try {
   const src = join(scratch, 'src');
-  extractTagSource(tag, src);
+  extractTagSource(rev, src);
 
   // The release's own schema and package code.
   const schemaBundle = join(scratch, 'schema.cjs');
@@ -175,7 +211,7 @@ try {
   const missing = Object.keys(core.DEFAULT_KIT).filter((k) => k !== 'brand-kit-schema' && !(k in sample));
   const stale = Object.keys(sample).filter((k) => !(k in core.DEFAULT_KIT));
   if (missing.length > 0 || stale.length > 0) {
-    throw new Error(`SAMPLE does not match the keys of ${tag} (schema ${schema}); missing: ${missing.join(', ') || '-'}; unknown: ${stale.join(', ') || '-'}`);
+    throw new Error(`SAMPLE does not match the keys of ${rev} (schema ${schema}); missing: ${missing.join(', ') || '-'}; unknown: ${stale.join(', ') || '-'}`);
   }
   for (const [k, v] of Object.entries(sample)) {
     if (JSON.stringify(v) === JSON.stringify(core.DEFAULT_KIT[k])) throw new Error(`sample value of ${k} equals its default; pick another`);
@@ -190,7 +226,6 @@ try {
     mkdirSync(join(path, '..'), { recursive: true });
     writeFileSync(path, data);
   };
-  rmSync(dir, { recursive: true, force: true });
 
   // The files of the package. An export lists them sorted by path (VaultKitStore.listFiles).
   const png = Buffer.from(PNG_B64, 'base64');
@@ -246,15 +281,34 @@ try {
       outfile: coreBundle,
       logLevel: 'error',
     });
-    execFileSync(process.execPath, [join(repoRoot, 'node_modules', 'vitest', 'vitest.mjs'), 'run', 'test/gen-compat-golden.test.ts'], {
+    const run = spawnSync(process.execPath, [join(repoRoot, 'node_modules', 'vitest', 'vitest.mjs'), 'run', 'test/gen-compat-golden.test.ts'], {
       cwd: repoRoot,
-      stdio: ['ignore', 'ignore', 'inherit'],
+      encoding: 'utf8',
+      maxBuffer: 1 << 26,
       env: { ...process.env, GEN_COMPAT_TAG: tag, GEN_COMPAT_CORE: coreBundle, GEN_COMPAT_OUT: outBase },
     });
+    if (run.error || run.status !== 0) {
+      // Show everything vitest said: the reason is usually in stdout (the failed assertion), not in stderr.
+      if (run.stdout) process.stderr.write(run.stdout);
+      if (run.stderr) process.stderr.write(run.stderr);
+      throw new Error(`the golden step failed (${run.error ? run.error.message : `vitest exit code ${run.status}`}); ${join(finalBase, tag)} was not changed`);
+    }
   } finally {
     rmSync(coreBundle, { force: true });
   }
-  console.log(`gen:compat: wrote ${dir} (schema ${schema}, ${entries.length} package files)`);
+
+  // Every step succeeded: replace the target folder. Copy next to it first, so the swap is a rename on one volume.
+  const target = join(finalBase, tag);
+  const staged = join(finalBase, `.${tag}.new-${process.pid}`);
+  mkdirSync(finalBase, { recursive: true });
+  try {
+    cpSync(dir, staged, { recursive: true });
+    rmSync(target, { recursive: true, force: true });
+    renameSync(staged, target);
+  } finally {
+    rmSync(staged, { recursive: true, force: true });
+  }
+  console.log(`gen:compat: wrote ${target} (schema ${schema}, ${entries.length} package files, source ${rev})`);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
   try {
