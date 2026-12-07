@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
-Last updated: 2026-12-05
-Change log: 2026-12-05 added §5 "Release 0.2.0", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 content, unchanged. 2026-12-05 added decisions D27 to D29, made by the owner after the 8.14 security review.
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-07 (0.2.1 sections)
+Last updated: 2026-12-07
+Change log: 2026-12-05 added §5 "Release 0.2.0", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 content, unchanged. 2026-12-05 added decisions D27 to D29, made by the owner after the 8.14 security review. 2026-12-07 added §6 "Release 0.2.1 and the road to 1.0.0" (decisions D30 to D32, requirements F25 and F26); the former §6 "Done when" is now §7; approved by the owner on 2026-12-07.
 
 # Product Requirements Document (PRD) — Brand Kit
 
@@ -229,7 +229,28 @@ The owner approved every recommendation below on 2026-12-05; the design document
 - At least 3 GitHub issues or discussions about the letterhead or the cover within 8 weeks of the release (gathered without telemetry, as in §2.8).
 - The owner's real-world PDFs (D25) stamp without errors, with shrink on and off.
 
-## 6. Done when
+## 6. Release 0.2.1 and the road to 1.0.0
+
+The owner decided on 2026-12-07 and approved [ADR-0009](decisions/0009-data-compatibility-across-plugin-versions.md) and [ADR-0010](decisions/0010-mark-stamped-output-pdfs.md) the same day. This section records those decisions and the scope of 0.2.1. 0.2.1 changes no kit schema: its code changes make older and newer versions safe against each other, and it starts writing the stamp mark.
+
+### 6.1 Decisions (0.2.1)
+
+| # | Decision | Decision (approved 2026-12-07) | Details |
+| --- | --- | --- | --- |
+| D30 | Road to 1.0.0 | 0.2.x, then 0.3.0 (mobile), 0.4.0 (dossier: merge PDFs), 0.9.0 (release candidate: format freeze and a four-week soak), then 1.0.0. | This section |
+| D31 | Data-compatibility promise | Release 1.0.0 promises that kits, `.brandkit.json` packages and note properties written by any released version keep working in every later version, migrated automatically, forever. The rules apply from 0.2.1, so the promise also covers what 0.1.0 to 0.2.0 wrote. A major version would protect nobody, because Obsidian installs the newest release that fits the user's Obsidian version. Answers to the ADR questions: a new placeholder may ship without a schema bump; the stamp dialog lists ignored `brand-*` properties from 0.2.1 (one line); Duplicate and Export of a read-only kit copy it as written; the 0.4.0 dossier note format is versioned and migrated like kits from its first release (no "experimental" exemption). | [ADR-0009](decisions/0009-data-compatibility-across-plugin-versions.md), [TRD §2.7](TRD.md#27-compatibility-across-versions) |
+| D32 | Stamp mark | From 0.2.1, every stamped page and every cover the plugin adds carries an invisible mark in the page content, so that a later release (0.4.0) can recognize stamped pages. It holds no kit name, path, vault data, date or plugin version, and the Info fields of F5 are unchanged. Answers to the ADR questions: use the developer prefix `PDBK` without registering it in the public prefix registry (a later clash with another developer is a small, accepted risk); no plugin version in the mark; mark every page. | [ADR-0010](decisions/0010-mark-stamped-output-pdfs.md), [TRD §5.5.11](TRD.md#5511-stamped-content-marked-as-artifacts-d24) |
+
+### 6.2 Scope of 0.2.1
+
+| ID | Requirement | Level |
+| --- | --- | --- |
+| F25 | Every stamped page and every cover carry the stamp mark of ADR-0010, disclosed in the README Disclosures. F5 is unchanged: Info and XMP are not touched. | Must |
+| F26 | The code changes of [ADR-0009 §5](decisions/0009-data-compatibility-across-plugin-versions.md#5-code-changes-for-021): the schema manifest export, Duplicate and Export of a read-only kit copy it as written, Import refuses a kit or package that is newer, the newer-version message for a newer `formatVersion`, the kit editor notice for a read-only kit, the ignored `brand-*` line in the stamp dialog, and the compatibility tests (schema manifest, release corpus, golden output, skew check) with the one-vault upgrade check. | Must |
+
+Acceptance: the tests listed in ADR-0010 ("Tests (0.2.1)") and ADR-0009 §4 pass, and the one-vault upgrade check of [TESTING-GUIDE §2.4](TESTING-GUIDE.md#24-manual-checklist-obsidian) passes with a vault made with 0.1.2.
+
+## 7. Done when
 
 - [x] Problem statement is clear and solution-agnostic.
 - [x] Target users are defined.
@@ -237,3 +258,4 @@ The owner approved every recommendation below on 2026-12-05; the design document
 - [x] Success metrics are measurable.
 - [x] Header `Status` is set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
 - [x] 0.2.0 scope, non-goals and decisions D11 to D29 are agreed (§5).
+- [x] 0.2.1 scope and decisions D30 to D32 are agreed (§6, approved 2026-12-07).
