@@ -7,8 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Stamped PDFs carry a small fixed mark: every page the plugin stamps, and the cover it adds, starts its stamp with an invisible mark (`/PDBK_Stamp`), so that a later version can recognize pages it has already stamped. The mark holds no kit name, path, date or plugin version, and it does not change how the page looks. See the README Disclosures and [ADR-0010](docs/decisions/0010-mark-stamped-output-pdfs.md).
+- The stamp dialog lists the `brand-*` note properties that this version ignores (a property from a newer version, or one with a value of the wrong type), on one line: "Ignored note properties: …".
+- For developers: a schema manifest test (`test/fixtures/compat/schema-<n>.json`), a compatibility corpus and golden output for every release since 0.1.0 (`test/fixtures/compat/<version>/`), tests that no writer puts defaults over a newer kit, `npm run check:skew` (earlier tags read the newest corpus kit) and `npm run gen:compat` (generates a release's corpus and golden output from a git revision). See [ADR-0009](docs/decisions/0009-data-compatibility-across-plugin-versions.md).
+
 ### Changed
 
+- A kit made with a newer version of the plugin stays read-only and is never overwritten with defaults. **Duplicate kit** and **Export** copy it exactly as written, and **Import** refuses a newer kit or package with "This kit was made with a newer version of the plugin." and writes nothing. A package with a newer `formatVersion` now gets the same message instead of "Not a brand kit file."
+- The kit editor notice for a read-only kit whose values this version cannot read no longer invites you to save.
 - The stamp dialog's **Output name** field uses the whole row, and a line under it shows the complete file name, so a long name is never cut off.
 - The README screenshots show the 0.2.0 stamp dialog with a cover, a letterhead page, the overlap warning and the password step.
 - CI runs the unit tests on Windows and macOS as well as Linux. The bug report form lists iOS, iPadOS and Android.
