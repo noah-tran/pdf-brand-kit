@@ -247,6 +247,7 @@ Stamping behaviour (from the prototype):
 | Local core | Unit tests on the core | `npm test` (Node 22) |
 | Dev vault | Manual tests in Obsidian desktop | A test vault with the plugin symlinked into `.obsidian/plugins/<id>/` |
 | Mobile | Deferred until mobile support (D10) | Same vault synced to an iOS or Android device |
+| Release | Community directory | GitHub release with `main.js`, `manifest.json`, `styles.css`, built and attested by a GitHub Actions workflow on a tag push ([ADR-0006](decisions/0006-release-via-github-actions.md)) |
 
 ### 2.7 Compatibility across versions
 
@@ -277,7 +278,6 @@ Accepted by the owner on 2026-12-07 ([ADR-0009](decisions/0009-data-compatibilit
 8. New surfaces (such as the 0.4.0 dossier notes) carry a format version of their own from their first release and follow rules 1 to 5, with no "experimental" exemption.
 
 **Enforcement** (tests and the skew check): see [ADR-0009 §4](decisions/0009-data-compatibility-across-plugin-versions.md#4-enforcement) and [TESTING-GUIDE §2.2](TESTING-GUIDE.md#22-core-tests-in-detail).
-| Release | Community directory | GitHub release with `main.js`, `manifest.json`, `styles.css`, built and attested by a GitHub Actions workflow on a tag push ([ADR-0006](decisions/0006-release-via-github-actions.md)) |
 
 ## 3. Dependencies
 

@@ -1,6 +1,6 @@
 Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-07 (0.2.1 sections)
 Last updated: 2026-12-07
 Change log: 2026-12-05 added §5 "Release 0.2.0", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 content, unchanged. 2026-12-05 added decisions D27 to D29, made by the owner after the 8.14 security review. 2026-12-07 added §6 "Release 0.2.1 and the road to 1.0.0" (decisions D30 to D32, requirements F25 and F26); the former §6 "Done when" is now §7; approved by the owner on 2026-12-07.
 

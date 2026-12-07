@@ -98,7 +98,7 @@ Tip shown once in the dialog: the default kit fits Obsidian's built-in export wi
 
 1. User adds `brand: Client A` to a note's properties.
 2. Optional overrides with flat keys: `brand-watermark: false`, `brand-header-right: "Draft for {prop:client}"`.
-3. Stamping a PDF linked to that note (Flow 2 rule) uses the kit and the overrides. The dialog shows "Using 'Client A' from note properties (2 overrides)", and one more line that names the `brand-*` properties of the note that this version of the plugin does not use (ADR-0009: an older version ignores `brand-*` properties it does not know, so the user learns that a newer override was skipped).
+3. Stamping a PDF linked to that note (Flow 2 rule) uses the kit and the overrides. The dialog shows "Using 'Client A' from note properties (2 overrides)". When the note has `brand-*` properties that this version of the plugin does not use (a key it does not know, a key that cannot be overridden, or a value of the wrong type), one more muted line names them: "Ignored note properties: brand-foo, brand-bar." (ADR-0009: an older version ignores `brand-*` properties it does not know, so the user learns that a newer override was skipped.)
 
 #### Flow 5 — Export and import a kit (F8, F9)
 
@@ -182,12 +182,13 @@ Brand kits/
     └── blocks/
 ```
 
-Stamp dialog layout in 0.2.0 (rows appear only when they apply):
+Stamp dialog layout in 0.2.0, with the 0.2.1 changes (rows appear only when they apply):
 
 ```text
 Stamp "report.pdf"
   [Password step: shown alone until the PDF is unlocked]
 Kit          [Client A ▾]   Using 'Client A' from note properties (2 overrides)
+             Ignored note properties: brand-foo.
 Output name
              [report (branded)                          ]
              report (branded).pdf
@@ -331,6 +332,14 @@ The exact texts that the code shows. `<path>` is the file's path relative to the
 | File not found | "Letterhead file not found in the kit folder." / "First-page letterhead file not found in the kit folder." |
 | File cannot be used | "This file cannot be used: <reason>." with the reasons above; a password-protected file adds " Save an unprotected copy of the letterhead first." |
 | File is fine | The size and page count, for example "A4 portrait (210 × 297 mm), 1 page"; with more pages, "…, 3 pages. Only the first page is used." |
+
+**Data from another plugin version (0.2.1)** (`src/core/kit-notices.ts`):
+
+| Case | Text |
+| --- | --- |
+| Stamp dialog: the note has `brand-*` properties this version does not use | A muted line: "Ignored note properties: <names, separated by commas>." |
+| Kit editor: a read-only kit (made with a newer version) has values this version cannot read | "Some values in kit.md are not valid for this version of the plugin: <keys>. They are kept in kit.md as written; this version cannot save the kit." |
+| Kit editor: a kit of this version has invalid values (unchanged) | "Some values in kit.md were invalid and were replaced by defaults: <keys>. Save to write the corrected values." |
 
 **Kit editor: files copied into `assets/`** (`src/obsidian/kit-editor-modal.ts`):
 

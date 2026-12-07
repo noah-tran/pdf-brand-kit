@@ -1,6 +1,6 @@
 Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-07 (0.2.1 sections)
 Last updated: 2026-12-07
 Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10), approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 plan, unchanged. 2026-12-07 added §4 "Release 0.2.1" (milestone M11); the former §4 "Done when" is now §5; approved by the owner on 2026-12-07.
 
@@ -566,36 +566,36 @@ Approved by the owner on 2026-12-07 with [ADR-0009](decisions/0009-data-compatib
 
 - **Tier:** `fast-worker`
 - **Depends on:** none
-- **Scope / files:** `src/core/stamp-mark.ts` (new), `src/core/stamp.ts`, `src/core/cover.ts`, `test/stamp-artifact.test.ts`, a new stamp-mark test
+- **Scope / files:** `src/core/stamp-mark.ts` (new), `src/core/stamp.ts`, `src/core/cover.ts`, `src/core/index.ts`, `test/stamp-mark.test.ts` (new), `test/stamp-artifact.test.ts`, `test/cover.test.ts`, `test/letterhead-marks.test.ts`
 - **Acceptance criteria:**
   - [ ] `writeStampMark(page, role)` writes `/Artifact << /PDBK_Stamp << /V 1 /Role /Page >> >> BDC` and `EMC` (`/Cover` on a cover) from constants only; `stampPdf` calls it for each page after `applyShrink` and the letterhead `under` block and before `drawLetterheadOver`; `createCoverPage` calls it right after it sets the page boxes.
   - [ ] The six checks of [TESTING-GUIDE §2.2](TESTING-GUIDE.md#22-core-tests-in-detail) "Mark check" pass, and a file stamped by 0.2.1 is kept for the release corpus (task 11.5).
-- **Verification:** `npm test -- stamp cover`
+- **Verification:** `npm test -- stamp cover letterhead-marks`
 
 #### Task 11.2: Schema manifest
 
 - **Tier:** `fast-worker`
 - **Depends on:** none
-- **Scope / files:** `src/core/kit-schema.ts`, `test/kit-schema.test.ts`, `test/fixtures/compat/schema-<n>.json`
+- **Scope / files:** `src/core/kit-schema.ts` (`kitSchemaManifest`), `src/core/index.ts`, `test/schema-manifest.test.ts`, `test/helpers/compat.ts`, `test/fixtures/compat/schema-<n>.json`
 - **Acceptance criteria:**
-  - [ ] `kitSchemaManifest()` (or the tables `RANGES` and `PATH_EXTENSIONS`) is exported; the manifest test equals the file for `KIT_SCHEMA_VERSION` and requires each schema's manifest to extend the one before.
-- **Verification:** `npm test -- kit-schema`
+  - [ ] `kitSchemaManifest()` is exported from `src/core/kit-schema.ts` and `src/core/index.ts`; the manifest test equals `test/fixtures/compat/schema-<n>.json` for `KIT_SCHEMA_VERSION` and requires each schema's manifest to extend the one before.
+- **Verification:** `npm test -- schema-manifest`
 
 #### Task 11.3: Writers keep kits they cannot read
 
 - **Tier:** `fast-worker`
 - **Depends on:** none
-- **Scope / files:** `src/obsidian/vault-kit-store.ts` (`duplicate`, `LoadedKit`), `src/obsidian/kit-sharing.ts` (`exportKitFlow`, `importKitFlow`, `importErrorMessage`), `src/core/kit-package.ts` (`unpackKit`), tests
+- **Scope / files:** `src/ports/kit-store.ts` (`LoadedKit.frontmatter`), `src/obsidian/vault-kit-store.ts` (`load`, `save`, `duplicate`), `src/obsidian/kit-sharing.ts` (`exportKitFlow`, `importKitFlow`), `src/core/kit-package.ts` (`packKit`, `unpackKit`, `importErrorMessage`, `newerKitRefusal`), `test/data-compat.test.ts`, `test/data-compat-writers.test.ts`, `test/kit-package.test.ts`
 - **Acceptance criteria:**
-  - [ ] Duplicate and Export of a read-only kit write the frontmatter as read, changing only `name`; Import refuses a package whose `formatVersion`, `kitSchema` or kit `brand-kit-schema` is newer, with "This kit was made with a newer version of the plugin."
+  - [ ] Duplicate of a read-only kit writes the frontmatter as read, changing only `name`; Export packs the frontmatter as read, with its own `kitSchema`; Import refuses a package whose `formatVersion`, `kitSchema` or kit `brand-kit-schema` is newer, with "This kit was made with a newer version of the plugin."
   - [ ] "Writers never default" test of [TESTING-GUIDE §2.2](TESTING-GUIDE.md#22-core-tests-in-detail) passes.
-- **Verification:** `npm test -- kit-package kit-sharing`
+- **Verification:** `npm test -- kit-package data-compat`
 
 #### Task 11.4: Notices for read-only kits and ignored properties
 
 - **Tier:** `fast-worker`
 - **Depends on:** none
-- **Scope / files:** `src/obsidian/kit-editor-modal.ts`, `src/obsidian/stamp-modal.ts`, tests
+- **Scope / files:** `src/core/kit-notices.ts` (new), `src/obsidian/kit-editor-modal.ts`, `src/obsidian/stamp-service.ts` (`PreparedStamp.ignored`), `src/obsidian/stamp-modal.ts`, `test/data-compat.test.ts`, `test/data-compat-writers.test.ts`
 - **Acceptance criteria:**
   - [ ] For a read-only kit, the parse-issue notice of the kit editor does not invite a save; it says that those values are kept in `kit.md`.
   - [ ] The stamp dialog shows one line under "Using '<kit>' from note properties (N overrides)" that names the `brand-*` properties this version does not use (`applyNoteOverrides` already returns them).
@@ -605,10 +605,10 @@ Approved by the owner on 2026-12-07 with [ADR-0009](decisions/0009-data-compatib
 
 - **Tier:** `fast-worker`
 - **Depends on:** 11.1, 11.2
-- **Scope / files:** `test/fixtures/compat/<version>/` (0.1.0, 0.1.1, 0.1.2, 0.2.0, backfilled from their tags, and 0.2.1), a script in `scripts/`, `test/stamp-snapshot.test.ts` and the new compatibility tests
+- **Scope / files:** `test/fixtures/compat/<version>/` (0.1.0, 0.1.1, 0.1.2 and 0.2.0 backfilled from their tags, and 0.2.1), `test/compat-corpus.test.ts`, `test/compat-golden.test.ts`, `test/helpers/compat.ts`, `test/helpers/golden.ts`, `scripts/check-skew.mjs` and its `check:skew` script in `package.json`
 - **Acceptance criteria:**
-  - [ ] HEAD reads every corpus kit and package with no `FieldError`, applies the overrides, and matches the golden positions within 0.5 pt; the skew script passes against every earlier tag.
-- **Verification:** `npm test`, then the skew script
+  - [ ] HEAD reads every corpus kit and package with no `FieldError`, applies the overrides, and matches the golden positions within 0.5 pt; `npm run check:skew` passes against every earlier tag.
+- **Verification:** `npm test`, then `npm run check:skew`
 
 #### Task 11.6: Documents
 
