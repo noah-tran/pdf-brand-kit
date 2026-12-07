@@ -11,5 +11,6 @@
     "MD041": false,
     "MD060": false
   },
-  "ignores": ["node_modules/**", "tools/lint/node_modules/**"]
+  // test/fixtures holds frozen files that tests compare byte for byte: a lint fix must never touch them.
+  "ignores": ["node_modules/**", "tools/lint/node_modules/**", "test/fixtures/**"]
 }

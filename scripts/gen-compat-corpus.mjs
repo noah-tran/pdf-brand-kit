@@ -17,7 +17,7 @@
 // Everything is deterministic (fixed dates, fixed sample data). Commit the folder; it is never edited afterwards.
 // A schema key without a sample value below makes the script stop: add the sample values for the new schema first.
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -159,6 +159,20 @@ const fail = (message) => {
   process.exit(1);
 };
 
+/** renameSync, retried a few times on Windows, where an antivirus scanner or the indexer can briefly hold a folder. */
+function renameWithRetry(from, to) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (e) {
+      const busy = process.platform === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes(e.code);
+      if (!busy || attempt >= 5) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100 * attempt);
+    }
+  }
+}
+
 /** Order-independent: options and the one positional <rev> may come in any order. */
 function parseArgs(argv) {
   const parsed = { rev: undefined, version: undefined, out: undefined };
@@ -183,6 +197,7 @@ const parsed = parseArgs(process.argv.slice(2));
 if (!parsed.rev) fail('a revision is required.');
 const rev = parsed.rev;
 if (parsed.version !== undefined && !isVersion(parsed.version)) fail(`--version must look like x.y.z, got "${parsed.version}".`);
+if (parsed.version !== undefined && isVersion(rev) && parsed.version !== rev) fail(`--version ${parsed.version} differs from the tag ${rev}; drop --version or give another revision.`);
 if (parsed.version === undefined && !isVersion(rev)) fail(`"${rev}" is not an x.y.z tag, so --version <x.y.z> is required.`);
 const tag = parsed.version ?? rev; // the release the corpus belongs to: folder name and writtenBy
 const finalBase = resolve(parsed.out ?? join(repoRoot, 'test', 'fixtures', 'compat'));
@@ -297,14 +312,33 @@ try {
     rmSync(coreBundle, { force: true });
   }
 
-  // Every step succeeded: replace the target folder. Copy next to it first, so the swap is a rename on one volume.
+  // The golden step exits 0 when vitest skips it, so check that it wrote its file.
+  if (!existsSync(join(dir, 'golden.json'))) throw new Error(`the golden step wrote no golden.json; ${join(finalBase, tag)} was not changed`);
+
+  // Every step succeeded: put the folder in place. The old folder is never deleted before the new one is in place:
+  // copy next to the target, move the old one aside, rename the new one in, and only then delete the old one. If the
+  // rename fails the old folder is moved back; if that fails too, the old folder stays at `backup`, named in the error.
   const target = join(finalBase, tag);
   const staged = join(finalBase, `.${tag}.new-${process.pid}`);
+  const backup = join(finalBase, `.${tag}.old-${process.pid}`);
   mkdirSync(finalBase, { recursive: true });
   try {
     cpSync(dir, staged, { recursive: true });
-    rmSync(target, { recursive: true, force: true });
-    renameSync(staged, target);
+    const hadTarget = existsSync(target);
+    if (hadTarget) renameWithRetry(target, backup);
+    try {
+      renameWithRetry(staged, target);
+    } catch (e) {
+      if (hadTarget && !existsSync(target)) {
+        try {
+          renameWithRetry(backup, target);
+        } catch {
+          throw new Error(`could not put the new ${tag} folder in place (${e.message}), and could not restore the old one; it is kept at ${backup}`);
+        }
+      }
+      throw e;
+    }
+    rmSync(backup, { recursive: true, force: true, maxRetries: 5 });
   } finally {
     rmSync(staged, { recursive: true, force: true });
   }
