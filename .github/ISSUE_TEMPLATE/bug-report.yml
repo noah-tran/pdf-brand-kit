@@ -31,6 +31,9 @@ body:
         - Windows
         - macOS
         - Linux
+        - iOS (iPhone)
+        - iPadOS (iPad)
+        - Android
     validations:
       required: true
   - type: dropdown

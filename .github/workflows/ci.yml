@@ -58,3 +58,29 @@ jobs:
 
       - name: Build (typecheck, bundle, no-network guard)
         run: npm run build
+
+  # The plugin is desktop-only for now, but Obsidian runs on all three desktop systems. Unit tests
+  # only: the timing-based perf project stays on Linux (ubuntu `plugin` job above), and lint and
+  # build do not depend on the operating system.
+  unit-cross-platform:
+    name: Unit tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm run test:unit

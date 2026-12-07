@@ -12,6 +12,7 @@
     "lint": "node scripts/lint.mjs",
     "lint:install": "npm ci --prefix tools/lint",
     "test": "vitest run",
+    "test:unit": "vitest run --project unit",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
