@@ -29,5 +29,5 @@ Write an ADR whenever you make a decision that is:
 | [0006](0006-release-via-github-actions.md) | Release through GitHub Actions with build provenance attestation | Accepted |
 | [0007](0007-shrink-content-with-a-wrapped-transform.md) | Shrink page content with a wrapped transform (release 0.2.0) | Accepted |
 | [0008](0008-letterhead-pdf-asset-drawn-under-each-page.md) | Letterhead as a PDF asset drawn under each page (release 0.2.0) | Accepted |
-| [0009](0009-data-compatibility-across-plugin-versions.md) | Data compatibility across plugin versions (from release 0.2.1) | Proposed |
-| [0010](0010-mark-stamped-output-pdfs.md) | Mark stamped output PDFs (release 0.2.1) | Proposed |
+| [0009](0009-data-compatibility-across-plugin-versions.md) | Data compatibility across plugin versions (from release 0.2.1) | Accepted (2026-12-07) |
+| [0010](0010-mark-stamped-output-pdfs.md) | Mark stamped output PDFs (release 0.2.1) | Accepted (2026-12-07) |

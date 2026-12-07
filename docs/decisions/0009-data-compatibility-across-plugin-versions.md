@@ -1,7 +1,7 @@
 # ADR-0009: Data compatibility across plugin versions
 
 - **Date:** 2026-12-07
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-07)
 
 ## Context
 
@@ -119,7 +119,7 @@ The parse rules are frozen too. A missing key takes its default without an error
 5. **Nothing writes a kit it cannot read.** An older plugin opens a newer kit read-only and may stamp with it, with the warning "This kit was made with a newer version of the plugin. Results may differ." Save stays disabled. Duplicate copies the frontmatter as written and changes only `name`. Export writes the frontmatter as written, with its own `kitSchema`. Import refuses a package whose `formatVersion`, `kitSchema` or kit `brand-kit-schema` is newer, with "This kit was made with a newer version of the plugin."
 6. **Note properties.** An older version ignores `brand-*` properties it does not know, and the README says so. New overridable keys are always named `brand-<kit key>`.
 7. **Obsidian version.** `minAppVersion` may rise in a minor release; the README names the last release for older Obsidian versions.
-8. **New surfaces** (such as the dossier notes of 0.4.0) carry a format version of their own from their first release and follow rules 1 to 5. Whether one may first ship with an "experimental" label is open (question 4).
+8. **New surfaces** (such as the dossier notes of 0.4.0) carry a format version of their own from their first release and follow rules 1 to 5. It may not ship with an "experimental" exemption: the owner decided on 2026-12-07 (question 4, option B) that the data format is versioned and migrated like kits from its first release.
 
 ### 4. Enforcement
 
@@ -140,7 +140,7 @@ Tests (`npm test` runs them in CI):
 4. `importKitFlow`: refuse when `parsed.readOnly`.
 5. `unpackKit` and `importErrorMessage`: a whole-number `formatVersion` above 1 shows the newer-version message.
 6. Kit editor: for a read-only kit, the parse-issue notice must not invite a save (Save is disabled there); it says that those values are kept in `kit.md`.
-7. Stamp dialog: list ignored `brand-*` properties, if the owner agrees (question 2).
+7. Stamp dialog: list ignored `brand-*` properties (the owner agreed on 2026-12-07, question 2).
 8. Tests 1 to 4 with the corpus, the script of test 5 and the checklist item of test 6.
 
 ## Alternatives considered
@@ -159,14 +159,15 @@ Tests (`npm test` runs them in CI):
 
 ## Questions for the owner
 
-1. **May a new placeholder ship without a schema bump?** Recommendation: yes. An older version prints an unknown placeholder as written and warns, so nothing in the kit is lost, while a bump would make the whole kit read-only on older devices for a small addition.
-2. **Show ignored `brand-*` properties in the stamp dialog from 0.2.1?** Recommendation: yes, one line under "Using 'Client A' from note properties (2 overrides)", naming the properties this version does not use. It is the only way an older device can tell the user that a newer override was skipped.
-3. **Duplicate and Export of a read-only kit: copy as written, or refuse?** Recommendation: copy as written. The user keeps both actions, and the copy or package is exactly as good as the original for a newer plugin.
-4. **May a new surface (the 0.4.0 dossier note format) first ship as "experimental"?** Option A: the format may change in the next minor release without a migration, behind a visible "experimental" label in the UI and the README. Option B: the label covers behavior and UI only; the data format is versioned from its first release and migrated like kits. Recommendation: B, because the promise covers data from any released version and A would make 0.4.0 dossiers the one exception; the cost of B is one version key and a migration table from the start.
+Answered by the owner on 2026-12-07.
 
+1. **May a new placeholder ship without a schema bump?** Recommendation: yes. An older version prints an unknown placeholder as written and warns, so nothing in the kit is lost, while a bump would make the whole kit read-only on older devices for a small addition. **Answer: yes.**
+2. **Show ignored `brand-*` properties in the stamp dialog from 0.2.1?** Recommendation: yes, one line under "Using 'Client A' from note properties (2 overrides)", naming the properties this version does not use. It is the only way an older device can tell the user that a newer override was skipped. **Answer: yes, one line.**
+3. **Duplicate and Export of a read-only kit: copy as written, or refuse?** Recommendation: copy as written. The user keeps both actions, and the copy or package is exactly as good as the original for a newer plugin. **Answer: copy as written.**
+4. **May a new surface (the 0.4.0 dossier note format) first ship as "experimental"?** Option A: the format may change in the next minor release without a migration, behind a visible "experimental" label in the UI and the README. Option B: the label covers behavior and UI only; the data format is versioned from its first release and migrated like kits. Recommendation: B, because the promise covers data from any released version and A would make 0.4.0 dossiers the one exception; the cost of B is one version key and a migration table from the start. **Answer: option B. The 0.4.0 dossier note format is versioned and migrated like kits from its first release; there is no "experimental" exemption.**
 ## Follow-up doc changes
 
-After approval (these docs are `Approved`, so the owner approves each edit):
+Approved by the owner on 2026-12-07 (these docs are `Approved`, so each edit is recorded in the doc's change log):
 
 - **TRD §2.3, "Rules" under the kit config** (the bullet that starts "`brand-kit-schema` is an integer", l.139 at 9f81a2b): add "Every kit change (a new key, enum value or path extension, a widened range, a new meaning) raises it by one and registers a migration step (ADR-0009). Nothing writes a kit with a higher schema: Duplicate and Export copy it as written, Import refuses it." Add a bullet: "Keys, enum values and ranges are never removed or narrowed, and the defaults of existing keys never change."
 - **TRD §2.3, per-note properties** (the `brand-<key>` row, l.148): "for the keys in `OVERRIDABLE_KEYS` (`src/core/types.ts`; schema 2 additions in §5.3). Older versions ignore `brand-*` properties they do not know."

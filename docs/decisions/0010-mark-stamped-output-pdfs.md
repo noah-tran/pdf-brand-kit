@@ -1,7 +1,7 @@
 # ADR-0010: Mark stamped output PDFs
 
 - **Date:** 2026-12-07
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-07)
 
 ## Context
 
@@ -31,7 +31,7 @@ On a cover, `/Role /Cover`. The operands are exactly these bytes, with single sp
 
 | Field | Value | Why it is there |
 | --- | --- | --- |
-| `/PDBK_Stamp` | dictionary | Its presence says "stamped with this plugin". `PDBK` is a four-letter developer prefix, which makes the key a second-class name (ISO 32000-1, Annex E) that cannot clash with standard keys or with other developers' keys. The prefix must be registered before release (question 1). |
+| `/PDBK_Stamp` | dictionary | Its presence says "stamped with this plugin". `PDBK` is a four-letter developer prefix, which makes the key a second-class name (ISO 32000-1, Annex E) that cannot clash with standard keys or with other developers' keys. The owner decided on 2026-12-07 not to register the prefix in the public prefix registry (question 1); a later clash with another developer's `PDBK` key is possible but unlikely. |
 | `/V` | whole number, `1` | Version of the mark's own format. It rises only when a field changes its meaning; new fields can be added without a rise, and readers ignore fields they do not know. |
 | `/Role` | `/Page` or `/Cover` | `/Cover` is a page the plugin created; `/Page` is a page of the input. A merge must be able to drop or replace per-file covers. Page labels cannot tell: they belong to the document, are lost when pages are copied, and are not added when the input has a label tree ([TRD §5.5.9](../TRD.md#559-cover-page-f23)). |
 
@@ -136,17 +136,18 @@ Losing the mark loses only the recognition, never data. A missing mark means "un
 ## Consequences
 
 - **Positive:** from 0.2.1, every stamped page and cover can be recognized page by page, through this plugin's merges, protection and incremental updates; nothing visible changes; the mark holds no user data; about 60 bytes per page before compression.
-- **Negative / Trade-offs:** a new disclosure, and a recipient can tell that the plugin was used; tools that rebuild PDFs may drop the mark, so a missing mark proves nothing; files stamped by 0.1.0 to 0.2.0 stay unmarked; every page now gets a stamp stream and the library's `q … Q` wrap even when the kit draws nothing on it (on a signed input, such pages become part of the update); the prefix must be registered before release; once released, the mark's bytes are part of the frozen surface of ADR-0009.
+- **Negative / Trade-offs:** a new disclosure, and a recipient can tell that the plugin was used; tools that rebuild PDFs may drop the mark, so a missing mark proves nothing; files stamped by 0.1.0 to 0.2.0 stay unmarked; every page now gets a stamp stream and the library's `q … Q` wrap even when the kit draws nothing on it (on a signed input, such pages become part of the update); the prefix is not registered, so another developer could later use the same one; once released, the mark's bytes are part of the frozen surface of ADR-0009.
 
 ## Questions for the owner
 
-1. **Register the developer prefix `PDBK`?** It was not in the public prefix registry on 2026-12-07. Registration is a public request that names an organization, a contact person and an email address. Recommendation: register it under the project's name before 0.2.1 ships (the registry also mentions private listings, if the contact should not be public [unverified]). If you decline: ship `PDBK_Stamp` unregistered rather than with the shared `XX` prefix, which Annex E reserves for files that stay inside one process. Whatever ships is frozen.
-2. **Put the plugin version in the mark?** Recommendation: no. It works as a rough date and a tool fingerprint, and detection does not need it. If support ever needs it, a `/Gen` field can be added without raising `/V`.
-3. **Mark every page, or only pages the stamp draws on?** Recommendation: every page. The mark then means "this page went through the stamp", which is what a rule against stamping twice needs; the cost is the library's `q … Q` wrap on pages without drawing.
+Answered by the owner on 2026-12-07. The questions are numbered 1 to 3 here; in the owner's combined list with [ADR-0009](0009-data-compatibility-across-plugin-versions.md) they are 5 to 7.
 
+1. **Register the developer prefix `PDBK`?** It was not in the public prefix registry on 2026-12-07. Registration is a public request that names an organization, a contact person and an email address. Recommendation: register it under the project's name before 0.2.1 ships (the registry also mentions private listings, if the contact should not be public [unverified]). If you decline: ship `PDBK_Stamp` unregistered rather than with the shared `XX` prefix, which Annex E reserves for files that stay inside one process. Whatever ships is frozen. **Answer: use `PDBK` without registering it in the public prefix registry (the owner's choice). The small risk of a later clash with another developer's `PDBK` key is accepted.**
+2. **Put the plugin version in the mark?** Recommendation: no. It works as a rough date and a tool fingerprint, and detection does not need it. If support ever needs it, a `/Gen` field can be added without raising `/V`. **Answer: no plugin version in the mark.**
+3. **Mark every page, or only pages the stamp draws on?** Recommendation: every page. The mark then means "this page went through the stamp", which is what a rule against stamping twice needs; the cost is the library's `q … Q` wrap on pages without drawing. **Answer: mark every page.**
 ## Follow-up doc changes
 
-After approval (these docs are `Approved`, so the owner approves each edit):
+Approved by the owner on 2026-12-07 (these docs are `Approved`, so each edit is recorded in the doc's change log):
 
 - **README, Disclosures:** add the bullet above. **README, Limitations** ("Stamping a stamped file adds another cover."): unchanged in 0.2.1, because the plugin only writes the mark; reword it when a release reads the mark.
 - **TRD §2.4, "Stamping behaviour"** (l.225–231 at 9f81a2b): add "Every page the stamp processes, and the cover, starts its stamp stream with the stamp mark `/Artifact << /PDBK_Stamp << /V 1 /Role /Page >> >> BDC EMC` (`/Cover` on the cover) (ADR-0010)."
@@ -156,4 +157,4 @@ After approval (these docs are `Approved`, so the owner approves each edit):
 - **TRD §5.11, "Stamping a stamped file"** (l.867): add "From 0.2.1 the stamp writes a mark that a later release can read (ADR-0010)."
 - **PRD:** F5 is unchanged (Info and XMP are not touched); add the 0.2.1 requirement "Every stamped page and every cover carry the stamp mark of ADR-0010, disclosed in the README."
 - **TESTING-GUIDE §2.2:** a "Mark check" paragraph with tests 1 to 6 above.
-- **ADR-0009** lists the mark among the output guarantees (already in this change).
+- **ADR-0009** lists the mark among the output guarantees (already applied).
