@@ -20,4 +20,5 @@ node_modules/
 
 # Build output
 main.js
+dist-spike/
 *.js.map

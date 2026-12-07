@@ -1,0 +1,10 @@
+{
+  "id": "pdf-brand-kit-spike",
+  "name": "PDF Brand Kit (mobile spike)",
+  "version": "0.3.0-spike.1",
+  "minAppVersion": "1.13.0",
+  "description": "Throwaway measurement build to find out whether PDF Brand Kit can run on mobile. Do not use in a real vault.",
+  "author": "Noah Tran",
+  "authorUrl": "https://github.com/noah-tran",
+  "isDesktopOnly": false
+}

@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc --noEmit && node esbuild.config.mjs production && npm run check:no-network",
+    "build:spike": "node scripts/build-spike.mjs",
     "check:no-network": "node scripts/check-no-network.mjs",
     "check:skew": "node scripts/check-skew.mjs",
     "gen:compat": "node scripts/gen-compat-corpus.mjs",
