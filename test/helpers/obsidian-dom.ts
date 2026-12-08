@@ -122,6 +122,10 @@ export class FakeEl {
     for (const fn of this.listeners.get('click') ?? []) fn();
   }
 
+  setAttribute(name: string, value: string): void {
+    this.attrs[name] = value;
+  }
+
   scrollIntoView(): void {}
   focus(): void {}
   select(): void {}
@@ -146,6 +150,35 @@ export class FakeEl {
     return this.all()
       .map((e) => e.text)
       .filter((t) => t !== '');
+  }
+}
+
+/** The part of a ToggleComponent that the settings tab and the stamp dialog use. */
+export class FakeToggle {
+  value = false;
+  disabled = false;
+  private handler: ((value: boolean) => void) | null = null;
+
+  setValue(value: boolean): this {
+    this.value = value;
+    return this;
+  }
+
+  setDisabled(disabled: boolean): this {
+    this.disabled = disabled;
+    return this;
+  }
+
+  onChange(fn: (value: boolean) => void): this {
+    this.handler = fn;
+    return this;
+  }
+
+  /** The user flips the switch: a disabled one does nothing. */
+  flip(value: boolean): void {
+    if (this.disabled) return;
+    this.value = value;
+    this.handler?.(value);
   }
 }
 
@@ -238,13 +271,21 @@ export function makeObsidianMock(state: ObsidianState) {
 
   class Setting {
     readonly settingEl: FakeEl;
+    /** What `setName` and `setDesc` were given (also written into the element, so `allText()` shows them). */
+    name = '';
+    desc = '';
+    readonly toggles: FakeToggle[] = [];
     constructor(parent: FakeEl) {
       this.settingEl = parent.createDiv({ cls: 'setting-item' });
     }
-    setName(): this {
+    setName(name: string): this {
+      this.name = name;
+      if (name !== '') this.settingEl.createDiv({ cls: 'setting-item-name', text: name });
       return this;
     }
-    setDesc(): this {
+    setDesc(desc: string): this {
+      this.desc = desc;
+      if (desc !== '') this.settingEl.createDiv({ cls: 'setting-item-description', text: desc });
       return this;
     }
     addDropdown(cb: (dd: unknown) => void): this {
@@ -258,19 +299,16 @@ export function makeObsidianMock(state: ObsidianState) {
     }
     addText(cb: (t: unknown) => void): this {
       const t = {
-        inputEl: new FakeEl('input'),
+        inputEl: this.settingEl.createEl('input'),
         setValue: () => t,
         onChange: () => t,
       };
       cb(t);
       return this;
     }
-    addToggle(cb: (t: unknown) => void): this {
-      const t = {
-        setValue: () => t,
-        setDisabled: () => t,
-        onChange: () => t,
-      };
+    addToggle(cb: (t: FakeToggle) => void): this {
+      const t = new FakeToggle();
+      this.toggles.push(t);
       cb(t);
       return this;
     }
@@ -280,6 +318,18 @@ export function makeObsidianMock(state: ObsidianState) {
       cb(b);
       return this;
     }
+  }
+
+  /** Only what a class that `extends` them needs at load time; the tests call the methods on plain objects. */
+  class Plugin {
+    constructor(readonly app?: unknown) {}
+  }
+  class PluginSettingTab {
+    readonly containerEl = new FakeEl();
+    constructor(
+      readonly app: unknown,
+      readonly plugin: unknown,
+    ) {}
   }
 
   const debounce = (fn: (...args: unknown[]) => void) => Object.assign((...args: unknown[]) => fn(...args), { cancel: () => undefined });
@@ -294,6 +344,8 @@ export function makeObsidianMock(state: ObsidianState) {
     Notice,
     Setting,
     FuzzySuggestModal: class {},
+    Plugin,
+    PluginSettingTab,
     Platform: state.platform,
     TAbstractFile,
     TFile,

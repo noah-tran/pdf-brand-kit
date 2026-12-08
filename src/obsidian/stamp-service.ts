@@ -44,6 +44,7 @@ import type {
   StampWarning,
 } from '../core';
 import type BrandKitPlugin from './main';
+import { STAMPING_PAUSED_MESSAGE, stampingPaused } from './mobile';
 import { getNoteInfo } from './note-context';
 import { extractTextBoxes } from './pdf-preview';
 import type { ExtractOptions, TextBoxScan } from './pdf-preview';
@@ -598,6 +599,11 @@ export function announceResult(plugin: BrandKitPlugin, file: TFile, warnings: st
 
 /** Stamps a vault PDF with a given kit without opening the dialog (used by the new-PDF notice). */
 export async function quickStamp(plugin: BrandKitPlugin, pdf: TFile, kitId: string): Promise<void> {
+  // A version that pauses phones and tablets (F32, TRD §6.9): the notice, and nothing is read.
+  if (stampingPaused()) {
+    new Notice(STAMPING_PAUSED_MESSAGE);
+    return;
+  }
   if (!isVaultFile(plugin.app, pdf)) {
     new Notice('This PDF is outside the vault, so it cannot be stamped here.');
     return;

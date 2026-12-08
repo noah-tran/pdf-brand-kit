@@ -7,6 +7,7 @@ import { insertContentBlock } from './blocks';
 import { exportKitFlow, importKitFlow, importRhinoFlow } from './kit-sharing';
 import { KitEditorModal } from './kit-editor-modal';
 import { closeTrackedModals } from './modal-registry';
+import { STAMPING_PAUSED_MESSAGE, stampingPaused } from './mobile';
 import { NewPdfWatcher } from './new-pdf-watcher';
 import { pickOne, promptText } from './pickers';
 import { DEFAULT_SETTINGS } from './settings';
@@ -159,11 +160,20 @@ export default class BrandKitPlugin extends Plugin {
 
   // ------------------------------------------------------------------- flows
 
+  /** Every vault stamp entry goes through here. A version that pauses phones and tablets (F32, TRD §6.9) shows its notice and reads nothing. */
   stampPdfFile(file: TFile): void {
+    if (stampingPaused()) {
+      new Notice(STAMPING_PAUSED_MESSAGE);
+      return;
+    }
     new StampModal(this, { kind: 'vault', file }).open();
   }
 
   private async stampPickedPdf(): Promise<void> {
+    if (stampingPaused()) {
+      new Notice(STAMPING_PAUSED_MESSAGE); // before the picker: there is nothing to pick for
+      return;
+    }
     const pdfs = this.app.vault.getFiles().filter((f) => isPdf(this.app, f));
     const file = await pickOne(this.app, pdfs, (f) => f.path, 'Choose a PDF to stamp', 'No PDF files in the vault.');
     if (file) this.stampPdfFile(file);

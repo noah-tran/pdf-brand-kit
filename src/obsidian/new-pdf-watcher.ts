@@ -4,7 +4,6 @@ import type { PreflightResult } from '../core';
 import type BrandKitPlugin from './main';
 import { findNoteForPdf, getNoteInfo, pickInitialKit } from './note-context';
 import { quickStamp, readPdf } from './stamp-service';
-import { StampModal } from './stamp-modal';
 import { isPdf } from './vault-utils';
 
 /** How many times a new PDF is checked for being complete (each retry follows a vault 'modify'). */
@@ -195,7 +194,7 @@ export class NewPdfWatcher {
       });
       row.createEl('button', { text: 'Choose kit…' }).addEventListener('click', () => {
         notice.hide();
-        new StampModal(this.plugin, { kind: 'vault', file }).open();
+        this.plugin.stampPdfFile(file);
       });
       row.createEl('button', { text: 'Dismiss' }).addEventListener('click', () => notice.hide());
     });
