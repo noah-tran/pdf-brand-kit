@@ -547,7 +547,8 @@ export class StampModal extends Modal {
     // "Adds a cover page": filled in by refresh() from the resolved kit (kit file, note overrides, D29).
     this.coverEl = el.createDiv({ cls: 'pdf-brand-kit-muted pdf-brand-kit-hidden' });
 
-    if (this.plugin.settings.allowOverwrite && this.source.kind === 'vault' && isVaultFile(this.app, this.source.file)) {
+    // A phone or tablet has no Overwrite original row, whatever the synced setting says (D41, TRD §6.6).
+    if (!Platform.isMobileApp && this.plugin.settings.allowOverwrite && this.source.kind === 'vault' && isVaultFile(this.app, this.source.file)) {
       const rule = overwriteRule({ protectedSource: this.protectedSource !== null, signed: this.isSigned() }, SIGNED_OVERWRITE_NOTE);
       if (rule.disabled) {
         // A protected or signed PDF is never overwritten, so its original is kept (D13).
@@ -989,7 +990,7 @@ export class StampModal extends Modal {
       }
       stage = 'write';
       // A protected or signed PDF is never overwritten (D13), whatever the toggle says.
-      if (this.overwrite && !source && !this.isSigned() && this.source.kind === 'vault') {
+      if (this.overwrite && !Platform.isMobileApp && !source && !this.isSigned() && this.source.kind === 'vault') {
         out = await overwriteOutput(this.plugin, this.source.file, outBytes);
       } else {
         const folder = this.source.kind === 'vault' ? (this.source.file.parent?.path ?? '') : this.source.folder;

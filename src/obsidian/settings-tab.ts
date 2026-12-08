@@ -1,10 +1,18 @@
-import { debounce, normalizePath, Notice, PluginSettingTab, Setting, TFile } from 'obsidian';
-import type { App, SettingDefinitionItem } from 'obsidian';
+import { debounce, normalizePath, Notice, Platform, PluginSettingTab, Setting, TFile } from 'obsidian';
+import type { App, SettingDefinition, SettingDefinitionItem } from 'obsidian';
 import type BrandKitPlugin from './main';
 import { exportKitFlow, importKitFlow, importRhinoFlow } from './kit-sharing';
 import { confirm } from './pickers';
 import { DEFAULT_SETTINGS } from './settings';
 import { ensureFolder, errorMessage } from './vault-utils';
+
+/** The row of "Offer to stamp new PDFs" on a phone or tablet (APP-FLOW §2.7, D38). */
+const OFFER_ROW_MOBILE_DESC =
+  'When a PDF is created in the vault, show a notice that offers to stamp it. Computer only: on phones and tablets it has no effect and cannot be changed here.';
+
+/** The row of "Allow overwriting the original" on a phone or tablet (APP-FLOW §2.7, D41). */
+const OVERWRITE_ROW_MOBILE_DESC =
+  'Adds an "Overwrite original" switch to the stamp dialog. Computer only: on phones and tablets the stamp always writes a new file, so this setting has no effect and cannot be changed here.';
 
 /** Where the kits section draws its rows: hosted inside the declarative list. */
 interface KitRows {
@@ -59,19 +67,39 @@ export class BrandKitSettingTab extends PluginSettingTab {
             desc: 'Added to the file name of a stamped PDF, for example "report (branded).pdf".',
             control: { type: 'text', key: 'outputSuffix', placeholder: DEFAULT_SETTINGS.outputSuffix },
           },
-          {
-            name: 'Offer to stamp new PDFs',
-            desc: 'When a PDF is created in the vault, show a notice that offers to stamp it.',
-            control: { type: 'toggle', key: 'offerToStampNewPdfs' },
-          },
-          {
-            name: 'Allow overwriting the original',
-            desc: 'Adds an "Overwrite original" switch to the stamp dialog. The original PDF is replaced and cannot be restored by this plugin.',
-            control: { type: 'toggle', key: 'allowOverwrite' },
-          },
+          // The two computer-only rows. On a phone or tablet they show the synced value, disabled, with a note: the
+          // declarative `control` has no disabled state, so there they are `render` rows (TRD §6.7).
+          Platform.isMobileApp
+            ? this.disabledToggleRow('Offer to stamp new PDFs', OFFER_ROW_MOBILE_DESC, 'offerToStampNewPdfs')
+            : {
+                name: 'Offer to stamp new PDFs',
+                desc: 'When a PDF is created in the vault, show a notice that offers to stamp it.',
+                control: { type: 'toggle', key: 'offerToStampNewPdfs' },
+              },
+          Platform.isMobileApp
+            ? this.disabledToggleRow('Allow overwriting the original', OVERWRITE_ROW_MOBILE_DESC, 'allowOverwrite')
+            : {
+                name: 'Allow overwriting the original',
+                desc: 'Adds an "Overwrite original" switch to the stamp dialog. The original PDF is replaced and cannot be restored by this plugin.',
+                control: { type: 'toggle', key: 'allowOverwrite' },
+              },
         ],
       },
     ];
+  }
+
+  /** A row that shows the synced value of a computer-only switch as a disabled toggle (a phone or tablet). It writes nothing. */
+  private disabledToggleRow(name: string, desc: string, key: 'offerToStampNewPdfs' | 'allowOverwrite'): SettingDefinition {
+    return {
+      name,
+      desc,
+      render: (setting) => {
+        setting
+          .setName(name)
+          .setDesc(desc)
+          .addToggle((t) => t.setValue(this.plugin.settings[key] === true).setDisabled(true));
+      },
+    };
   }
 
   /** Values are read from `plugin.settings` (the default); writes go through here to refresh the kits list when the root folder changes. */
@@ -90,10 +118,12 @@ export class BrandKitSettingTab extends PluginSettingTab {
         await this.plugin.saveSettings();
         break;
       case 'offerToStampNewPdfs':
+        if (Platform.isMobileApp) break; // D38: no effect and not changed on a phone or tablet; the synced value stays
         settings.offerToStampNewPdfs = value === true;
         await this.plugin.saveSettings();
         break;
       case 'allowOverwrite':
+        if (Platform.isMobileApp) break; // D41: as above
         settings.allowOverwrite = value === true;
         await this.plugin.saveSettings();
         break;

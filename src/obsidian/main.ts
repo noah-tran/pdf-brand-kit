@@ -60,6 +60,18 @@ export default class BrandKitPlugin extends Plugin {
     await this.saveData(this.settings);
   }
 
+  /**
+   * Sync replaced data.json (TRD §6.7, every platform). The new values are used at once, and the next save writes
+   * them, not the ones this device held before. A file that cannot be read leaves the current settings as they are.
+   */
+  override async onExternalSettingsChange(): Promise<void> {
+    try {
+      await this.loadSettings();
+    } catch {
+      // The settings in memory stay; the next change by the user saves them.
+    }
+  }
+
   // ---------------------------------------------------------------- commands
 
   private registerCommands(): void {

@@ -1,4 +1,4 @@
-import { Notice, TAbstractFile, TFile } from 'obsidian';
+import { Notice, Platform, TAbstractFile, TFile } from 'obsidian';
 import { preflight } from '../core';
 import type { PreflightResult } from '../core';
 import type BrandKitPlugin from './main';
@@ -74,6 +74,9 @@ export class NewPdfWatcher {
     const suffix = this.plugin.settings.outputSuffix;
     if (suffix !== '' && file.basename.endsWith(suffix)) return;
     this.latest = file;
+    // A phone or tablet never offers (D38, TRD §6.4): the PDF is only remembered for "Stamp the latest PDF export…".
+    // Nothing is read here, so a PDF that sync brings in costs no memory, whatever the synced setting says.
+    if (Platform.isMobileApp) return;
     if (!this.plugin.settings.offerToStampNewPdfs) return;
     void this.offerWhenReady(file);
   }
