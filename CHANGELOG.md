@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Docs: the 0.3.0 mobile design is approved ([ADR-0011](docs/decisions/0011-mobile-support-from-0-3-0.md), decisions D33 to D41) and applied to the PRD, APP-FLOW, TRD, IMPLEMENTATION-PLAN, TESTING-GUIDE and RELEASE docs. ADR-0003 is superseded. The device limits (P1 to P5) are still to be measured. No code change.
+- Docs: the 0.3.0 mobile design is approved ([ADR-0011](docs/decisions/0011-mobile-support-from-0-3-0.md), decisions D33 to D41) and applied to the PRD, APP-FLOW, TRD, IMPLEMENTATION-PLAN, TESTING-GUIDE and RELEASE docs. ADR-0003 is superseded. The device numbers {P1} to {P5} are still to be measured. No code change.
 
 ## [0.2.1] - 2026-12-07
 

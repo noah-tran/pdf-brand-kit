@@ -1186,4 +1186,4 @@ On a phone or tablet only (ADR-0011 §2.8). A computer keeps the 0.2.1 behavior.
 - [x] 0.2.0: library feasibility checked with file references; unverified points marked (§5.1).
 - [x] 0.2.0: owner decisions D11 to D29 recorded in PRD §5.6.
 - [ ] 0.3.0: device limits, the pdf.js fallback, the start-up rule, the desktop-only list, the synced settings, the pause switch, the stop for missing kit files and the background handling are designed (§6), and every number in braces is filled in from the measurements (§6.1, §6.2).
-- [ ] 0.3.0: owner decisions D33 to D41 recorded in PRD §7.1.
+- [x] 0.3.0: owner decisions D33 to D41 recorded in PRD §7.1 (approved 2026-12-08).

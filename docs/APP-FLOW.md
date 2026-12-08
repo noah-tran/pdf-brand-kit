@@ -467,5 +467,5 @@ Flow 3 on a phone or tablet: the new-PDF notice is never shown, whatever the set
 - [x] Header `Status` is set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
 - [x] 0.2.0: every user-facing scope item (F14, F15, F17 to F20, F22 to F24) maps to a flow (7 to 11) and a screen, with empty, loading and error states (§2.6). F16 (page geometry) and F21 (performance tests) have no flow of their own.
 - [x] 0.2.0: §2.6 approved by the owner.
-- [ ] 0.3.0: every user-facing scope item (F27 to F30, F32 to F35) maps to Flow 12 or Flow 13 and a screen, with empty, loading and error states (§2.7). F31 (start-up) has no flow of its own.
-- [ ] 0.3.0: §2.7 approved by the owner.
+- [x] 0.3.0: every user-facing scope item (F27 to F30, F32 to F35) maps to Flow 12 or Flow 13 and a screen, with empty, loading and error states (§2.7). F31 (start-up) has no flow of its own.
+- [x] 0.3.0: §2.7 approved by the owner (approved 2026-12-08).

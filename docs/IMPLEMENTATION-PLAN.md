@@ -2,7 +2,7 @@ Status: Approved
 Owner: Project owner
 Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-07 (0.2.1 sections); Project owner, 2026-12-08 (0.3.0 sections)
 Last updated: 2026-12-08
-Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10), approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 plan, unchanged. 2026-12-07 added §4 "Release 0.2.1" (milestone M11); the former §4 "Done when" is now §5; approved by the owner on 2026-12-07. 2026-12-08 added §5 "Release 0.3.0" (milestone M12); the former §5 "Done when" is now §6; approved by the owner on 2026-12-08.
+Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10), approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 plan, unchanged. 2026-12-07 added §4 "Release 0.2.1" (milestone M11); the former §4 "Done when" is now §5; approved by the owner on 2026-12-07. 2026-12-08 added §5 "Release 0.3.0" (milestone M12); the former §5 "Done when" is now §6; approved by the owner on 2026-12-08. 2026-12-08 (owner ruling, after the approval) the §5 Gate lets code tasks 12.2 onward start before the device numbers are measured, and task 12.1 fills {P1} to {P5} in before the release candidate (12.11); task 12.1 gains a Status line and its approval criterion is ticked. The Gate now says where the code reads each number ({P1} to {P3} from `src/core/mobile-limits.ts`, {P4} from the per-platform flags of `pdf-preview.ts`, {P5} as the check M3 budget), that "Depends on: 12.1" means the approval part, that code tasks are accepted with the provisional values and re-checked when the numbers arrive, and that the README limits of task 12.10 are written then. The 0.3.0 "Done when" item is ticked.
 
 # Implementation Plan — Brand Kit
 
@@ -633,7 +633,7 @@ Approved by the owner on 2026-12-07 with [ADR-0009](decisions/0009-data-compatib
 
 Approved by the owner on 2026-12-08 with [ADR-0011](decisions/0011-mobile-support-from-0-3-0.md). Scope and decisions are in [PRD §7](PRD.md#7-release-030-phones-and-tablets) (F27 to F35, D33 to D41), the design in [TRD §6](TRD.md#6-release-030-design-phones-and-tablets), and the checks in [TESTING-GUIDE §4](TESTING-GUIDE.md#4-release-030-additions-phones-and-tablets). 0.3.0 changes no kit schema and adds no setting. Tiers are as in §3.
 
-**Gate.** The owner answered D33 to D41 on 2026-12-08. Only task 12.1 may start before the 0.3.0 sections are approved and ADR-0011 is `Accepted`. The owner ruled on 2026-12-08 that code tasks 12.2 onward may start before the numbers are measured: the code reads {P1} to {P5} from one set of named constants, and 12.1 fills them in before the release candidate (12.11) starts. AGENTS.md rule 3 applies.
+**Gate.** The owner answered D33 to D41 on 2026-12-08. Only task 12.1 may start before the 0.3.0 sections are approved and ADR-0011 is `Accepted`. The owner ruled on 2026-12-08 that code tasks 12.2 onward may start before the numbers are measured: the code reads {P1} to {P3} from the named constants of `src/core/mobile-limits.ts` (TRD §6.2), marked provisional until 12.1, and {P4} from the per-platform flags of `pdf-preview.ts` (TRD §6.3); {P5} is the start-up budget of check M3. Task 12.1 fills the numbers in before the release candidate (12.11) starts. "Depends on: 12.1" means the approval part of 12.1. Code tasks are accepted with the provisional values, and their limit criteria are re-checked when 12.1 fills in the numbers. The README limits of task 12.10 are written then. AGENTS.md rule 3 applies.
 
 **Order.** Tasks 12.2 to 12.7 and 12.13 can run in parallel after 12.1. Task 12.14 follows 12.4 and 12.13, because all three change `refresh()` in the stamp dialog. Task 12.10 (the manifest flip) comes after them, so the release candidate of 12.11 is the first build that phones load. Task 12.8 is not built: the owner answered no to D37. Tasks 12.13 and 12.14 are listed after 12.12 because they were added to the plan last.
 
@@ -806,4 +806,4 @@ Approved by the owner on 2026-12-08 with [ADR-0011](decisions/0011-mobile-suppor
 - [x] 0.2.0: every scope item F14 to F24 has at least one task; every task has a tier.
 - [x] 0.2.0: §3 approved by the owner.
 - [x] 0.2.1: §4 approved by the owner on 2026-12-07; every scope item F25 and F26 has at least one task; every task has a tier.
-- [ ] 0.3.0: §5 approved by the owner; every scope item F27 to F35 has at least one task; every task has a tier.
+- [x] 0.3.0: §5 approved by the owner (approved 2026-12-08); every scope item F27 to F35 has at least one task; every task has a tier.

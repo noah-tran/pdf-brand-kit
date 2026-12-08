@@ -325,4 +325,4 @@ Success metrics for 0.3.0 (gathered without telemetry, as in §2.8):
 - [x] Header `Status` is set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
 - [x] 0.2.0 scope, non-goals and decisions D11 to D29 are agreed (§5).
 - [x] 0.2.1 scope and decisions D30 to D32 are agreed (§6, approved 2026-12-07).
-- [ ] 0.3.0 scope and decisions D33 to D41 are agreed (§7, with ADR-0011).
+- [x] 0.3.0 scope and decisions D33 to D41 are agreed (§7, with ADR-0011; approved 2026-12-08).

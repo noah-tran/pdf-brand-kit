@@ -220,7 +220,7 @@ All answered by the owner on 2026-12-08, each as recommended. The decision numbe
 
 ## Follow-up doc changes
 
-The exact edits to the PRD, APP-FLOW, TRD, IMPLEMENTATION-PLAN, TESTING-GUIDE, RELEASE.md and README are in [docs/proposals/0.3.0-mobile.md](../proposals/0.3.0-mobile.md). Those docs are `Approved`, so the edits wait for the owner's approval (AGENTS.md rule 4). When this ADR is accepted, three more changes follow:
+The exact edits to the PRD, APP-FLOW, TRD, IMPLEMENTATION-PLAN, TESTING-GUIDE, RELEASE.md and README are in [docs/proposals/0.3.0-mobile.md](../proposals/0.3.0-mobile.md). Those docs are `Approved`, so the edits needed the owner's approval (AGENTS.md rule 4). The owner approved them on 2026-12-08 and they were applied that day, each recorded in the change log of its doc. The exceptions are the README edits (proposal §11) and the issue-template and CHANGELOG items of §12, which come with task 12.10. With the acceptance, three more changes were made:
 
 - ADR-0003's status becomes "Superseded by ADR-0011 (from 0.3.0)".
 - Both index rows in [README.md](README.md) change.
