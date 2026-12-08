@@ -7,8 +7,9 @@
   "type": "module",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "build": "tsc --noEmit && node esbuild.config.mjs production && npm run check:no-network",
+    "build": "tsc --noEmit && node esbuild.config.mjs production && npm run check:no-network && npm run check:mobile-syntax",
     "check:no-network": "node scripts/check-no-network.mjs",
+    "check:mobile-syntax": "node scripts/check-mobile-syntax.mjs",
     "check:skew": "node scripts/check-skew.mjs",
     "gen:compat": "node scripts/gen-compat-corpus.mjs",
     "lint": "node scripts/lint.mjs",

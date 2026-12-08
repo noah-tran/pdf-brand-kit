@@ -23,7 +23,7 @@ Working values.
 - **Install command:** `npm install` (CI: `npm ci`)
 - **Dev command:** `npm run dev` (esbuild watch, writes `main.js` with inline source maps)
 - **Test command:** `npm test`
-- **Build command:** `npm run build` (`tsc --noEmit`, then esbuild production, then `check:no-network`)
+- **Build command:** `npm run build` (`tsc --noEmit`, then esbuild production, then `check:no-network`, then `check:mobile-syntax`)
 - **Typecheck command:** `npm run typecheck`
 - **Lint command:** `npm run lint` (Obsidian review rules; run `npm run lint:install` once; the tooling lives in `tools/lint` with its own TypeScript 5)
 
