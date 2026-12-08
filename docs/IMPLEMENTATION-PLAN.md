@@ -633,7 +633,7 @@ Approved by the owner on 2026-12-07 with [ADR-0009](decisions/0009-data-compatib
 
 Approved by the owner on 2026-12-08 with [ADR-0011](decisions/0011-mobile-support-from-0-3-0.md). Scope and decisions are in [PRD §7](PRD.md#7-release-030-phones-and-tablets) (F27 to F35, D33 to D41), the design in [TRD §6](TRD.md#6-release-030-design-phones-and-tablets), and the checks in [TESTING-GUIDE §4](TESTING-GUIDE.md#4-release-030-additions-phones-and-tablets). 0.3.0 changes no kit schema and adds no setting. Tiers are as in §3.
 
-**Gate.** The owner answered D33 to D41 on 2026-12-08. Only task 12.1 may start before the 0.3.0 sections are approved and ADR-0011 is `Accepted`. No code task starts before 12.1 has filled in the numbers. AGENTS.md rule 3 applies.
+**Gate.** The owner answered D33 to D41 on 2026-12-08. Only task 12.1 may start before the 0.3.0 sections are approved and ADR-0011 is `Accepted`. The owner ruled on 2026-12-08 that code tasks 12.2 onward may start before the numbers are measured: the code reads {P1} to {P5} from one set of named constants, and 12.1 fills them in before the release candidate (12.11) starts. AGENTS.md rule 3 applies.
 
 **Order.** Tasks 12.2 to 12.7 and 12.13 can run in parallel after 12.1. Task 12.14 follows 12.4 and 12.13, because all three change `refresh()` in the stamp dialog. Task 12.10 (the manifest flip) comes after them, so the release candidate of 12.11 is the first build that phones load. Task 12.8 is not built: the owner answered no to D37. Tasks 12.13 and 12.14 are listed after 12.12 because they were added to the plan last.
 
