@@ -116,6 +116,14 @@ export class StampModal extends Modal {
   private scanPromise: Promise<void> | null = null;
   /** The user chose Skip check. */
   private skipScan = false;
+  /** Counts the overlap checks that were stopped from outside (the app went to the background, or a stamp problem): a check that began before the last stop must not set `scan`. */
+  private scanEpoch = 0;
+  /** The check that was stopped last, so a new one starts only once its pdf.js document is gone (one at a time, TRD §6.2). */
+  private scanStopped: Promise<void> | null = null;
+  /** A phone or tablet only (TRD §6.11): the app is in the background, so the optional work is stopped and `refresh()` waits. */
+  private hidden = false;
+  /** The document whose `visibilitychange` the dialog listens to; null on a computer, where no listener is added. */
+  private visibilityDoc: Document | null = null;
   /** The state of the shrink toggle once the user touched it; null follows the kit and note value. */
   private shrinkChoice: boolean | null = null;
   private shrinkToggle: ToggleComponent | null = null;
@@ -155,10 +163,17 @@ export class StampModal extends Modal {
     this.messageEl = this.contentEl.createDiv();
     this.messageEl.setText('Checking the PDF…');
     this.stepEl = this.contentEl.createDiv();
+    // TRD §6.11: only on a phone or tablet, and only while this dialog is open (not a plugin-level listener).
+    if (Platform.isMobileApp) {
+      this.visibilityDoc = this.contentEl.doc;
+      this.visibilityDoc.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
     void this.init();
   }
 
   override onClose(): void {
+    this.visibilityDoc?.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.visibilityDoc = null;
     this.scheduleRefresh.cancel();
     untrackModal(this);
     this.closed = true;
@@ -166,6 +181,38 @@ export class StampModal extends Modal {
     this.preview?.dispose();
     this.dropSecrets();
     this.contentEl.empty();
+  }
+
+  private readonly onVisibilityChange = (): void => {
+    if (this.closed || !this.visibilityDoc) return;
+    if (this.visibilityDoc.visibilityState === 'hidden') this.pauseOptionalWork();
+    else this.resumeOptionalWork();
+  };
+
+  /**
+   * The app went to the background (an app switch or a screen lock), TRD §6.11. The optional work lets go of its
+   * memory: the overlap check stops and its result is dropped, the pre-stamp result goes, and the preview document
+   * is destroyed with its canvas. Kept: the PDF bytes (the unlocked ones for a protected PDF), the password, the
+   * kit choice, the output name, the toggles and the user's page in the pager. A stamp in progress is left alone:
+   * stopping during the write is worse than finishing it.
+   */
+  private pauseOptionalWork(): void {
+    if (this.busy || this.hidden) return;
+    this.hidden = true;
+    this.gen++; // a refresh in flight stops at its next stale check
+    this.stopScan(true);
+    this.stamped = null;
+    this.prepared = null;
+    this.hasOverlap = false;
+    this.setStampEnabled(false);
+    this.preview?.reset();
+  }
+
+  /** Back in the foreground: what was stopped runs again, as after a change of kit (while the kit files message shows, this is Retry). */
+  private resumeOptionalWork(): void {
+    if (!this.hidden) return;
+    this.hidden = false;
+    if (!this.busy) void this.refresh(); // does nothing during the password step (`ready` is false)
   }
 
   /** Closing the dialog forgets the password, any new open password and the unlocked bytes (Flow 7, step 9). */
@@ -179,6 +226,7 @@ export class StampModal extends Modal {
     this.prepared = null;
     this.scan = undefined;
     this.scanPromise = null;
+    this.scanStopped = null;
     // The Title of a protected PDF came out of the unlocked bytes. Only the title goes: an in-flight
     // stamp still reads the signature state through `isSigned()`.
     if (this.pre) this.pre = { ...this.pre, title: null };
@@ -581,7 +629,8 @@ export class StampModal extends Modal {
   }
 
   private async refresh(): Promise<void> {
-    if (!this.ready || this.closed || !this.bytes || !this.kitId) return;
+    // While the app is in the background (a phone or tablet), nothing optional runs; `resumeOptionalWork` calls this again.
+    if (!this.ready || this.closed || this.hidden || !this.bytes || !this.kitId) return;
     const bytes = this.bytes;
     const gen = ++this.gen;
     const stale = () => gen !== this.gen || this.closed;
@@ -717,14 +766,18 @@ export class StampModal extends Modal {
     } catch (e) {
       if (stale()) return;
       this.preview.reset();
+      this.stopScan(false); // Stamp stays off, so a check that is still running has no use
       this.addWarning(`Could not stamp this PDF: ${errorMessage(e)}`, true);
       return;
     }
     if (stale()) return;
     // TRD §6.10, step 2: the stamp found a kit file it cannot use. The result is dropped; nothing is written.
+    // On a computer the overlap check may still be running beside the stamp: it stops, and its progress line and
+    // Skip check go, because nothing can be stamped until Retry finds the files usable.
     const result = checkedStamp.result;
     if (!result) {
       this.preview.reset();
+      this.stopScan(false);
       this.showKitFilesMessage(checkedStamp.problems);
       return;
     }
@@ -758,15 +811,43 @@ export class StampModal extends Modal {
     const needed = this.needsCheck(prepared);
     this.statusEl.toggleClass('pdf-brand-kit-hidden', !needed);
     if (this.scan !== undefined || !this.bytes || !needed) return Promise.resolve();
-    this.scanPromise ??= this.runScan(this.bytes);
+    if (!this.scanPromise) {
+      const bytes = this.bytes;
+      const epoch = this.scanEpoch;
+      const previous = this.scanStopped; // a check that was stopped has to be gone first: one pdf.js document at a time
+      this.scanStopped = null;
+      this.scanPromise = (async () => {
+        await previous;
+        await this.runScan(bytes, epoch);
+      })();
+    }
     return this.scanPromise;
+  }
+
+  /**
+   * Stops the overlap check from outside and hides its progress line. A running check is stopped and dropped (a
+   * new one starts in full, after this one has let go of pdf.js). A finished one is dropped only with
+   * `dropFinished` (the background, TRD §6.11); a kit file problem keeps it, so Retry does not read the pages twice.
+   */
+  private stopScan(dropFinished: boolean): void {
+    const running = this.scan === undefined && this.scanPromise !== null;
+    if (!running && !dropFinished) return;
+    this.scanEpoch++;
+    if (running) this.scanStopped = this.scanPromise;
+    this.scan = undefined;
+    this.scanPromise = null;
+    this.statusEl?.empty();
+    this.statusEl?.addClass('pdf-brand-kit-hidden');
   }
 
   private needsCheck(prepared: PreparedStamp): boolean {
     return needsOverlapCheck(prepared, this.pre?.pageCount ?? 0);
   }
 
-  private async runScan(bytes: Uint8Array): Promise<void> {
+  private async runScan(bytes: Uint8Array, epoch: number): Promise<void> {
+    // Stopped from outside, by the background or a kit file problem, before it began (the check it waited for was the last one).
+    const dead = () => this.closed || epoch !== this.scanEpoch;
+    if (dead()) return;
     this.skipScan = false;
     const status = this.statusEl;
     status.empty();
@@ -779,10 +860,12 @@ export class StampModal extends Modal {
     });
     const scan = await readTextBoxes(bytes, {
       onProgress: (checked, total) => text.setText(`Checking pages for overlap… ${checked} of ${total}`),
-      isStale: () => this.closed,
-      shouldStop: () => this.skipScan || this.closed,
+      isStale: dead,
+      shouldStop: () => this.skipScan || this.hidden || dead(),
     });
-    if (this.closed) return; // the dialog dropped the unlocked content; keep nothing derived from it
+    // The dialog closed (it dropped the unlocked content; keep nothing derived from it), or the check was stopped
+    // from outside: its partial result is dropped.
+    if (dead()) return;
     this.scan = scan;
     status.empty();
   }

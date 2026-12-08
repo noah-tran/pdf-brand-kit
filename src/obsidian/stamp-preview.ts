@@ -1,6 +1,6 @@
 import { setIcon } from 'obsidian';
 import { clampPage, pagerState, previewPageForInputPage, stepPage } from '../core';
-import { openPreviewDocument } from './pdf-preview';
+import { openPreviewDocument, releaseCanvases } from './pdf-preview';
 import type { PreviewDocument } from './pdf-preview';
 
 /**
@@ -51,13 +51,15 @@ export class StampPreview {
     this.destroyDoc();
     this.pagerEl.addClass('pdf-brand-kit-hidden');
     this.frameEl.removeClass('pdf-brand-kit-preview-busy');
+    releaseCanvases(this.frameEl); // the page image goes now, with its bitmap (TRD §6.3)
     this.frameEl.empty();
     if (message) this.frameEl.createDiv({ text: message, cls: 'pdf-brand-kit-muted' });
   }
 
-  /** Closes the dialog's preview: destroys the document and any render in flight. */
+  /** Closes the dialog's preview: destroys the document and any render in flight, and gives the canvas back. */
   dispose(): void {
     this.destroyDoc();
+    releaseCanvases(this.frameEl);
   }
 
   /**
@@ -142,6 +144,7 @@ export class StampPreview {
 
   /** This page could not be drawn: say so, keep the pager so another page can be tried. */
   private showUnavailable(): void {
+    releaseCanvases(this.frameEl);
     this.frameEl.empty();
     this.frameEl.createDiv({ text: 'Preview unavailable', cls: 'pdf-brand-kit-muted' });
   }

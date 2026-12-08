@@ -9,6 +9,45 @@ interface ElOptions {
   attr?: Record<string, string>;
 }
 
+/**
+ * The part of a Document that the stamp dialog uses on a phone or tablet: `visibilityState` and the
+ * `visibilitychange` listeners (TRD §6.11). `setVisibility` does what the app does on a switch to another app, on
+ * a screen lock and on the return: it sets the state and fires the event.
+ */
+export class FakeDocument {
+  visibilityState: 'visible' | 'hidden' = 'visible';
+  private readonly listeners = new Map<string, Set<() => void>>();
+
+  addEventListener(type: string, fn: () => void): void {
+    const set = this.listeners.get(type) ?? new Set();
+    set.add(fn);
+    this.listeners.set(type, set);
+  }
+
+  removeEventListener(type: string, fn: () => void): void {
+    this.listeners.get(type)?.delete(fn);
+  }
+
+  /** How many listeners of this type are on the document: a closed dialog must leave none. */
+  listenerCount(type: string): number {
+    return this.listeners.get(type)?.size ?? 0;
+  }
+
+  setVisibility(state: 'visible' | 'hidden'): void {
+    this.visibilityState = state;
+    for (const fn of [...(this.listeners.get('visibilitychange') ?? [])]) fn();
+  }
+
+  /** Back to a visible document with no listener (call it in `beforeEach`). */
+  reset(): void {
+    this.visibilityState = 'visible';
+    this.listeners.clear();
+  }
+}
+
+/** The one document of every fake element, as `Node.doc` is in Obsidian. */
+export const fakeDocument = new FakeDocument();
+
 /** The part of an HTMLElement that the dialog uses. */
 export class FakeEl {
   readonly children: FakeEl[] = [];
@@ -18,6 +57,11 @@ export class FakeEl {
   text = '';
   disabled = false;
   value = '';
+  /** A canvas has a bitmap size. */
+  width = 0;
+  height = 0;
+  readonly doc = fakeDocument;
+  readonly ownerDocument = { activeElement: null as FakeEl | null };
 
   constructor(readonly tag = 'div') {}
 
@@ -82,8 +126,14 @@ export class FakeEl {
   focus(): void {}
   select(): void {}
 
-  querySelector(): null {
-    return null;
+  /** A tag name only (for example `canvas`): the first element under this one with that tag, or null. */
+  querySelector(tag: string): FakeEl | null {
+    return this.children.flatMap((c) => c.all()).find((e) => e.tag === tag) ?? null;
+  }
+
+  /** A tag name only: every element under this one with that tag, in document order. */
+  querySelectorAll(tag: string): FakeEl[] {
+    return this.children.flatMap((c) => c.all()).filter((e) => e.tag === tag);
   }
 
   /** This element and everything under it, in document order. */
@@ -179,7 +229,11 @@ export function makeObsidianMock(state: ObsidianState) {
     setMessage(message: string): void {
       this.messageEl.text = message;
     }
-    hide(): void {}
+    hide(): void {
+      this.hidden = true;
+    }
+    /** `hide()` was called: the notice is off the screen. */
+    hidden = false;
   }
 
   class Setting {
