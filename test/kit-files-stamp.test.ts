@@ -3,7 +3,7 @@
 // The real VaultKitStore, prepareStamp, quickStamp and StampModal run against an in-memory vault; `obsidian`,
 // the preview and the pickers are fakes. The live dialog is checked by hand (TESTING-GUIDE W3, M17).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { kitFilesMessage } from '../src/core';
+import { MOBILE_CHECK_MAX_BYTES, kitFilesMessage } from '../src/core';
 import type { Kit, KitFileKey } from '../src/core';
 import { A4, makeEncryptedPdf, makePdf } from './helpers/fixtures';
 import { makeTemplate } from './helpers/letterhead-fixtures';
@@ -18,7 +18,7 @@ const state = vi.hoisted(
     buttons: [],
   }),
 );
-const probes = vi.hoisted(() => ({ previewShown: 0, scans: 0, previewMax: 10 * 1024 * 1024 }));
+const probes = vi.hoisted(() => ({ previewShown: 0, scans: 0, previewMax: 10 * 1024 * 1024, pdfJs: true }));
 
 vi.mock('obsidian', async () => (await import('./helpers/obsidian-dom')).makeObsidianMock(state));
 vi.mock('../src/obsidian/pickers', () => ({ confirm: () => Promise.resolve(true) }));
@@ -30,6 +30,7 @@ vi.mock('../src/obsidian/pdf-preview', () => ({
     probes.scans++;
     return Promise.resolve(null);
   },
+  pdfJsAvailable: () => Promise.resolve(probes.pdfJs),
 }));
 vi.mock('../src/obsidian/stamp-preview', () => ({
   StampPreview: class {
@@ -43,7 +44,7 @@ vi.mock('../src/obsidian/stamp-preview', () => ({
   },
 }));
 
-const { makeVault } = await import('./helpers/stamp-vault');
+const { makeVault, padPdf } = await import('./helpers/stamp-vault');
 const { StampModal } = await import('../src/obsidian/stamp-modal');
 const { checkStamped, prepareStamp, quickStamp, stampChecked } = await import('../src/obsidian/stamp-service');
 type Vault = ReturnType<typeof makeVault>;
@@ -78,6 +79,7 @@ beforeEach(() => {
   probes.previewShown = 0;
   probes.scans = 0;
   probes.previewMax = 10 * 1024 * 1024;
+  probes.pdfJs = true;
 });
 
 // ------------------------------------------------------------------------------------------ step 1
@@ -440,8 +442,8 @@ function find(root: FakeEl, cls: string): FakeEl {
 }
 
 describe('the stamp dialog', () => {
-  async function open(v: Vault) {
-    const pdf = await v.addPdf();
+  async function open(v: Vault, bytes?: Uint8Array) {
+    const pdf = await v.addPdf(bytes);
     const modal = new StampModal(v.plugin, { kind: 'vault', file: pdf });
     modal.open();
     const content = (modal as unknown as { contentEl: FakeEl }).contentEl;
@@ -685,12 +687,12 @@ describe('the stamp dialog', () => {
     });
 
     it('on a phone or tablet the message has no Stamp without them', async () => {
-      probes.previewMax = 1;
+      // Above the check limit of a phone or tablet nothing is stamped ahead (the limit is not the preview limit above).
       state.platform.isMobile = true;
       state.platform.isMobileApp = true;
       const v = makeVault();
       v.addKit(LOGO_KIT, { 'assets/logo.png': BAD_PNG });
-      const d = await open(v);
+      const d = await open(v, padPdf(await makePdf([{ size: A4 }, { size: A4 }]), MOBILE_CHECK_MAX_BYTES + 1));
       await vi.waitFor(() => expect(d.stampButton().disabled).toBe(false));
       d.stampButton().click();
       await vi.waitFor(() => expect(d.lines()).toContain(HEAD));

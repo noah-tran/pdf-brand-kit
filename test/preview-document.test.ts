@@ -93,6 +93,8 @@ function fakeHost() {
   const host = {
     win: { devicePixelRatio: 1, innerHeight: 900 },
     children,
+    // Every child here is a canvas (see the `createEl` stub below).
+    querySelectorAll: () => [...children],
     empty: () => {
       children.length = 0;
     },
@@ -173,6 +175,31 @@ describe('PreviewDocument', () => {
     state.renders[1]!.finish();
     await two;
     expect(host.children[0]).not.toBe(shown);
+    doc.destroy();
+  });
+
+  it('a replaced canvas has width and height 0, and the one that replaces it keeps its size (TRD §6.3)', async () => {
+    const doc = await openPreviewDocument(new Uint8Array([1]));
+    const host = fakeHost();
+    const one = doc.render(0, host);
+    await flush();
+    state.renders[0]!.finish();
+    await one;
+    const first = host.children[0] as unknown as { width: number; height: number };
+    expect(first.width).toBeGreaterThan(0); // drawn at the size of the page
+    expect(first.height).toBeGreaterThan(0);
+
+    const two = doc.render(1, host);
+    await flush();
+    expect(first.width).toBeGreaterThan(0); // still shown while the next page draws
+    state.renders[1]!.finish();
+    await two;
+    const second = host.children[0] as unknown as { width: number; height: number };
+    expect(second).not.toBe(first);
+    expect(first.width).toBe(0);
+    expect(first.height).toBe(0);
+    expect(second.width).toBeGreaterThan(0);
+    expect(second.height).toBeGreaterThan(0);
     doc.destroy();
   });
 

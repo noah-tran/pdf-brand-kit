@@ -3,16 +3,19 @@ import type { ButtonComponent, ToggleComponent } from 'obsidian';
 import {
   NEW_OPEN_PASSWORD_PROMPT,
   PASSWORD_PROMPT,
+  PDFJS_UNAVAILABLE_NOTE,
   ProtectPdfError,
   SIGNED_OVERWRITE_NOTE,
   SubmitGuard,
   checkPasswordInput,
+  checksSkippedNote,
   coverState,
   featureState,
   ignoredPropertiesLine,
   copyProtection,
   keepsProtection,
   kitFilesMessage,
+  mobileRunsChecks,
   overwriteRule,
   preflight,
   protectionRow,
@@ -28,10 +31,11 @@ import type BrandKitPlugin from './main';
 import { trackModal, untrackModal } from './modal-registry';
 import { brandProperty, getNoteInfo, matchKit, pickInitialKit } from './note-context';
 import type { NoteInfo } from './note-context';
-import { PREVIEW_MAX_BYTES } from './pdf-preview';
+import { PREVIEW_MAX_BYTES, pdfJsAvailable } from './pdf-preview';
 import type { TextBoxScan } from './pdf-preview';
 import { StampPreview } from './stamp-preview';
 import {
+  MOBILE_PROGRESS_NOTICE,
   OutputError,
   PROGRESS_NOTICE_BYTES,
   announceResult,
@@ -636,7 +640,14 @@ export class StampModal extends Modal {
 
     if (prepared.errors.length > 0) {
       this.preview.reset();
+      this.statusEl.addClass('pdf-brand-kit-hidden');
       for (const err of prepared.errors) this.addWarning(`${err.key}: ${err.message}`, true);
+      if (stopped) {
+        // A kit with errors and a kit file problem at once says both. The kit files message has the Edit kit… button,
+        // so the row below is not added twice; "Stamp without them" is not offered while the kit itself is invalid.
+        this.showKitFilesMessage(prepared.kitFileProblems, false);
+        return;
+      }
       const row = this.warningsEl.createDiv();
       const id = this.kitId;
       row.createEl('button', { text: 'Edit kit…' }).addEventListener('click', () => {
@@ -657,12 +668,40 @@ export class StampModal extends Modal {
       return;
     }
 
+    // A phone or tablet (TRD §6.3): above the check limit there is no overlap check, no pre-stamp and no
+    // preview, only a note, and Stamp is on at once (the stamp itself still checks the kit files when Stamp is pressed).
+    const mobile = Platform.isMobileApp;
+    if (mobile && !mobileRunsChecks(bytes.length)) {
+      this.statusEl.addClass('pdf-brand-kit-hidden');
+      this.preview.reset();
+      this.addWarning(checksSkippedNote(), false);
+      this.setStampEnabled(true);
+      return;
+    }
+    // Without pdf.js ({P4}: the platform flag, or a load that failed this session) there is no overlap check and
+    // no preview: a note says so, the pre-stamp still runs for the fit warnings, and nothing waits for pdf.js.
+    let pdfJs = true;
+    if (mobile) {
+      pdfJs = await pdfJsAvailable();
+      if (stale()) return;
+      if (!pdfJs) {
+        this.statusEl.addClass('pdf-brand-kit-hidden');
+        this.preview.reset();
+        this.addWarning(PDFJS_UNAVAILABLE_NOTE, false);
+      }
+    }
+
     // Overlap check on the INPUT, so it also works when the preview is skipped. The kit is loaded
     // fresh from kit.md on every refresh (prepareStamp); only the input's text boxes are cached.
-    // The scan runs next to the stamp and the preview; Stamp stays disabled until it ends.
-    const scanReady = this.ensureScan(prepared);
+    // On a computer the scan runs next to the stamp and the preview; Stamp stays disabled until it ends.
+    // On a phone or tablet it ends first: only one pdf.js document exists at a time (TRD §6.2, §6.3).
+    const scanReady = pdfJs ? this.ensureScan(prepared) : Promise.resolve();
+    if (mobile) {
+      await scanReady;
+      if (stale()) return;
+    }
 
-    if (bytes.length > PREVIEW_MAX_BYTES) {
+    if (!mobile && bytes.length > PREVIEW_MAX_BYTES) {
       this.preview.reset('Preview skipped: this PDF is larger than 10 MB.');
       await scanReady;
       if (stale()) return;
@@ -702,10 +741,10 @@ export class StampModal extends Modal {
     // Opens the stamped bytes once; any page is drawn on request. Never rejects and never blocks Stamp.
     // The cover pushes every page of the PDF back by one; warning page numbers stay the PDF's own and
     // the pager adds the offset. It comes from the kit after `restrictKit`, so it matches the stamped bytes.
-    const previewDone = this.preview.show(result.bytes, coverPages, stale);
+    const previewDone = pdfJs ? this.preview.show(result.bytes, coverPages, stale) : Promise.resolve();
     await scanReady;
     if (stale()) return;
-    this.showOverlap(prepared);
+    if (pdfJs) this.showOverlap(prepared);
     this.setStampEnabled(true);
     await previewDone;
   }
@@ -795,7 +834,7 @@ export class StampModal extends Modal {
    * The kit files message of APP-FLOW §2.7 (Flow 13) in the Warnings area, as an error, with Retry and Edit kit…,
    * and "Stamp without them" on a computer only (D40). Stamp stays off: Retry reads `kit.md` and the files again.
    */
-  private showKitFilesMessage(problems: readonly KitFileProblem[]): void {
+  private showKitFilesMessage(problems: readonly KitFileProblem[], canAccept = true): void {
     this.setStampEnabled(false);
     const box = this.warningsEl.createDiv({ attr: { role: 'alert' } });
     for (const line of kitFilesMessage(problems)) box.createDiv({ text: line, cls: 'pdf-brand-kit-error' });
@@ -806,7 +845,7 @@ export class StampModal extends Modal {
       this.close();
       if (id) this.plugin.openKitEditor(id);
     });
-    if (!Platform.isMobileApp) {
+    if (canAccept && !Platform.isMobileApp) {
       row.createEl('button', { text: 'Stamp without them' }).addEventListener('click', () => {
         this.acceptKitFiles = true;
         void this.refresh();
@@ -828,7 +867,12 @@ export class StampModal extends Modal {
     this.setStampEnabled(false);
     const bytes = this.bytes;
     const prepared = this.prepared;
-    const progress = bytes.length > PROGRESS_NOTICE_BYTES ? new Notice('Stamping…', 0) : null;
+    // A phone or tablet shows the notice for every stamp (the system may end the app during it); a computer, above 5 MB.
+    const progress = Platform.isMobileApp
+      ? new Notice(MOBILE_PROGRESS_NOTICE, 0)
+      : bytes.length > PROGRESS_NOTICE_BYTES
+        ? new Notice('Stamping…', 0)
+        : null;
 
     let out: TFile | null = null;
     let warnings: string[] = [];

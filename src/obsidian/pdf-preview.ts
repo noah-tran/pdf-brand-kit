@@ -1,5 +1,5 @@
 // The ONLY module that touches pdf.js. It uses Obsidian's public loadPdfJs().
-import { loadPdfJs } from 'obsidian';
+import { Platform, loadPdfJs } from 'obsidian';
 import { OVERLAP_BUDGET_MS, readPagesWithBudget, textRunToBox } from '../core';
 import type { PageTextBoxes, ReadStop, TextBox } from '../core';
 
@@ -104,6 +104,58 @@ async function loadPdfJsLib(): Promise<PdfJs> {
   return lib;
 }
 
+/** Whether pdf.js is expected to work on each platform; false skips even the attempt (TRD §6.3). */
+export interface PdfJsPlatformFlags {
+  desktop: boolean;
+  ios: boolean;
+  android: boolean;
+}
+
+// PROVISIONAL until task 12.1 (device results)
+// {P4} of TRD §6.3: one flag per platform. Task 12.1 sets a flag to false where the owner's spike showed
+// that `loadPdfJs()` does not work on that platform. Until then every platform is tried, and a failure
+// (an error or the 30 s timeout) is remembered for the rest of the session by `pdfJsAvailable`.
+const PDFJS_PLATFORM_FLAGS: PdfJsPlatformFlags = { desktop: true, ios: true, android: true };
+
+/** The flag of the platform the app runs on (iOS and iPadOS, Android, or a computer). */
+export function pdfJsFlagFor(
+  platform: { isIosApp?: boolean; isAndroidApp?: boolean },
+  flags: PdfJsPlatformFlags = PDFJS_PLATFORM_FLAGS,
+): boolean {
+  if (platform.isIosApp) return flags.ios;
+  if (platform.isAndroidApp) return flags.android;
+  return flags.desktop;
+}
+
+/** The one load attempt of this session: true when `loadPdfJs()` gave a usable pdf.js, false for an error or the timeout. */
+let pdfJsLoad: Promise<boolean> | null = null;
+
+/**
+ * Whether the preview and the overlap check can use pdf.js here (TRD §6.3). On a platform that the spike
+ * marked as without pdf.js it is false at once. Elsewhere pdf.js is loaded once per session, and a failure
+ * is remembered, so a device where it does not work asks once and never waits for it again. Never rejects.
+ */
+export function pdfJsAvailable(flags: PdfJsPlatformFlags = PDFJS_PLATFORM_FLAGS): Promise<boolean> {
+  if (!pdfJsFlagFor(Platform, flags)) return Promise.resolve(false);
+  pdfJsLoad ??= withinPdfTimeout(loadPdfJsLib()).then(
+    () => true,
+    () => false,
+  );
+  return pdfJsLoad;
+}
+
+/**
+ * Sets the width and height of every canvas under `host` to 0, so the bitmap memory is freed now and not at
+ * the next garbage collection (WebKit keeps a canvas's memory until then [inferred], TRD §6.3). Call it before
+ * a canvas leaves the page.
+ */
+export function releaseCanvases(host: HTMLElement): void {
+  for (const canvas of Array.from(host.querySelectorAll('canvas'))) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
 /**
  * Draws a page into a detached canvas that fits the preview, then swaps it into `host` in one step so
  * the placeholder (or the previous page) does not flicker. `onTask` receives the pdf.js render task so
@@ -135,6 +187,7 @@ async function drawPage(
   onTask(task);
   await withinPdfTimeout(task.promise, () => task.cancel?.());
   if (isStale()) return;
+  releaseCanvases(host); // the canvas this one replaces gives its bitmap back now (TRD §6.3)
   host.empty();
   host.appendChild(canvas);
 }

@@ -63,6 +63,9 @@ import {
 /** Files above this size show a "Stamping…" notice. */
 export const PROGRESS_NOTICE_BYTES = 5 * 1024 * 1024;
 
+/** The "Stamping…" notice of every stamp on a phone or tablet (APP-FLOW §2.7); a computer keeps the 5 MB rule and "Stamping…". */
+export const MOBILE_PROGRESS_NOTICE = 'Stamping… Keep Obsidian open until it is done.';
+
 /**
  * A failure while writing the output. The message already says what happened to the
  * original file, so callers show it as is.
