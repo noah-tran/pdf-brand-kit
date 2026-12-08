@@ -56,10 +56,10 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Build (typecheck, bundle, no-network guard)
+      - name: Build (typecheck, bundle, no-network and mobile-syntax guards)
         run: npm run build
 
-  # The plugin is desktop-only for now, but Obsidian runs on all three desktop systems. Unit tests
+  # The plugin also runs on phones and tablets (not tested here), and Obsidian runs on all three desktop systems. Unit tests
   # only: the timing-based perf project stays on Linux (ubuntu `plugin` job above), and lint and
   # build do not depend on the operating system.
   unit-cross-platform:

@@ -45,7 +45,7 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Build (typecheck, bundle, no-network guard)
+      - name: Build (typecheck, bundle, no-network and mobile-syntax guards)
         run: npm run build
 
       - name: Check that the tag matches the versions
