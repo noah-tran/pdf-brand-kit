@@ -354,6 +354,8 @@ export class StampModal extends Modal {
       input.type = 'password';
       input.autocomplete = 'off';
       input.spellcheck = false;
+      // The keyboard's action key reads Go; Enter already presses Unlock or Continue (TRD §6.5).
+      input.setAttribute('enterkeyhint', 'go');
     });
     const messageEl = el.createDiv({ attr: { role: 'alert' } });
     let button!: ButtonComponent;

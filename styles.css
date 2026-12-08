@@ -138,11 +138,23 @@
   padding-inline: var(--size-4-2);
 }
 
-.pdf-brand-kit-editor-modal {
+/* The fixed size is for a computer and a tablet. On a phone Obsidian shows a modal full screen, so it is left alone (TRD §6.5). */
+body:not(.is-phone) .pdf-brand-kit-editor-modal {
   width: 640px;
   max-width: 95vw;
   max-height: 85vh;
   overflow-y: auto;
+}
+
+/* On a phone the pager buttons and the page numbers in a warning are touch targets of at least 44 x 44 CSS px (TRD §6.5). */
+body.is-phone .pdf-brand-kit-pager button,
+body.is-phone .pdf-brand-kit-warnings button.pdf-brand-kit-page-link,
+body.is-phone .pdf-brand-kit-warnings button.pdf-brand-kit-page-link:hover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 /*
