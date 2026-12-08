@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
-Last updated: 2026-12-07
-Change log: 2026-12-05 added §5 "Release 0.2.0 design", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 design, changed only where the 2026-12-06 entry below says. 2026-12-05 §5.5.4 and §5.7 updated for owner decisions D27 to D29 (signature strings encrypted, owner password detected, permissions per feature) after the 8.14 security review. 2026-12-06 (owner-approved) §2.4 (a pointer to §5.6), §3 (the `@cantoo/pdf-lib` row), §5.1, §5.2, §5.5.3, §5.5.4, §5.5.8, §5.5.9, §5.5.11, §5.6, §5.7, §5.9, §5.10 and the new §5.11 updated to match the shipped 0.2.0 code: the letterhead is a Form XObject built by hand from sanitized template content, with limits; the full warning codes and core contracts; library bugs and workaround C, canaries 4 and 5; the /Perms check; D28 restated; performance tests as implemented; known limits. 2026-12-06 (owner-approved, later) §2.4 (a pointer to `removeAsset`), §5.2, the new §5.5.12 and §5.5.13, §5.6 and §5.8 updated to match the shipped code: the `band-fit` warning, the `copyProtection` and `resultNoticeText` contracts, the kit editor's cleanup of unused file copies (`assetsToRemove`, `KitStore.removeAsset`). 2026-12-07 added §2.7 "Compatibility across versions" and updated §2.3 (kit rules, per-note properties, placeholders, single-file kit, plugin settings), §2.4 (stamping behaviour), §5.4, §5.5.9, §5.5.11, §5.8 and §5.11 for ADR-0009 (data compatibility across versions) and ADR-0010 (the stamp mark), approved by the owner on 2026-12-07. 2026-12-07 §2.4 `LoadedKit` gains `frontmatter` (kit.md as read, ADR-0009), approved by the owner on 2026-12-07.
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-08 (0.3.0 sections)
+Last updated: 2026-12-08
+Change log: 2026-12-05 added §5 "Release 0.2.0 design", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 design, changed only where the 2026-12-06 entry below says. 2026-12-05 §5.5.4 and §5.7 updated for owner decisions D27 to D29 (signature strings encrypted, owner password detected, permissions per feature) after the 8.14 security review. 2026-12-06 (owner-approved) §2.4 (a pointer to §5.6), §3 (the `@cantoo/pdf-lib` row), §5.1, §5.2, §5.5.3, §5.5.4, §5.5.8, §5.5.9, §5.5.11, §5.6, §5.7, §5.9, §5.10 and the new §5.11 updated to match the shipped 0.2.0 code: the letterhead is a Form XObject built by hand from sanitized template content, with limits; the full warning codes and core contracts; library bugs and workaround C, canaries 4 and 5; the /Perms check; D28 restated; performance tests as implemented; known limits. 2026-12-06 (owner-approved, later) §2.4 (a pointer to `removeAsset`), §5.2, the new §5.5.12 and §5.5.13, §5.6 and §5.8 updated to match the shipped code: the `band-fit` warning, the `copyProtection` and `resultNoticeText` contracts, the kit editor's cleanup of unused file copies (`assetsToRemove`, `KitStore.removeAsset`). 2026-12-07 added §2.7 "Compatibility across versions" and updated §2.3 (kit rules, per-note properties, placeholders, single-file kit, plugin settings), §2.4 (stamping behaviour), §5.4, §5.5.9, §5.5.11, §5.8 and §5.11 for ADR-0009 (data compatibility across versions) and ADR-0010 (the stamp mark), approved by the owner on 2026-12-07. 2026-12-07 §2.4 `LoadedKit` gains `frontmatter` (kit.md as read, ADR-0009), approved by the owner on 2026-12-07. 2026-12-08 added §6 "Release 0.3.0 design (phones and tablets)" and updated §2.1, §2.2, §2.6, §4, §5.5.6, §5.5.8 and §5.5.10 for ADR-0011; the former §6 "Done when" is now §7; approved by the owner on 2026-12-08.
 
 # Technical Requirements Document (TRD) — Brand Kit
 
@@ -21,7 +21,7 @@ How the plugin will be built: stack, architecture, kit schema, contracts, depend
 | PDF editing | `@cantoo/pdf-lib` (decision D2, v0.1.0 default); standard PDF fonts only, no fontkit | MIT, maintained, same API as upstream `pdf-lib`. Standard fonts keep the bundle small (see [ADR-0002](decisions/0002-english-only-standard-fonts.md)). |
 | Preview rendering | Obsidian's public `loadPdfJs()`; `pdfjs-dist` as **dev** dependency for types only | No second copy of pdf.js in the bundle. |
 | Tests | Vitest for the core (Node); fixture PDFs; `pdfjs-dist` for text-position checks (dev only, no page rendering) | Core is pure JS, testable outside Obsidian. |
-| Runtime | Obsidian desktop only for v0.1.0: `isDesktopOnly: true` (D10, decided by owner 2026-12-04, [ADR-0003](decisions/0003-desktop-only-first-release.md)). The code keeps its `Platform` guards and has no Node API, so mobile can be enabled later. | Core has no Node API. |
+| Runtime | Obsidian desktop, and from 0.3.0 Obsidian on iOS, iPadOS and Android: `isDesktopOnly: false` (D33, [ADR-0011](decisions/0011-mobile-support-from-0-3-0.md)). v0.1.0 to 0.2.x were desktop-only (D10, [ADR-0003](decisions/0003-desktop-only-first-release.md)). Files from outside the vault stay desktop-only, behind `Platform.isDesktopApp` (§6.6). | Core has no Node API. |
 | Minimum Obsidian | 1.13.0 (`minAppVersion`, [ADR-0005](decisions/0005-min-app-version-1-13.md)). The settings tab is declarative (`getSettingDefinitions()`) with no `display()` fallback, and destructive buttons use `setDestructive()`. | Both APIs are new in 1.13.0; no version checks needed. |
 | Storage | Vault files only | No network, no account. |
 
@@ -70,7 +70,7 @@ Rules:
 - `core/` and `importers/` never import `obsidian`, Node or Electron. `test/purity.test.ts` is the import guard: it fails `npm test` on a forbidden import. There is no ESLint.
 - No network. `npm run check:no-network` is the network guard: it fails when the built `main.js` contains a network API (see §2.5). `npm run build` runs it after esbuild.
 - All pdf.js use goes through `obsidian/pdf-preview.ts` (project rule: viewer internals live in one module).
-- Desktop-only code sits in `platform/` and is reached through a dynamic check of `Platform.isDesktopApp`. v0.1.0 ships as desktop-only, so these guards are a safety net that keeps a later mobile release cheap.
+- Desktop-only code sits in `platform/` and is reached through a dynamic check of `Platform.isDesktopApp`. From 0.3.0 the plugin runs on phones and tablets, and these guards keep files from outside the vault desktop-only (§6.6).
 - No call into other plugins. No `app.commands.executeCommandById` in v1 (decision D5).
 
 Data flow for a stamp:
@@ -246,7 +246,7 @@ Stamping behaviour (from the prototype):
 | --- | --- | --- |
 | Local core | Unit tests on the core | `npm test` (Node 22) |
 | Dev vault | Manual tests in Obsidian desktop | A test vault with the plugin symlinked into `.obsidian/plugins/<id>/` |
-| Mobile | Deferred until mobile support (D10) | Same vault synced to an iOS or Android device |
+| Mobile | Manual device checks from 0.3.0 ([TESTING-GUIDE §4](TESTING-GUIDE.md#4-release-030-additions-phones-and-tablets)) | The owner's iPhone, iPad, Android phone and Android tablet, with the test vault and its plugin folder synced to them |
 | Release | Community directory | GitHub release with `main.js`, `manifest.json`, `styles.css`, built and attested by a GitHub Actions workflow on a tag push ([ADR-0006](decisions/0006-release-via-github-actions.md)) |
 
 ### 2.7 Compatibility across versions
@@ -330,7 +330,7 @@ Excluded: `mupdf` (AGPL-3.0). No code is copied from Advanced PDF Export (GPL-3.
 | Stamp overlaps content (small margins, exporter's own header/footer) | High | Medium | Pre-flight text-position check with pdf.js warns; dialog tip; README guidance; later: shrink-to-fit option |
 | Upstream library abandoned / fork diverges | Medium | Medium | Core behind `core/stamp.ts`; `@libpdf/core` as plan B; stamping tests run against the fork |
 | Encrypted PDFs | Medium | Low | Detect and show a clear message; fork can decrypt with a user-supplied password later |
-| Large PDFs exhaust memory on mobile | Low for v0.1.0 (desktop-only) | Medium | Deferred until mobile support: the code warns above 50 MB on mobile; manual test with a large file then |
+| Large PDFs exhaust memory on mobile | Medium from 0.3.0 | High: the app reloads and the stamp is lost | Measured size and page limits on phones and tablets, with a margin of 2 on the weakest test device; preview and overlap check skipped above a lower size; one pdf.js document at a time (§6.2, §6.3) |
 | Rotated pages or non-zero CropBox misplace stamps | Medium | Medium | Geometry uses CropBox + Rotate; fixtures for both |
 | Non-Latin text (Vietnamese, Cyrillic, CJK, Thai, Arabic) cannot be stamped with standard fonts | Medium | Medium | Characters outside WinAnsi become `?` and a visible warning lists them; documented limitation; custom fonts are a possible later feature |
 | Two-step chain feels clunky | Medium | Medium | Opt-in "offer to stamp new PDFs" notice; measure feedback; D5 revisits automation |
@@ -608,7 +608,7 @@ Policy (D12, D13):
 - Image (`watermark-image`, PNG or JPG): centered on the visible page; width = `watermark-image-width-pct` percent of the visible width; height from the image's aspect; rotated by `watermark-angle` around its center; `watermark-opacity`. A PNG keeps its transparency. The image replaces the text (D19).
 - `first-page-watermark: false` hides the watermark (text or image) on page 1 of the PDF.
 - Drawing order: letterhead (when `over`), watermark, then header and footer, as today.
-- A missing or unreadable image: no watermark, and a note in the dialog (the logo pattern).
+- A missing or unreadable image: no watermark, and a note in the dialog (the logo pattern). From 0.3.0 the dialog stops before stamping instead and names the file (D40, §6.10); the note is used only for **Stamp without them** on a computer.
 
 #### 5.5.7 Odd and even pages (F19)
 
@@ -644,7 +644,7 @@ export function letterheadErrorText(info: Pick<LetterheadInfo, 'error' | 'pageCo
 
   The cap counts the page's own content streams, not images and not nested forms; the preview decodes those without a limit (§5.11).
 - At stamp time, a template that is missing, password-protected, empty or unreadable (including over a limit) is skipped and the dialog shows a note naming the reason (the logo pattern); the preview makes the gap visible. The kit editor already refuses to save such a template, so this only happens when files change outside the editor.
-- Warning code `letterhead`: a template was skipped. The text is "The letterhead was skipped because <reason>: <path>", or "The first-page letterhead was skipped because …" for the first-page template alone; the reason is one of "it is password-protected", "its first page is empty", "it has no pages" or "it could not be read as a PDF". A first-page template that cannot be used leaves page 1 without a letterhead; it never falls back to the other template. A template that is missing from the kit folder is noted by `prepareStamp` ("Letterhead file not found, so it was skipped: <path>") and has no warning code.
+- Warning code `letterhead`: a template was skipped. The text is "The letterhead was skipped because <reason>: <path>", or "The first-page letterhead was skipped because …" for the first-page template alone; the reason is one of "it is password-protected", "its first page is empty", "it has no pages" or "it could not be read as a PDF". A first-page template that cannot be used leaves page 1 without a letterhead; it never falls back to the other template. A template that is missing from the kit folder is noted by `prepareStamp` ("Letterhead file not found, so it was skipped: <path>") and has no warning code. From 0.3.0, a missing template and a template that the stamp skips stop the stamp first (D40, §6.10). The core still reports the `letterhead` warning; the texts above are used only for **Stamp without them** on a computer.
 - Warning code `letterhead-size`: the template's aspect differs from a page's by more than 1 % (reported once, with the pages).
 
 #### 5.5.9 Cover page (F23)
@@ -681,7 +681,7 @@ export function coverPageCount(kit: Pick<Kit, 'cover'>, inputPages: number): 0 |
 
 - `pdf-preview.ts` gets a `PreviewDocument` handle: it opens the stamped bytes once (via `loadPdfJs()`), renders any page on request (`render(pageIndex, host, isStale)`) and is destroyed when the dialog closes or the stamped result changes.
 - A pager sits under the preview: previous, next, "Page N of M". The overlap warning's page numbers show that page in the preview.
-- Limits stay: no preview above 10 MB; a failure shows "Preview unavailable" and never blocks stamping.
+- Limits stay: no preview above 10 MB; a failure shows "Preview unavailable" and never blocks stamping. Phones and tablets have their own limits (§6.2, §6.3).
 
 #### 5.5.11 Stamped content marked as artifacts (D24)
 
@@ -900,7 +900,282 @@ Limits of the shipped code that are accepted for 0.2.0. The README lists them fo
 - **Stamping a stamped file.** The plugin does not detect that a PDF was stamped before. Stamping it again draws the header, footer, watermark and letterhead again and adds another cover. From 0.2.1 the stamp writes a mark that a later release can read (ADR-0010).
 - **Older passwords.** For RC4 and AES-128 files, a password with characters outside Latin-1 may not be accepted (§5.10).
 
-## 6. Done when
+## 6. Release 0.3.0 design (phones and tablets)
+
+Approved by the owner on 2026-12-08. It designs the 0.3.0 scope in [PRD §7](PRD.md#7-release-030-phones-and-tablets) and the flows in [APP-FLOW §2.7](APP-FLOW.md#27-release-030-flows-and-states-phones-and-tablets). The decision and its alternatives are in [ADR-0011](decisions/0011-mobile-support-from-0-3-0.md), and the decisions are D33 to D41 in PRD §7.1. In this section, "phone or tablet" means `Platform.isMobileApp`.
+
+### 6.1 Facts and device results
+
+Checked in the code at 0.2.1 (details in ADR-0011, Context):
+
+- The core uses no Node or Electron API. PDFs and kits are read and written through the vault.
+- Files from outside the vault are behind `Platform.isDesktopApp` (§6.6).
+- `confirmLargeOnMobile` asks "Continue?" above 50 MB when `Platform.isMobile`. It is replaced (§6.3).
+- The overlap check and the preview run at the same time as the pre-stamp, each on its own pdf.js copy of the bytes.
+- `onload` reads only `data.json`. With **Offer to stamp new PDFs** on, the watcher reads and parses every new PDF.
+- AES-256 unlock needs `crypto.subtle`. Protecting a copy needs only `crypto.getRandomValues`.
+- `prepareStamp` turns a missing kit file, or one whose name is not PNG, JPG or PDF, into a note, and the stamp goes on without it. The quick stamp shows the notes only in its result notice (§6.10).
+- Settings are read once at load and written as a whole. `onExternalSettingsChange` is not implemented (§6.7).
+- The dialog does nothing when the app goes to the background. `onClose` stops the overlap check, destroys the preview document and drops the bytes, the stamped result and the kit (§6.11).
+
+Device results (from the spike and the measurements of §6.2; filled in by IMPLEMENTATION-PLAN task 12.1):
+
+| Check | iPhone | iPad | Android phone | Android tablet |
+| --- | --- | --- | --- | --- |
+| Model, OS version, RAM, Obsidian version, sync method | | | | |
+| `loadPdfJs()` resolves, and how long it takes | | | | |
+| pdf.js runs in a worker | | | | |
+| The preview draws page 1 of a 10 MB PDF | | | | |
+| The text of 200 pages is read within 10 s (overlap check) | | | | |
+| `isSecureContext` and `crypto.subtle` are present | | | | |
+| With `isDesktopOnly: true`, a synced plugin folder does not load the plugin | | | | |
+| After the flip, the synced plugin loads at the next start, with no question | | | | |
+| `<input type=file>` opens a picker, delivers the bytes, and fires `cancel` (recorded for 0.3.x; D37 was answered no) | | | | |
+| Start-up time of the plugin (§6.4) | | | | |
+| Largest size and page count that complete on paths A, B and C (§6.2) | | | | |
+| `visibilitychange` fires `hidden` on an app switch and on a screen lock, and `visible` on return (§6.11) | | | | |
+| A stamp with the app in the background for 30 s: finished in the background, paused and finished on return, or Obsidian reloaded (§6.11) | | | | |
+| After a reload during the write: no stamped file, or a partial one (its size) | | | | |
+| Memory 30 s after each of 5 stamps in a row of a {P1} MB PDF: Android PSS; on iOS, whether the fifth completes (§6.11) | | | | |
+| A stamp at both limits while sync downloads a large batch: completes or not, and how long it takes (§6.11) | | | | |
+| A kit file that has not synced yet: no file, an empty file or a partial file, per sync method (§6.10) | | | | |
+
+### 6.2 Device limits
+
+A new pure module, `src/core/mobile-limits.ts`, exported from `src/core/index.ts`:
+
+```ts
+export const MOBILE_MAX_BYTES: number;       // {P1} MB, never below 10 MB
+export const MOBILE_MAX_PAGES: number;       // {P2}
+export const MOBILE_CHECK_MAX_BYTES: number; // {P3} MB, at most MOBILE_MAX_BYTES and at most 10 MB
+export type MobileRefusal =
+  | { kind: 'size'; bytes: number; limit: number }
+  | { kind: 'pages'; pages: number; limit: number };
+/** Size first; pages only when pageCount is given. null when the PDF is within the limits. */
+export function mobileRefusal(sizeBytes: number, pageCount?: number): MobileRefusal | null;
+export function mobileRefusalMessage(refusal: MobileRefusal): string;
+/** True when the preview and the overlap check run: sizeBytes <= MOBILE_CHECK_MAX_BYTES. */
+export function mobileRunsChecks(sizeBytes: number): boolean;
+export function checksSkippedNote(): string;
+export const PDFJS_UNAVAILABLE_NOTE: string;
+```
+
+- A PDF exactly at a limit is allowed. One byte or one page more is refused. MB means 1,048,576 bytes; messages show the size with one decimal and the limit as a whole number. The texts are those of APP-FLOW §2.7.
+- The module knows nothing about platforms. `src/obsidian/` applies it only on a phone or tablet.
+
+How the numbers are set (ADR-0011 §2.2). All runs use the weakest test device and "Sample Kit", a kit with every feature on (bands, logo, page numbers, a PNG watermark image, shrink, mirroring, two letterhead templates, cover) and about 3 MB of images.
+
+- **Path A:** an AES-256 protected PDF; unlock; no preview and no overlap check; protection kept; written to a new file.
+- **Path B:** an unprotected PDF; no preview and no overlap check; written to a new file. It sets the limits alone on a platform where path A cannot run (no `crypto.subtle`). D41 was answered "not offered on phones and tablets", so path B never overwrites.
+- **Path C:** path A with the overlap check, then the preview.
+- **Fixtures:** image-heavy PDFs of 10, 15, 20, 30, 40 and 50 MB (one photo per page), and text-heavy PDFs of 100, 200, 400, 800 and 1,600 pages (45 lines per page, as in the performance tests). Each has an AES-256 protected variant.
+- **Completes:** 3 runs of 3 finish without an app reload, each run after a fresh app start.
+- **{P1}:** half the largest size that completes on paths A and B, rounded down to a multiple of 5 MB. It is never below 10 MB; if it would be, PRD decision D35 applies.
+- **{P2}:** half the largest page count that completes on paths A and C, rounded down to a multiple of 50. It is lowered further if path A takes more than 60 s for that many pages.
+- **{P3}:** half the largest size that completes on path C, rounded down to a whole MB, at most 10 MB and at most {P1}.
+- **Both limits at once:** a PDF of {P1} MB with {P2} pages completes on paths A, B and C. If it does not, both limits come down one step. The same PDF must also complete on path C while sync downloads a large batch (§6.11, check M20).
+- **Also recorded:** on Android, the peak memory of each step (read, preflight, unlock, overlap check, pre-stamp, preview, protect, write) from `adb shell dumpsys meminfo`; on iOS, pass or fail only. The time from **Stamp** to the result notice for 20 and 200 pages. Whether a 20 MB kit package imports and exports.
+
+Where the memory goes [inferred; the Android numbers confirm or correct it]. For an input of S bytes, the dialog holds:
+
+- the input bytes (S);
+- the stamped bytes (about S), kept for the write;
+- one parsed document at a time at its peak: pdf-lib's (preflight, pre-stamp, protect) or pdf.js's (the overlap check on a copy of the input, the preview on a copy of the stamped bytes). A parsed document takes several times its file size.
+
+Unlocking keeps the unlocked bytes and drops the original. On desktop, the overlap check and the preview run beside the pre-stamp. On a phone or tablet they run one after the other (§6.3), so only one parsed document exists at a time.
+
+### 6.3 Stamp dialog on a phone or tablet
+
+```text
+stamp entry (file menu or command)
+├─ paused (§6.9)? ............ paused notice, nothing read
+├─ TFile.stat.size > {P1} MB . size refusal, only Close, nothing read
+├─ read, preflight ........... "Checking the PDF…"
+├─ pageCount > {P2} .......... page refusal, only Close, before the password step
+├─ refused files, no kits, password step: as on desktop (Flow 7)
+├─ refresh
+│  ├─ prepareStamp: a kit file missing or unusable → kit files message, Stamp off (§6.10)
+│  ├─ size ≤ {P3} MB, pdf.js available: overlap check on the input, then pre-stamp and preview
+│  ├─ size > {P3} MB: checks-skipped note; no pre-stamp (as above 10 MB on desktop)
+│  ├─ pdf.js not available: no-pdf.js note; the pre-stamp still runs (fit warnings), no preview
+│  └─ the pre-stamp finds a kit file it cannot use → kit files message, Stamp off (§6.10)
+├─ app hidden, then visible .. optional work stopped, then run again (§6.11)
+└─ Stamp: "Stamping…" notice, stamp, kit files check (§6.10), protect (when kept),
+          write a new file (never an overwrite, D41), result notice
+```
+
+- The size check replaces `confirmLargeOnMobile` and `MOBILE_WARN_BYTES`, in `stamp-modal.ts` (`init`) and in `stamp-service.ts` (`quickStamp`). Both are removed.
+- The page check runs right after `preflight` in `init`, before `startStage`.
+- On a phone or tablet, `refresh()` waits for the overlap check before it calls `stampUnlocked`. The check is cached for the dialog, so a later refresh (another kit, the shrink switch) only stamps and renders again.
+- pdf.js availability ({P4}): `pdf-preview.ts` exports `pdfJsAvailable(): Promise<boolean>`. On a platform that the spike marked as without pdf.js, it returns false at once. Elsewhere it loads pdf.js once per session and remembers a failure (an error, or the 30 s timeout) for the rest of the session. When it is false, the dialog shows the no-pdf.js note.
+- `PROGRESS_NOTICE_BYTES` (5 MB) stays for desktop. On a phone or tablet the notice shows for every stamp, with the text "Stamping… Keep Obsidian open until it is done."
+- On a phone or tablet the dialog builds no **Overwrite original** row, whatever `allowOverwrite` says (D41). Today the row is built when `allowOverwrite` is on and the source is a vault file (`stamp-modal.ts`); the condition gains `!Platform.isMobileApp`. `doStamp` then never calls `overwriteOutput` there.
+- Before the preview adds a new page's canvas, it sets the width and height of the canvas it replaces to 0. Then paging through a document does not hold one bitmap per page until garbage collection [inferred: WebKit keeps a canvas's memory until then].
+
+### 6.4 Start-up
+
+- `onload` does not change. It reads `data.json`, registers the commands, the settings tab and the file-menu item, and starts the watcher, which registers its vault events after layout-ready. It reads no PDF, kit or note and writes nothing. Nothing new runs at load: the limits, the pdf.js check and the pause switch run when a stamp starts. `onExternalSettingsChange` runs only when sync changes `data.json`, and the `visibilitychange` listener exists only while a stamp dialog is open.
+- On a phone or tablet, `NewPdfWatcher.onCreate` records the latest PDF and returns. It does not call `offerWhenReady`, so there is no read, no `preflight` and no wait for the note cache.
+- Budget: {P5} ms added to Obsidian's start on the weakest test phone. A debug build (never shipped) logs how long `onload` takes, how long `main.js` takes to evaluate, and each `visibilitychange` (for check M18). The log is read over a cable: Safari's Web Inspector on macOS for iOS, Chrome's remote debugging for Android [inferred].
+- If the budget is exceeded, the core and `@cantoo/pdf-lib` are evaluated on the first stamp, through a dynamic `import()`. esbuild keeps that code inside the single `main.js` (no code splitting), so the bundle is still parsed at load [inferred].
+- Regex lookbehind (`(?<=`, `(?<!`) is a syntax error on iOS before 16.4 ([research Q7](research/brand-kit-findings.md#q7-mobile)). Neither `src/` nor the 0.2.1 `main.js` has one. A build check keeps it that way (task 12.9, Should).
+
+### 6.5 Small screens and the on-screen keyboard
+
+- On a phone, Obsidian shows modals full screen [inferred]. The kit editor's fixed size (`.pdf-brand-kit-editor-modal`: 640 px wide, at most 95 vw and 85 vh) applies only off phones, through `body:not(.is-phone)`. The class name is confirmed on a device first [inferred].
+- Password fields (the password step and the new open password) get `enterkeyhint="go"`, so the keyboard's action key reads Go. Enter already presses **Unlock** or **Continue**. `autocomplete="off"` and `spellcheck=false` stay.
+- Number fields stay `type="number"` without `inputmode`: the iOS decimal keypad has no minus key, and `watermark-angle` takes -360 to 360 [inferred].
+- On phones, the pager buttons and the page links in warnings are at least 44 × 44 CSS px.
+- The kit editor is long. The device checks look for a field that the keyboard hides; if one is found, the field scrolls into view when it gets focus.
+- The preview keeps `max-height: 45vh`. In landscape on a phone the preview is small, which is accepted.
+
+### 6.6 Desktop-only features
+
+| Feature | Guard (file) | Why |
+| --- | --- | --- |
+| Stamp a PDF from disk… | `checkCallback` returns false unless `Platform.isDesktopApp` (`main.ts`) | D37 |
+| Kit editor: Import from disk… (logo, watermark image, letterheads) | `Platform.isDesktopApp` (`kit-editor-modal.ts`) | D37 |
+| Kit and Rhino import: Choose a file from disk… | `Platform.isDesktopApp` (`kit-sharing.ts`) | D37 |
+| `pickFileFromDisk` | Returns null unless `Platform.isDesktopApp` (`desktop-files.ts`) | Safety net |
+| Offer to stamp new PDFs | New: no offer when `Platform.isMobileApp` (`new-pdf-watcher.ts`); the settings row shows the value, disabled, with a note (`settings-tab.ts`) | D38 |
+| Overwrite original | New: no **Overwrite original** row in the stamp dialog when `Platform.isMobileApp` (`stamp-modal.ts`); the settings row shows the value, disabled, with a note (`settings-tab.ts`) | D41 |
+| Stamp without them | New: offered only when `Platform.isMobileApp` is false (`stamp-modal.ts`, §6.10) | D40 |
+
+D37 was answered no for 0.3.0. If the owner later turns on files from outside the vault for phones and tablets (0.3.x), `pickFileFromDisk` checks `File.size` against `MOBILE_MAX_BYTES` before `arrayBuffer()`. The picker is then offered only on platforms where the spike showed that `cancel` fires.
+
+### 6.7 Data and compatibility
+
+- Kit schema 2, the kit package format and `data.json` do not change. The schema manifest test of ADR-0009 passes without a new manifest.
+- **Synced settings.** `data.json` sits in the plugin folder and syncs with it. What a phone or tablet does with each key:
+
+  | Key | On a phone or tablet |
+  | --- | --- |
+  | `kitsRoot`, `defaultKit`, `outputSuffix` | Used as on a computer. A change made on the phone reaches every device. |
+  | `tipDismissed` | Used. The first stamp on the device sets it when the synced value is still `false`. |
+  | `offerToStampNewPdfs` | No effect (D38). The row shows the synced value, disabled, with a note. |
+  | `allowOverwrite` | No effect (D41): no **Overwrite original** row, and the stamp writes a new file. The row shows the synced value, disabled, with a note. |
+  | Keys from a newer version | Kept and written back, as on a computer (ADR-0009). |
+
+  A phone never changes `offerToStampNewPdfs` or `allowOverwrite`; its saves write the whole object with both values as synced. No key is added, removed, renamed or retyped, and both keys keep their meaning on computers. The declarative `control` has no disabled state [inferred], so on a phone or tablet these two rows are `render` items with a disabled toggle.
+- **Settings changed by sync.** `BrandKitPlugin.onExternalSettingsChange()` calls `loadSettings()`, on every platform (Obsidian 1.5.7 and later, within `minAppVersion`). A device that sync gave a new `data.json` uses it at once and does not write stale values back on its next save. An open settings tab shows the new values when it is opened again [inferred]. Two devices that save at the same moment still race, and the last whole-file write wins [inferred] (§6.13).
+- The limits are constants, not settings. They are device limits and lie outside the frozen surface of ADR-0009, which does not cover speed and memory use. A later release may change them, and the CHANGELOG then says so.
+- Skew: a phone on 0.3.0 and a computer on 0.2.x read and write the same schema, so nothing new is needed. It is checked by hand (TESTING-GUIDE U2, U3).
+- Output: the same code stamps on every platform, so the same input and kit give the same layout, within 0.5 pt (ADR-0009). Identical bytes are not promised across platforms: JavaScript engines may round math functions such as `Math.cos` differently in the last digit, which can change a number in a rotated watermark [inferred].
+
+### 6.8 Security and privacy (0.3.0)
+
+- **Passwords.** The rules of §5.8 hold on every platform. The system password manager may offer to save a password that was typed into a password field; `autocomplete="off"` is only a hint [unverified]. The device checks record what each platform does (M9). If a platform offers to save, the README says so, and the user can decline.
+- **Web Crypto.** The AES-256 password check and the `/Perms` check need `crypto.subtle`, which needs a secure context. Without it, AES-256 files fail closed as unsupported (§5.10).
+- **Files that sync brings in** are never read, because there is no new-PDF offer on phones and tablets.
+- **No network.** Unchanged; the network guard covers the bundle on every platform.
+- **Check N2 on a device.** The developer console of a phone needs a cable and a computer [inferred]. So N2 searches the synced `data.json` and kit folders on a computer.
+
+### 6.9 Pause switch and rollback
+
+- `src/obsidian/mobile.ts` exports the constant `MOBILE_STAMPING_ENABLED` (`true`) and `stampingPaused(isMobileApp = Platform.isMobileApp, enabled = MOBILE_STAMPING_ENABLED): boolean`, which is true only on a phone or tablet with the switch off.
+- `BrandKitPlugin.stampPdfFile` (every vault stamp entry goes through it) and `quickStamp` call it first. When stamping is paused, they show the paused notice of APP-FLOW §2.7 and read nothing.
+- Rollback plan (RELEASE.md §2.6): a fix in a patch release; when no fix is ready, a patch release with the switch off. `isDesktopOnly: true` only if the plugin cannot load on mobile at all (ADR-0011 §2.5).
+
+### 6.10 Missing or unusable kit files
+
+On every platform (D40; ADR-0011 §2.7). A kit file that the stamp would use and that is missing or cannot be used stops the stamp before anything is written.
+
+**Which files.** The rules of `prepareStamp` at 0.2.1, applied after the note overrides: the logo unless `logo-position` is `none`; the watermark image when `watermark` is on; `letterhead`; `letterhead-first` when `first-page-letterhead` is on and it is not the same file as `letterhead`.
+
+**Detection, step 1: `prepareStamp`, before any stamp work.** For each of those files, in this order:
+
+| Reason | Test |
+| --- | --- |
+| `wrong-type` | The name does not end in `.png`, `.jpg` or `.jpeg` (logo, watermark image), or in `.pdf` (templates) |
+| `missing` | `vault.adapter.exists(path)` is false: the file is not in the vault on this device. A file that sync has not delivered looks like this [inferred] |
+| `unreadable` | `readAsset` throws for another reason |
+| `empty` | The file has 0 bytes, for example a file that sync has created but not filled yet [inferred] |
+
+**Detection, step 2: the stamp, before the write.** The core already reports what it cannot use. The Obsidian layer now treats these as problems too:
+
+| Core result today | Reason |
+| --- | --- |
+| The logo cannot be embedded: `stamp.ts` throws "The logo could not be read as a PNG or JPG image" | `not-decodable` |
+| Warning `watermark-image` | `not-decodable` |
+| Warning `letterhead` (a template that is password-protected, has no usable first page, or cannot be read as a PDF) | `not-decodable`, with the reason text of `letterheadErrorText` |
+
+- The core names the file in what it reports. The `watermark-image` and `letterhead` warnings gain an optional `file` field (a `KitFileProblem`), set where they are made (`watermark.ts`, `letterhead.ts`). The logo error becomes a typed `KitFileError` with the same field, thrown from `stamp.ts`. The message texts do not change.
+- When the dialog stamps ahead (the preview, or the fit warnings without pdf.js), step 2 runs before **Stamp** is pressed. Otherwise (above 10 MB on a computer, above {P3} MB on a phone or tablet) it runs when **Stamp** is pressed: the stamped bytes are dropped, nothing is written, and the message shows.
+
+**API.** In `src/core/kit-files.ts` (new, pure, exported from `src/core/index.ts`):
+
+```ts
+export type KitFileKey = 'logo' | 'watermark-image' | 'letterhead' | 'letterhead-first';
+export type KitFileReason = 'wrong-type' | 'missing' | 'unreadable' | 'empty' | 'not-decodable';
+export interface KitFileProblem {
+  key: KitFileKey;
+  path: string;
+  reason: KitFileReason;
+  /** For a template that cannot be used: the reason text of letterheadErrorText. */
+  detail?: string;
+}
+/** Thrown by the stamp when the logo cannot be embedded. */
+export class KitFileError extends Error {
+  readonly file: KitFileProblem;
+}
+/** The problems that the stamp reported in its warnings (step 2). */
+export function kitFileProblemsFromWarnings(warnings: readonly StampWarning[]): KitFileProblem[];
+/** The lines of the kit files message of APP-FLOW §2.7, in kit order. */
+export function kitFilesMessage(problems: readonly KitFileProblem[]): string[];
+```
+
+- `PreparedStamp` gains `kitFileProblems: KitFileProblem[]` (step 1). `notes` keeps the 0.2.1 note for each of them, so **Stamp without them** reports exactly what 0.2.1 reported.
+- The dialog: while there are problems, it runs no overlap check, no pre-stamp and no preview, shows the message in the Warnings area as an error, and keeps **Stamp** off. Under the message: **Retry** (calls `refresh()`, which reads `kit.md` and the files again), **Edit kit…** (as for kit errors today) and, when `Platform.isMobileApp` is false, **Stamp without them**. That button sets a flag for this dialog, runs `refresh()` again with the problems accepted, and lets the stamp go on without those files. The result notice lists the notes and warnings as in 0.2.1.
+- `quickStamp` (computer only, D38): with problems from step 1, or from step 2 after `runStamp`, it opens the dialog instead of writing, as it does for a protected PDF.
+- What this does not catch: a complete file that is older than on another device, and a partly written JPEG or PDF that still parses. pdf-lib embeds a JPEG without decoding it [inferred]. Both are known limits (§6.13).
+
+### 6.11 Background, return and repeated stamps
+
+On a phone or tablet only (ADR-0011 §2.8). A computer keeps the 0.2.1 behavior.
+
+- **Listener.** `StampModal.onOpen` adds a `visibilitychange` listener on the dialog's document; `onClose` removes it. It is not a plugin-level `registerDomEvent`, so a closed dialog leaves nothing behind.
+- **Hidden** (`document.visibilityState === 'hidden'`), while no stamp is running (`busy` is false):
+  - the overlap check stops (`shouldStop` also reads a new `hidden` flag) and its partial result is dropped: `scan` and `scanPromise` go back to empty, so it runs again in full;
+  - `gen` goes up, so a refresh in flight stops at its next stale check;
+  - the pre-stamp result (`stamped`) is dropped, and the preview is reset: its document is destroyed and its canvas released (width and height 0);
+  - kept: the PDF bytes (after unlock, the unlocked bytes), the protected source, the kit choice, the output name, the toggles and the user's place in the pager.
+- **Visible** again, with the dialog open and no stamp running: `refresh()` runs, as after a change of kit. The check, the pre-stamp and the preview run again, and the pager returns to the page the user was on. While the kit files message shows, this acts as **Retry**. During the password step `refresh()` does nothing, as today (`ready` is false).
+- **A stamp in progress** (`busy` is true) is left alone, because stopping during the write is worse than finishing it. If the system pauses it, it goes on when the app returns. If the system ends the app, the stamp is lost, and the original is unchanged because the stamp writes a new file (D41). The "Stamping…" notice asks to keep Obsidian open (§6.3).
+- **A partial stamped file.** If check M18 finds one after a reload during the write, `writeNewOutput` writes to `<name>.pdf.brandkit-partial` first and renames it when the write is done. That name is not a PDF, so it is never offered for stamping. The final path is marked as the plugin's own output (`watcher.markOwn`), as `writeNewOutput` does today.
+- **Repeated stamps.** At 0.2.1, `onClose` already drops the bytes, the stamped result, the kit and the scan, and destroys the preview document. 0.3.0 adds the canvas release, and a test that after `onClose` no field of the dialog holds a `Uint8Array`. Outside the dialog, the plugin keeps no stamp state, only the watcher's latest PDF (a file reference). Check M19 stamps the same PDF 5 times in a row and records memory after each.
+- **Sync.** Sync running during a stamp uses memory in the same app [inferred]. No code change: check M20 runs a stamp at both limits while sync downloads a large batch, and the limits come down one step if it fails (§6.2).
+
+### 6.12 Risks (0.3.0)
+
+| Risk | Likelihood | Impact | Mitigation |
+| --- | --- | --- | --- |
+| A phone runs out of memory within the limits (a weaker device, a heavier kit, other apps) | Medium | High | A margin of 2 on the weakest test device; one pdf.js document at a time; the pause switch; limits can come down in a patch |
+| `loadPdfJs()` does not work on a platform | Medium [unverified] | Medium | A flag from the spike, the per-session fallback and a visible note; stamping does not depend on pdf.js |
+| Sync starts the plugin on phones and it slows Obsidian's start | Medium | Medium | Nothing new at load; the {P5} budget; the lazy core as a fallback; M1 and M3 |
+| The system password manager stores a PDF password | Low [unverified] | Medium | Recorded per platform (M9); a README note if it happens |
+| Two devices with two versions damage kit values | Low | High | The ADR-0009 rules; U2 and U3 |
+| A rollback through `isDesktopOnly: true` strands phone users on a faulty version | Low | High | The pause switch instead (§6.9) |
+| The phone layout differs from what §6.5 assumes (`is-phone`, full-screen modals) | Medium | Low | Checks M15 and M16 before the release |
+| A kit file that has not synced yet is left out, and the branded PDF looks finished | Medium on phones [inferred] | High | The stop of §6.10, on every platform; check M17. What it cannot catch is a known limit (§6.13) |
+| The system ends a stamp while the app is in the background | Medium [unverified] | Medium: the stamp is lost, the original is unchanged | The notice asks to keep Obsidian open; optional work is released in the background; checks M13 and M18 |
+| Memory grows from one stamp to the next | Low [unverified] | High | `onClose` drops every byte array (a test); check M19; the release waits for a fix |
+| Sync uses memory during a stamp | Medium [inferred] | High | Check M20 at both limits; the limits come down one step if it fails |
+| A phone writes stale settings back over a change made on a computer | Low with §6.7 | Medium | The reload on `onExternalSettingsChange`; a phone never changes the two computer-only keys |
+
+### 6.13 Known limits (0.3.0)
+
+- PDFs over {P1} MB or {P2} pages cannot be stamped on a phone or tablet. Stamp them on a computer.
+- Above {P3} MB, and wherever pdf.js is not available, there is no preview and no overlap check on a phone or tablet.
+- Phones and tablets have no files from outside the vault, no new-PDF notice and no **Overwrite original**: the stamp always writes a new file there.
+- A stamp that the system ends (lack of memory, the app closed, or kept in the background too long) is lost. The original is unchanged, because phones and tablets never overwrite (D41).
+- Switching to another app while the dialog checks the PDF makes the checks start again on return.
+- A kit file that sync delivered complete but in an older version is used as it is. A partly written JPEG or PDF that still parses can give a damaged image or a blank letterhead (§6.10).
+- Two devices that stamp the same PDF at about the same time write the same output name; sync then keeps one copy, or makes a conflict copy [inferred].
+- Two devices that save settings at the same moment: the last write of `data.json` wins [inferred].
+- A kit package near the 20 MB cap may fail to import or export on a weak phone (measured in §6.2). The cap of ADR-0009 is unchanged.
+- A kit with very large images uses more memory on every stamp. The limits are measured with about 3 MB of images.
+
+## 7. Done when
 
 - [x] Stack chosen and justified.
 - [x] Data model and contracts cover every flow in `APP-FLOW.md`.
@@ -910,3 +1185,5 @@ Limits of the shipped code that are accepted for 0.2.0. The README lists them fo
 - [x] 0.2.0: every new kit key has a type, default and validation, and a migration from schema 1 (§5.3, §5.4).
 - [x] 0.2.0: library feasibility checked with file references; unverified points marked (§5.1).
 - [x] 0.2.0: owner decisions D11 to D29 recorded in PRD §5.6.
+- [ ] 0.3.0: device limits, the pdf.js fallback, the start-up rule, the desktop-only list, the synced settings, the pause switch, the stop for missing kit files and the background handling are designed (§6), and every number in braces is filled in from the measurements (§6.1, §6.2).
+- [ ] 0.3.0: owner decisions D33 to D41 recorded in PRD §7.1.

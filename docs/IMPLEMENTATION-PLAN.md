@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-07 (0.2.1 sections)
-Last updated: 2026-12-07
-Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10), approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 plan, unchanged. 2026-12-07 added §4 "Release 0.2.1" (milestone M11); the former §4 "Done when" is now §5; approved by the owner on 2026-12-07.
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-07 (0.2.1 sections); Project owner, 2026-12-08 (0.3.0 sections)
+Last updated: 2026-12-08
+Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10), approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 plan, unchanged. 2026-12-07 added §4 "Release 0.2.1" (milestone M11); the former §4 "Done when" is now §5; approved by the owner on 2026-12-07. 2026-12-08 added §5 "Release 0.3.0" (milestone M12); the former §5 "Done when" is now §6; approved by the owner on 2026-12-08.
 
 # Implementation Plan — Brand Kit
 
@@ -629,7 +629,175 @@ Approved by the owner on 2026-12-07 with [ADR-0009](decisions/0009-data-compatib
   - [ ] Version 0.2.1 everywhere; CHANGELOG entries moved under `[0.2.1]`; CI green; the RELEASE.md checklist followed.
 - **Verification:** `docs/RELEASE.md` checklist
 
-## 5. Done when
+## 5. Release 0.3.0
+
+Approved by the owner on 2026-12-08 with [ADR-0011](decisions/0011-mobile-support-from-0-3-0.md). Scope and decisions are in [PRD §7](PRD.md#7-release-030-phones-and-tablets) (F27 to F35, D33 to D41), the design in [TRD §6](TRD.md#6-release-030-design-phones-and-tablets), and the checks in [TESTING-GUIDE §4](TESTING-GUIDE.md#4-release-030-additions-phones-and-tablets). 0.3.0 changes no kit schema and adds no setting. Tiers are as in §3.
+
+**Gate.** The owner answered D33 to D41 on 2026-12-08. Only task 12.1 may start before the 0.3.0 sections are approved and ADR-0011 is `Accepted`. No code task starts before 12.1 has filled in the numbers. AGENTS.md rule 3 applies.
+
+**Order.** Tasks 12.2 to 12.7 and 12.13 can run in parallel after 12.1. Task 12.14 follows 12.4 and 12.13, because all three change `refresh()` in the stamp dialog. Task 12.10 (the manifest flip) comes after them, so the release candidate of 12.11 is the first build that phones load. Task 12.8 is not built: the owner answered no to D37. Tasks 12.13 and 12.14 are listed after 12.12 because they were added to the plan last.
+
+**Size.** 14 tasks, of which 12.8 is not built: about 10 to 12 agent sessions, plus two owner sessions on the devices (the measurements, and the release candidate), with at least 7 days of use before the tag. These are estimates.
+
+| Milestone | Goal | Ships |
+| --- | --- | --- |
+| M12 | Phones and tablets | F27 to F35 |
+
+### M12: Phones and tablets
+
+#### Task 12.1: Owner approval, device results and numbers
+
+- **Status:** Partly done. Owner approval done on 2026-12-08 (ADR-0011, the 0.3.0 sections and decisions D33 to D41, and the edits to the Approved docs, applied that day). The device numbers {P1} to {P5} are pending: they stay as named placeholders and are filled from the owner's spike runs before the release candidate (task 12.11).
+- **Tier:** `user` (approval and devices), then `orchestrator` (records the results)
+- **Depends on:** the 0.3.0 proposal; the spike build
+- **Scope / files:** ADR-0011; the 0.3.0 sections of the six lifecycle docs; the tables of TRD §6.1 and §6.2; `docs/decisions/0003-desktop-only-first-release.md` (status); `docs/decisions/README.md`; `AGENTS.md` (project facts)
+- **Acceptance criteria:**
+  - [x] The answers to D33 to D41 (given 2026-12-08) are recorded in PRD §7.1. ADR-0011 is `Accepted`, ADR-0003 is `Superseded by ADR-0011`, and the six docs are `Approved` again.
+  - [ ] The device table of TRD §6.1 is filled in for the four devices. {P1} to {P5} are derived by the rules of TRD §6.2, and no `{P` is left in the six lifecycle docs.
+- **Verification:** the doc headers, the ADR index, and a search of `docs/*.md` for `{P`
+
+#### Task 12.2: Device limits in the core
+
+- **Tier:** `fast-worker`
+- **Depends on:** 12.1
+- **Scope / files:** `src/core/mobile-limits.ts` (new), `src/core/index.ts`, `test/mobile-limits.test.ts` (new)
+- **Acceptance criteria:**
+  - [ ] The API of TRD §6.2, with the numbers from 12.1. A PDF at a limit is allowed, and one byte or one page more is refused. The messages match APP-FLOW §2.7 word for word.
+  - [ ] The import guard passes: the module imports no `obsidian`.
+- **Verification:** `npm test -- mobile-limits purity`
+
+#### Task 12.3: Limits in the stamp dialog
+
+- **Tier:** `fast-worker`
+- **Depends on:** 12.2
+- **Scope / files:** `src/obsidian/stamp-modal.ts` (`init`); `src/obsidian/stamp-service.ts` (`quickStamp`; `confirmLargeOnMobile` and `MOBILE_WARN_BYTES` removed); a test that mocks `obsidian` with `Platform.isMobileApp: true`
+- **Acceptance criteria:**
+  - [ ] On a phone or tablet, a PDF over the size limit is refused before `readBinary`. A PDF over the page limit is refused after `preflight` and before the password step. Both show their message with only **Close**. Desktop behavior does not change.
+  - [ ] No reference to `confirmLargeOnMobile` or `MOBILE_WARN_BYTES` is left.
+- **Verification:** `npm test`, `npm run build`
+
+#### Task 12.4: pdf.js fallback and one pdf.js document at a time
+
+- **Tier:** `fast-worker`
+- **Depends on:** 12.2
+- **Scope / files:** `src/obsidian/pdf-preview.ts` (`pdfJsAvailable`, the per-platform flags, the canvas release); `src/obsidian/stamp-modal.ts` (`refresh`, `doStamp`); tests with the `obsidian` mock
+- **Acceptance criteria:**
+  - [ ] On a phone or tablet, above {P3} MB: no pre-stamp, no preview, no overlap check, and the checks-skipped note.
+  - [ ] Without pdf.js: the no-pdf.js note, the pre-stamp still runs, and **Stamp** is enabled without waiting for pdf.js.
+  - [ ] Up to {P3} MB, the overlap check ends before the pre-stamp starts.
+  - [ ] The "Stamping…" notice shows for every stamp on a phone or tablet, with the text of APP-FLOW §2.7. Desktop keeps the 5 MB rule and its text.
+  - [ ] A replaced preview canvas has width and height 0.
+- **Verification:** `npm test`, `npm run build`; device check M11
+
+#### Task 12.5: New-PDF watcher, overwrite and synced settings
+
+- **Tier:** `fast-worker`
+- **Depends on:** 12.1
+- **Scope / files:** `src/obsidian/new-pdf-watcher.ts` (`onCreate`); `src/obsidian/settings-tab.ts` (the two computer-only rows); `src/obsidian/stamp-modal.ts` (the **Overwrite original** row); `src/obsidian/main.ts` (`onExternalSettingsChange`); tests with the `obsidian` mock
+- **Acceptance criteria:**
+  - [ ] On a phone or tablet with **Offer to stamp new PDFs** on, a new PDF becomes the latest PDF, and nothing is read or offered.
+  - [ ] On a phone or tablet with `allowOverwrite: true`, the stamp dialog has no **Overwrite original** row, and the stamp writes a new file.
+  - [ ] On a phone or tablet, the two rows show the synced value, disabled, with the descriptions of APP-FLOW §2.7. Nothing on a phone can change `offerToStampNewPdfs` or `allowOverwrite`.
+  - [ ] `onExternalSettingsChange` reloads the settings on every platform, and the next save writes the reloaded values (TRD §6.7). Unknown keys survive, as before.
+  - [ ] On desktop, the rows, the dialog and the settings behave as in 0.2.1.
+- **Verification:** `npm test`; device check M12
+
+#### Task 12.6: Pause switch
+
+- **Tier:** `fast-worker`
+- **Depends on:** 12.1
+- **Scope / files:** `src/obsidian/mobile.ts` (new); `src/obsidian/main.ts` (`stampPdfFile`); `src/obsidian/stamp-service.ts` (`quickStamp`); `test/mobile-pause.test.ts` (new)
+- **Acceptance criteria:**
+  - [ ] `MOBILE_STAMPING_ENABLED` is `true`. With it off on a phone or tablet, `stampPdfFile` and `quickStamp` show the paused notice and read no file. On desktop nothing changes.
+- **Verification:** `npm test -- mobile-pause`
+
+#### Task 12.7: Small screens and the keyboard
+
+- **Tier:** `fast-worker`
+- **Depends on:** 12.1
+- **Scope / files:** `styles.css`; `src/obsidian/stamp-modal.ts` (the password fields)
+- **Acceptance criteria:**
+  - [ ] The kit editor's fixed width and height apply only off phones.
+  - [ ] On phones, the pager buttons and the warning page links are at least 44 × 44 CSS px.
+  - [ ] The password fields have `enterkeyhint="go"`.
+- **Verification:** `npm run build`, `npm run lint`; device checks M15 and M16
+
+#### Task 12.8: Files from outside the vault on phones and tablets (not built: D37 was answered no)
+
+- **Tier:** `deep-reasoner` (a design check against the spike results), then `fast-worker`
+- **Depends on:** 12.1; not scheduled for 0.3.0, kept as the outline for 0.3.x (D37 was answered no on 2026-12-08)
+- **Scope / files:** `src/platform/desktop-files.ts`, `src/obsidian/main.ts`, `src/obsidian/kit-editor-modal.ts`, `src/obsidian/kit-sharing.ts`, README
+- **Acceptance criteria:**
+  - [ ] `File.size` is checked against the size limit before `arrayBuffer()`. The picker is offered only on platforms where the spike showed that `cancel` fires.
+- **Verification:** `npm test`; device check C4 on each device
+
+#### Task 12.9: Syntax guard for older iOS (Should)
+
+- **Tier:** `fast-worker`
+- **Depends on:** none
+- **Scope / files:** `scripts/check-mobile-syntax.mjs` (new); `package.json` (`build` runs it after `check:no-network`); the build command in `AGENTS.md`; the Guard row of TESTING-GUIDE §2.1
+- **Acceptance criteria:**
+  - [ ] The build fails when `main.js` contains `(?<=` or `(?<!`, and it passes today.
+- **Verification:** `npm run build`
+
+#### Task 12.10: Manifest, README and templates
+
+- **Tier:** `fast-worker`
+- **Depends on:** 12.2 to 12.7, 12.13 and 12.14
+- **Scope / files:** `manifest.json` (`isDesktopOnly: false`); `README.md` (section 11 of the 0.3.0 proposal); `CHANGELOG.md` (`[Unreleased]`); `.github/ISSUE_TEMPLATE/feature-request.yml`
+- **Acceptance criteria:**
+  - [ ] `isDesktopOnly` is `false`. The README and the CHANGELOG describe what ships, with the limits as numbers.
+  - [ ] `npm run lint` passes with the latest `eslint-plugin-obsidianmd` after the flip; the directory's review may check more for plugins that run on mobile [unverified].
+- **Verification:** `npm run build`, `npm run lint`, `npx -y markdownlint-cli2 "**/*.md" "#.git/**" "#node_modules/**"`
+
+#### Task 12.11: Device checks and the release candidate
+
+- **Tier:** `user`
+- **Depends on:** 12.10
+- **Scope / files:** TESTING-GUIDE §4 (the device matrix, M1 to M20, U1 to U3) and check W3 on Windows and macOS; a release candidate build installed in the test vault on a computer and synced to the devices
+- **Acceptance criteria:**
+  - [ ] Every item of TESTING-GUIDE §4.3 and §4.4 passes on the devices it names.
+  - [ ] The release candidate is used on the test devices for at least 7 days, with no app reload during a stamp within the limits.
+  - [ ] The desktop checklists of §2.4 and §3.5 pass on Windows and macOS.
+- **Verification:** the ticked checklists; problems are filed as tasks
+
+#### Task 12.12: Release 0.3.0
+
+- **Tier:** `fast-worker` and `user`
+- **Depends on:** 12.11
+- **Scope / files:** `manifest.json`, `package.json`, `versions.json` (`"0.3.0": "1.13.0"`, unless 12.1 raised `minAppVersion`), `CHANGELOG.md`, the 0.3.0 release corpus (`npm run gen:compat`), the `docs/RELEASE.md` checklist
+- **Acceptance criteria:**
+  - [ ] Version 0.3.0 everywhere, with the CHANGELOG entries under `[0.3.0]`. CI is green. The 0.3.0 corpus is added and `npm run check:skew` passes.
+  - [ ] The RELEASE.md checklist is followed, including the smoke test on a phone.
+- **Verification:** the `docs/RELEASE.md` checklist
+
+#### Task 12.13: Missing or unusable kit files (every platform)
+
+- **Tier:** `fast-worker`
+- **Depends on:** 12.1 (D40 was answered "every platform" on 2026-12-08)
+- **Scope / files:** `src/core/kit-files.ts` (new), `src/core/index.ts`, `src/core/types.ts` (the optional `file` field of `StampWarning`), `src/core/watermark.ts`, `src/core/letterhead.ts`, `src/core/stamp.ts` (`KitFileError`); `src/obsidian/stamp-service.ts` (`prepareStamp`, `quickStamp`); `src/obsidian/stamp-modal.ts` (the message, **Retry**, **Edit kit…**, **Stamp without them**, the stop before the write); `test/kit-files.test.ts` (new) and the dialog tests
+- **Acceptance criteria:**
+  - [ ] Each reason of TRD §6.10 is detected: `wrong-type`, `missing`, `unreadable` and `empty` in `prepareStamp`; `not-decodable` from the stamp, for the logo, the watermark image and each template. A test for each.
+  - [ ] With a problem, nothing is written: not by **Stamp** (also when the problem shows only then, above the preview limit), and not by the quick stamp, which opens the dialog instead.
+  - [ ] The message matches APP-FLOW §2.7 word for word. **Stamp** stays off; **Retry** reads `kit.md` and the files again and goes on when they are usable.
+  - [ ] **Stamp without them** is offered only when `Platform.isMobileApp` is false, and gives the 0.2.1 output and notes.
+  - [ ] The core's warning and error texts do not change, and the purity guard passes.
+- **Verification:** `npm test`, `npm run build`; check W3 on desktop; device check M17
+
+#### Task 12.14: Background, return and repeated stamps (phones and tablets)
+
+- **Tier:** `fast-worker`
+- **Depends on:** 12.4 and 12.13
+- **Scope / files:** `src/obsidian/stamp-modal.ts` (the `visibilitychange` listener, `runScan`, `refresh`); `src/obsidian/stamp-preview.ts` (reset with the canvas release); `src/obsidian/stamp-service.ts` (`writeNewOutput`, only if check M18 finds a partial file); tests with a stubbed `document.visibilityState`
+- **Acceptance criteria:**
+  - [ ] On a phone or tablet, `hidden` stops the overlap check and drops its partial result, drops the pre-stamp result and destroys the preview document. `visible` runs `refresh()` again, on the page the user was on. The unlocked bytes and the user's choices are kept.
+  - [ ] A stamp in progress is not touched by `hidden` or `visible`.
+  - [ ] The listener is added in `onOpen` and removed in `onClose`. On desktop no listener is added.
+  - [ ] After `onClose`, no field of the dialog holds a `Uint8Array` (a test).
+  - [ ] Only if M18 found a partial file: the write goes to `<name>.pdf.brandkit-partial` and is renamed when complete (TRD §6.11).
+- **Verification:** `npm test`, `npm run build`; device checks M18 and M19
+
+## 6. Done when
 
 - [x] Every PRD feature is covered by at least one task.
 - [x] Every task has scope, acceptance criteria and a verification step.
@@ -638,3 +806,4 @@ Approved by the owner on 2026-12-07 with [ADR-0009](decisions/0009-data-compatib
 - [x] 0.2.0: every scope item F14 to F24 has at least one task; every task has a tier.
 - [x] 0.2.0: §3 approved by the owner.
 - [x] 0.2.1: §4 approved by the owner on 2026-12-07; every scope item F25 and F26 has at least one task; every task has a tier.
+- [ ] 0.3.0: §5 approved by the owner; every scope item F27 to F35 has at least one task; every task has a tier.

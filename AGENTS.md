@@ -17,7 +17,7 @@ Single source of truth for all coding agents (Claude, Codex, Antigravity, Grok).
 
 Working values.
 
-- **Project name:** PDF Brand Kit (id `pdf-brand-kit`; D1 decided by the owner 2026-12-04, final; desktop-only for v0.1.0, ADR-0003)
+- **Project name:** PDF Brand Kit (id `pdf-brand-kit`; D1 decided by the owner 2026-12-04, final; desktop-only for v0.1.0 to 0.2.x, ADR-0003; phones and tablets from 0.3.0, ADR-0011)
 - **Project slug:** pdf-brand-kit
 - **Stack:** TypeScript Obsidian community plugin, esbuild, `@cantoo/pdf-lib` (standard PDF fonts only, see ADR-0002), Vitest
 - **Install command:** `npm install` (CI: `npm ci`)

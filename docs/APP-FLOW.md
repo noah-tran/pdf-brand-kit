@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
-Last updated: 2026-12-07
-Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states", approved by the owner on 2026-12-05; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged. 2026-12-05 Flow 7 updated for owner decisions D28 (new open password) and D29 (shrink and cover permissions). 2026-12-06 (owner-approved) Flow 7 and the Flow 7 state-matrix row matched to the code (refused files are refused before the password step; "Unlocking…" shown under the field, or on the message line for an owner-only file), Flow 11 step 3 (the dialog cannot change note overrides), and a new "Messages in 0.2.0" list with the exact user-facing strings of the password dialog, the letterhead and watermark image notes, the cover and shrink warnings, the kit editor letterhead pickers and the kit export and import notices. 2026-12-06 (owner-approved, later) the result notice suffixes ("(password-protected)" only for a copy that needs a password, "(restrictions kept)"), the `band-fit` warning, the kit editor cleanup of unused file copies (Flow 10 step 9) and its two notices matched to the code. 2026-12-07 Flow 1 (the failure path after saving), Flow 2 step 3, Flow 4 step 3 (ignored `brand-*` properties), Flow 5 (kits made with a newer version), the stamp dialog layout, the §2.4 and §2.5 rows, the notices table and the messages list (the newer-version message for packages, the kit editor save notices, and a new "Data from another plugin version (0.2.1)" table with the ignored-properties line and the kit editor notices for invalid values) updated for ADR-0009 and the 0.2.1 UI fix (full-width Output name with the full file name under it), approved by the owner on 2026-12-07.
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-08 (0.3.0 sections)
+Last updated: 2026-12-08
+Change log: 2026-12-05 added §2.6 "Release 0.2.0 flows and states", approved by the owner on 2026-12-05; sections 2.1 to 2.5 are the approved v0.1 flows, unchanged. 2026-12-05 Flow 7 updated for owner decisions D28 (new open password) and D29 (shrink and cover permissions). 2026-12-06 (owner-approved) Flow 7 and the Flow 7 state-matrix row matched to the code (refused files are refused before the password step; "Unlocking…" shown under the field, or on the message line for an owner-only file), Flow 11 step 3 (the dialog cannot change note overrides), and a new "Messages in 0.2.0" list with the exact user-facing strings of the password dialog, the letterhead and watermark image notes, the cover and shrink warnings, the kit editor letterhead pickers and the kit export and import notices. 2026-12-06 (owner-approved, later) the result notice suffixes ("(password-protected)" only for a copy that needs a password, "(restrictions kept)"), the `band-fit` warning, the kit editor cleanup of unused file copies (Flow 10 step 9) and its two notices matched to the code. 2026-12-07 Flow 1 (the failure path after saving), Flow 2 step 3, Flow 4 step 3 (ignored `brand-*` properties), Flow 5 (kits made with a newer version), the stamp dialog layout, the §2.4 and §2.5 rows, the notices table and the messages list (the newer-version message for packages, the kit editor save notices, and a new "Data from another plugin version (0.2.1)" table with the ignored-properties line and the kit editor notices for invalid values) updated for ADR-0009 and the 0.2.1 UI fix (full-width Output name with the full file name under it), approved by the owner on 2026-12-07. 2026-12-08 added §2.7 "Release 0.3.0 flows and states (phones and tablets)" and updated §2.2, Flow 3, Flow 5, the stamp dialog row of §2.5 (the 50 MB warning is replaced by the device limits) and the lead of the letterhead and watermark image messages in §2.6 (D40) for ADR-0011, approved by the owner on 2026-12-08.
 
 # Application Flow — Brand Kit
 
@@ -62,7 +62,7 @@ Brand kits/
 | Import Rhino PDF Export theme… (F9) | Reads Rhino's theme JSON | Always |
 | Insert content block… (F7) | Inserts `![[…/blocks/x]]` at the cursor | Markdown editor active |
 
-Command ids do not include the plugin id (submission rule).
+Command ids do not include the plugin id (submission rule). On a phone or tablet (from 0.3.0), every command except **Stamp a PDF from disk…** is available (§2.7).
 
 ### 2.3 Core user flows
 
@@ -87,7 +87,7 @@ Command ids do not include the plugin id (submission rule).
 #### Flow 3 — Export a note, then stamp (two-step chain)
 
 1. User exports the note with the built-in export or an export plugin, saving the PDF inside the vault.
-2. If **Offer to stamp new PDFs** is on (off by default), a notice appears when a PDF is created in the vault: "Stamp with 'Client A'?" with **Stamp** and **Choose kit…** buttons. The kit is resolved from the note with the same base name.
+2. If **Offer to stamp new PDFs** is on (off by default), a notice appears when a PDF is created in the vault: "Stamp with 'Client A'?" with **Stamp** and **Choose kit…** buttons. The kit is resolved from the note with the same base name. On a phone or tablet the notice is never shown (§2.7).
 3. If the setting is off, the user runs **Stamp the latest PDF export…** or uses the file menu.
 4. Continues as Flow 2 from step 3.
 5. If the PDF was saved outside the vault (desktop), the user runs **Stamp a PDF from disk…**; the output is written into the vault folder of their choice.
@@ -109,7 +109,7 @@ Export:
 
 Import:
 
-1. **Import brand kit from file…** → pick a `.brandkit.json` (vault or disk).
+1. **Import brand kit from file…** → pick a `.brandkit.json` (vault, or disk on desktop).
 2. If a kit with that name exists: **Replace**, **Keep both** (adds " (2)") or **Cancel**.
 3. Kit folder is created; notice lists the imported assets.
 
@@ -140,7 +140,7 @@ Rhino theme import (F9): pick Rhino's theme JSON (`.obsidian/rhino-pdf-themes.js
 | --- | --- | --- | --- |
 | Settings tab | "No brand kits yet." + **Create your first kit** | — (kit list reads front matter only; fast) | Root folder missing → "Folder not found. Create it?"; a kit with invalid `kit.md` shows a warning row with **Open file** |
 | Kit editor | New kit shows defaults (Helvetica, no logo, footer "Page {page} of {pages}") | — | Inline errors that disable Save: invalid hex color, logo file missing from the kit folder or not PNG/JPG. Unknown placeholder is a warning only |
-| Stamp dialog | No kits → message + **Create kit** button; Stamp disabled | Preview spinner; "Stamping…" notice for files over 5 MB | Encrypted PDF → "This PDF is password-protected." Corrupt or truncated PDF → "Could not read this PDF. Try re-saving or printing it to a new PDF, then stamp that file." Unsupported characters (outside Western European characters, Windows-1252) replaced with '?' → warning "<slot>: characters the standard PDF fonts cannot draw were replaced with "?": …" (<slot> is the header, footer or watermark field) (stamp still allowed). Content overlap detected on the first pages of the input → warning with "Stamp anyway" (the check is skipped when pdf.js cannot read the file). PDF over 50 MB on mobile → warning before any work starts, with Continue and Cancel. Write failure → error notice that says what happened to the original ("not changed" only when true; an overwrite keeps a backup until the new file is written) |
+| Stamp dialog | No kits → message + **Create kit** button; Stamp disabled | Preview spinner; "Stamping…" notice for files over 5 MB | Encrypted PDF → "This PDF is password-protected." Corrupt or truncated PDF → "Could not read this PDF. Try re-saving or printing it to a new PDF, then stamp that file." Unsupported characters (outside Western European characters, Windows-1252) replaced with '?' → warning "<slot>: characters the standard PDF fonts cannot draw were replaced with "?": …" (<slot> is the header, footer or watermark field) (stamp still allowed). Content overlap detected on the first pages of the input → warning with "Stamp anyway" (the check is skipped when pdf.js cannot read the file). On a phone or tablet, a PDF over the size or page limit → refused before any work starts, with only **Close** (§2.7). Write failure → error notice that says what happened to the original ("not changed" only when true; an overwrite keeps a backup until the new file is written) |
 | Kit picker | "No kits" | — | — |
 | Import | — | "Importing…" | Invalid file → "Not a brand kit file." Newer schema, newer `formatVersion` or a package whose kit has a newer schema → "This kit was made with a newer version of the plugin." |
 
@@ -294,7 +294,7 @@ The exact texts that the code shows. `<path>` is the file's path relative to the
 | Result notice | "Stamped → <file name>", with " (password-protected)" added when the copy needs a password to open and " (restrictions kept)" when it keeps restrictions but has no open password |
 | Protecting the copy failed | "Could not protect the branded copy, so nothing was written." For a PDF that claims PDF/A conformance, this is followed by "This PDF claims PDF/A conformance, which forbids encryption." |
 
-**Stamp dialog: letterhead and watermark image** (warnings and notes in the Warnings area; none has a "Page N:" prefix). A letterhead that is not there or is not a PDF is noted before stamping; one that cannot be used is reported by the stamp:
+**Stamp dialog: letterhead and watermark image** (warnings and notes in the Warnings area; none has a "Page N:" prefix). A letterhead that is not there or is not a PDF is noted before stamping; one that cannot be used is reported by the stamp. From 0.3.0, a letterhead or watermark image that is missing, of the wrong type or cannot be used stops the stamp first, and the dialog names it (D40, Flow 13 in §2.7). The texts of those cases below then appear only in the result notice of **Stamp without them**, on a computer. The proportions warning is unchanged:
 
 | Case | Text |
 | --- | --- |
@@ -374,6 +374,91 @@ The exact texts that the code shows. `<path>` is the file's path relative to the
 | Import skipped files outside `assets/` and `blocks/` | Adds " Skipped N files outside the assets and blocks folders." |
 | Import, the package lacks a file the kit names | Adds " The package does not contain: <paths>." |
 
+### 2.7 Release 0.3.0 flows and states (phones and tablets)
+
+This section adds the 0.3.0 scope ([PRD §7](PRD.md#7-release-030-phones-and-tablets), F27 to F35) to the flows above. The design is in [TRD §6](TRD.md#6-release-030-design-phones-and-tablets) and [ADR-0011](decisions/0011-mobile-support-from-0-3-0.md). "Phone or tablet" means the Obsidian app on iOS, iPadOS or Android. There is no new command, view or setting. Every desktop flow keeps working as described above, except that a kit file that is missing or cannot be used now stops the stamp on every platform (Flow 13).
+
+#### What changes where
+
+```text
+On a phone or tablet
+├── Commands        all of §2.2 except "Stamp a PDF from disk…"
+├── File menu       "Stamp with brand kit…" (long-press a PDF in the file explorer)
+├── Stamp dialog    size and page limits · preview and overlap check skipped above {P3} MB,
+│                   with a note · a note when pdf.js is not available · "Stamping…" for every stamp ·
+│                   no "Overwrite original" · the checks stop in the background and run again on
+│                   return · a missing kit file stops the stamp, without "Stamp without them"
+├── Kit editor      vault pickers only (no "Import from disk…")
+├── Kit and Rhino   vault files only (no "Choose a file from disk…")
+│   import
+└── Settings        "Offer to stamp new PDFs" and "Allow overwriting the original" have no effect;
+                    their rows show the synced value, disabled, with a note
+```
+
+#### Flow 12 — Stamp a vault PDF on a phone or tablet (F27 to F29, F33 to F35)
+
+1. The user opens the stamp dialog for a PDF in the vault: **Stamp with brand kit…** in the file menu (long-press the PDF), **Stamp current PDF with brand kit…**, **Stamp a PDF…** or **Stamp the latest PDF export…**.
+2. A PDF larger than {P1} MB is refused at once, before the file is read: "This PDF is too large to stamp on a phone or tablet: <size> MB, and the limit is <limit> MB. Stamp it on a computer." The dialog has only **Close**.
+3. Otherwise the dialog checks the file ("Checking the PDF…"). A PDF with more than {P2} pages is refused before any password is asked: "This PDF has <pages> pages. A phone or tablet can stamp up to <limit> pages. Stamp it on a computer." The dialog has only **Close**.
+4. A protected PDF continues as in Flow 7. The password field opens the on-screen keyboard, and its Go key presses **Unlock**, like Enter.
+5. The dialog loads the kit and reads the files it uses. A file that is missing or cannot be used stops the stamp as in Flow 13. A phone or tablet has no **Stamp without them**.
+6. The dialog continues as in Flow 2, step 3, with four differences:
+   - Up to {P3} MB, when pdf.js is available: the overlap check runs first, then the preview.
+   - Above {P3} MB: no preview and no overlap check. A note says: "Preview and overlap check are skipped on phones and tablets for PDFs over <limit> MB. Check the stamped file before you send it." **Stamp** is enabled at once.
+   - Without pdf.js on the device: a note says: "Preview and overlap check are not available on this device. Stamping works as usual; check the stamped file before you send it." The header and footer fit warnings still show.
+   - There is no **Overwrite original** switch, whatever the synced setting says (D41). The stamp always writes a new file.
+7. **Stamp** shows "Stamping… Keep Obsidian open until it is done." for every PDF, then the result notice as in Flow 2.
+8. If the user switches to another app or locks the screen while the dialog is open, the overlap check and the preview stop and let go of their memory. When the user comes back, they run again. The dialog keeps the unlocked PDF, so the password is not asked again, and it keeps the kit and the choices. A stamp that has started (step 7) is not stopped.
+9. If Obsidian is closed or reloads during a stamp, for example because the system ends it for lack of memory, the stamp is lost. The original is unchanged, because the stamp always writes a new file. TESTING-GUIDE M13 and M18 check what is left.
+10. In a version that pauses stamping on phones and tablets (F32), every stamp entry shows "Stamping on phones and tablets is paused in this version of PDF Brand Kit. Stamp on a computer. Your kits are not affected." Nothing is read.
+
+Flow 3 on a phone or tablet: the new-PDF notice is never shown, whatever the setting. **Stamp the latest PDF export…** opens the newest PDF that appeared in the vault since Obsidian started, including one that sync brought in.
+
+#### Flow 13 — Kit files that are missing or cannot be used (every platform, F33)
+
+1. The dialog loads the kit (Flow 2, step 3) and reads the files the stamp would use: the logo, the watermark image, the letterhead and the first-page letterhead.
+2. If one of them is not in the vault on this device, cannot be read, is empty, or has a name that is not PNG or JPG (images) or PDF (templates), the dialog shows the kit files message, with one line per file, and keeps **Stamp** off. Nothing else runs, and nothing is written.
+3. If the files are there but the stamp cannot use one (an image that cannot be decoded, or a template that is password-protected, has no usable first page or cannot be read as a PDF), the dialog shows the same message as soon as the stamp finds it. When the dialog stamps ahead (for the preview, or for the fit warnings without pdf.js), that is before **Stamp** is pressed. Otherwise (above 10 MB on a computer, above {P3} MB on a phone or tablet), it is when **Stamp** is pressed, and nothing is written.
+4. **Retry** reads the kit and its files again. When they are all usable, the dialog goes on as usual. **Edit kit…** closes the dialog and opens the kit editor. **Cancel** closes the dialog.
+5. On a computer only, **Stamp without them** stamps without those files, as 0.2.x did. The result notice lists them with the texts of §2.6.
+6. On a computer, the new-PDF notice's **Stamp** opens the dialog when a kit file is missing or cannot be used, as it does for a protected PDF.
+
+#### Screens in 0.3.0
+
+| Screen | Change on a phone or tablet | Key data shown |
+| --- | --- | --- |
+| Stamp dialog (modal) | Refusal for size and pages; the checks-skipped note and the no-pdf.js note; no **Overwrite original**; the kit files message (every platform, Flow 13) | The limit; the note; the files and their reasons |
+| Kit editor (modal) | Vault pickers only; fits a phone screen | As on desktop |
+| Settings tab | The "Offer to stamp new PDFs" and "Allow overwriting the original" rows show the synced value, disabled, with a note | The synced values |
+| Notices | "Stamping… Keep Obsidian open until it is done." for every stamp; the paused notice | — |
+
+#### State matrix in 0.3.0
+
+| Screen | Empty | Loading | Error |
+| --- | --- | --- | --- |
+| Stamp dialog: start | — | "Checking the PDF…" (not shown for a PDF over the size limit) | Over {P1} MB → the size refusal, only **Close**, nothing read. Over {P2} pages → the page refusal, only **Close**, before the password step. Paused version → the paused notice and no dialog |
+| Stamp dialog: kit files (every platform) | — | "Checking the PDF…", then the kit is read | A kit file missing or unusable → the kit files message, **Stamp** off, **Retry**, **Edit kit…** and **Cancel**; on a computer also **Stamp without them** |
+| Stamp dialog: checks | The kit draws no band → no overlap check, as on desktop | "Checking pages for overlap… N of M", then the preview spinner, one after the other | Over {P3} MB → the checks-skipped note. pdf.js not available → the no-pdf.js note. **Stamp** is enabled in both cases |
+| Stamp dialog: back from the background | — | The overlap check and the preview run again, as on opening | As on opening |
+| Stamp dialog: stamping | — | "Stamping… Keep Obsidian open until it is done." notice for every stamp | As in 0.2.0 |
+
+#### Messages in 0.3.0
+
+`<size>` is the file size in MB with one decimal; `<limit>` is the limit as a whole number.
+
+| Case | Text |
+| --- | --- |
+| Over the size limit | "This PDF is too large to stamp on a phone or tablet: <size> MB, and the limit is <limit> MB. Stamp it on a computer." |
+| Over the page limit | "This PDF has <pages> pages. A phone or tablet can stamp up to <limit> pages. Stamp it on a computer." |
+| Checks skipped | "Preview and overlap check are skipped on phones and tablets for PDFs over <limit> MB. Check the stamped file before you send it." |
+| pdf.js not available | "Preview and overlap check are not available on this device. Stamping works as usual; check the stamped file before you send it." |
+| Paused | "Stamping on phones and tablets is paused in this version of PDF Brand Kit. Stamp on a computer. Your kits are not affected." |
+| Stamping notice on a phone or tablet | "Stamping… Keep Obsidian open until it is done." |
+| Kit files missing or unusable (every platform) | "Some files this kit uses are missing or cannot be used, so nothing can be stamped yet:", then one line per file, "<label>: <path> (<reason>)", then "If the vault is still syncing, wait and press Retry. Otherwise, press Edit kit… to fix the kit." `<label>` is "Logo", "Watermark image", "Letterhead" or "First-page letterhead". `<reason>` is "not in the vault on this device", "it could not be read", "the file is empty", "not a PNG or JPG file", "not a PDF file" or "it could not be read as a PNG or JPG file"; for a template that cannot be used, it is the reason of §2.6 ("it is password-protected", "its first page is empty", "it has no pages" or "it could not be read as a PDF") |
+| Settings row "Offer to stamp new PDFs" on a phone or tablet | "When a PDF is created in the vault, show a notice that offers to stamp it. Computer only: on phones and tablets it has no effect and cannot be changed here." |
+| Settings row "Allow overwriting the original" on a phone or tablet | "Adds an "Overwrite original" switch to the stamp dialog. Computer only: on phones and tablets the stamp always writes a new file, so this setting has no effect and cannot be changed here." |
+| AES-256 file on a platform without Web Crypto (only if the spike finds one) | "This PDF's encryption needs a feature this device does not offer. Stamp it on a computer." |
+
 ## 3. Done when
 
 - [x] Every v1 scope item in `PRD.md` maps to a flow and a screen.
@@ -382,3 +467,5 @@ The exact texts that the code shows. `<path>` is the file's path relative to the
 - [x] Header `Status` is set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
 - [x] 0.2.0: every user-facing scope item (F14, F15, F17 to F20, F22 to F24) maps to a flow (7 to 11) and a screen, with empty, loading and error states (§2.6). F16 (page geometry) and F21 (performance tests) have no flow of their own.
 - [x] 0.2.0: §2.6 approved by the owner.
+- [ ] 0.3.0: every user-facing scope item (F27 to F30, F32 to F35) maps to Flow 12 or Flow 13 and a screen, with empty, loading and error states (§2.7). F31 (start-up) has no flow of its own.
+- [ ] 0.3.0: §2.7 approved by the owner.

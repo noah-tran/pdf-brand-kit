@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04
-Last updated: 2026-12-07
-Change log: 2026-12-07 added a pre-release checklist item for the release corpus, the golden output and the skew script (ADR-0009), naming the generator command `npm run gen:compat -- <rev> --version <x.y.z>`, approved by the owner on 2026-12-07.
+Approved by / date: Project owner, 2026-12-04; Project owner, 2026-12-08 (0.3.0 items)
+Last updated: 2026-12-08
+Change log: 2026-12-07 added a pre-release checklist item for the release corpus, the golden output and the skew script (ADR-0009), naming the generator command `npm run gen:compat -- <rev> --version <x.y.z>`, approved by the owner on 2026-12-07. 2026-12-08 added the phone and tablet items to §2.1, §2.5 and §2.6 (ADR-0011), approved by the owner on 2026-12-08.
 
 # Release Runbook — PDF Brand Kit
 
@@ -19,6 +19,7 @@ This document defines the **release, submission, smoke test, and rollback** proc
 - [x] Target version decided per SemVer (`MAJOR.MINOR.PATCH`). The first release is `0.1.0`.
 - [x] `npm run typecheck`, `npm test`, `npm run build` and `npx -y markdownlint-cli2 "**/*.md"` pass.
 - [ ] From 0.2.1, for data compatibility ([ADR-0009](decisions/0009-data-compatibility-across-plugin-versions.md) §4): add the release's corpus (`test/fixtures/compat/<version>/`, with its golden output `golden.json`) with `npm run gen:compat -- <rev> --version <x.y.z>` (`<rev>` is the release commit, or the tag once it exists; the folder is written by the code of `<rev>` and then never edited), then run `npm run check:skew` (`scripts/check-skew.mjs`), which checks every earlier tag. At 0.9.0, freeze the formats.
+- [ ] From 0.3.0, for phones and tablets ([ADR-0011](decisions/0011-mobile-support-from-0-3-0.md)): the device checks and the skew checks of [TESTING-GUIDE §4](TESTING-GUIDE.md#4-release-030-additions-phones-and-tablets) pass with the release candidate, after at least 7 days of use on the test devices. For 0.3.0 itself, no `{P` placeholder is left in `docs/*.md` or the README, and the limits in `src/core/mobile-limits.ts` match TRD §6.2.
 - [ ] Run `npm run lint` with the latest `eslint-plugin-obsidianmd`: install the tooling once with `npm run lint:install`, update the rules with `npm install --prefix tools/lint eslint-plugin-obsidianmd@latest`, then run `npm run lint` and fix every error. The directory's automated review runs the latest rules on every new version, and a version that fails is hidden from search within 24 hours.
 - [x] `LICENSE` is the GNU GPL version 3 text, and `package.json` (`license`), the README license section and the `main.js` banner all state GPL version 3 or later (decision D7 in [PRD.md](PRD.md), [ADR-0004](decisions/0004-license-gpl-3-or-later.md)). `THIRD-PARTY-NOTICES.md` lists every bundled MIT dependency (the bundled tslib helpers are 0BSD, which needs no notice; compare with the dependency table in TRD.md).
 
@@ -75,6 +76,7 @@ Submission is a web form. Later versions need no submission: Obsidian reads new 
   - [ ] Download `main.js`, `manifest.json` and `styles.css` from the GitHub release into `<vault>/.obsidian/plugins/pdf-brand-kit/`, reload Obsidian and enable **PDF Brand Kit**.
   - [ ] Create a kit, then stamp one PDF with **Stamp with brand kit…**; the stamped copy opens and shows the header, footer and page numbers.
   - [ ] The original PDF is unchanged and the developer console shows no errors.
+  - [ ] From 0.3.0: on one phone, update the plugin (from Community plugins, or let the synced plugin folder update), then stamp one vault PDF; the stamped copy opens.
 
 ### 2.6 Rollback procedure
 
@@ -82,7 +84,8 @@ A published release cannot be un-shipped: users who already updated keep that ve
 
 1. Before submission: delete the release and its tag (`gh release delete 0.1.0 --cleanup-tag`), fix the problem and push the tag again so the workflow publishes it.
 2. After submission or after users installed it: fix the problem and publish a new patch release (for example `0.1.1`) following sections 2.2 and 2.3 (pushing the tag publishes it).
-3. Verify the new release with the smoke test in section 2.5.
+3. A problem that only phones and tablets have ([ADR-0011](decisions/0011-mobile-support-from-0-3-0.md)): publish a patch release with the fix. When no fix is ready, publish one with `MOBILE_STAMPING_ENABLED` set to `false` in `src/obsidian/mobile.ts`; stamping on phones and tablets then stops with a message. Do not set `isDesktopOnly` back to `true` unless the plugin cannot load on mobile at all: phones would then stop loading it, or keep the faulty version, without telling the user.
+4. Verify the new release with the smoke test in section 2.5.
 
 ### 2.7 Post-release
 

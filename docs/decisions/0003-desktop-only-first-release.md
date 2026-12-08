@@ -1,7 +1,7 @@
 # ADR-0003: Desktop-only first release
 
 - **Date:** 2026-12-04
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0011](0011-mobile-support-from-0-3-0.md) (from 0.3.0)
 
 ## Context
 

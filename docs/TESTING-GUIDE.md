@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections)
-Last updated: 2026-12-07
-Change log: 2026-12-05 added §3 "Release 0.2.0 additions", approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 strategy, unchanged. 2026-12-06 (owner-approved) §3.1, §3.3, §3.4 and S17 of §3.5 matched to the implemented performance tests (own Vitest project `perf`, per-test fixtures, median of 3 runs, measured numbers) and to the five canary tests. 2026-12-06 (owner-approved, later) §3.2 (band fit, asset cleanup and the result notice tests) and §3.5 (S18 to S20, L6, K6 to K8) updated for the `band-fit` warning, the kit editor's cleanup of unused file copies and the "(restrictions kept)" notice. 2026-12-07 added the compatibility tests, the mark check, the compat fixtures and the one-vault upgrade check U1 (§2.2 to §2.4) for ADR-0009 and ADR-0010, and updated check S19 and the kit editor assets tests (§3.2, §3.5) for the 0.2.1 UI fix, and named the corpus generator `npm run gen:compat` in the compatibility paragraph (§2.2), approved by the owner on 2026-12-07.
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-08 (0.3.0 sections)
+Last updated: 2026-12-08
+Change log: 2026-12-05 added §3 "Release 0.2.0 additions", approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 strategy, unchanged. 2026-12-06 (owner-approved) §3.1, §3.3, §3.4 and S17 of §3.5 matched to the implemented performance tests (own Vitest project `perf`, per-test fixtures, median of 3 runs, measured numbers) and to the five canary tests. 2026-12-06 (owner-approved, later) §3.2 (band fit, asset cleanup and the result notice tests) and §3.5 (S18 to S20, L6, K6 to K8) updated for the `band-fit` warning, the kit editor's cleanup of unused file copies and the "(restrictions kept)" notice. 2026-12-07 added the compatibility tests, the mark check, the compat fixtures and the one-vault upgrade check U1 (§2.2 to §2.4) for ADR-0009 and ADR-0010, and updated check S19 and the kit editor assets tests (§3.2, §3.5) for the 0.2.1 UI fix, and named the corpus generator `npm run gen:compat` in the compatibility paragraph (§2.2), approved by the owner on 2026-12-07. 2026-12-08 added §4 "Release 0.3.0 additions (phones and tablets)" (device matrix, device checks M1 to M20, skew checks U2 and U3), replaced the deferred mobile items M1 to M4 of §2.4 with a pointer, and updated §2.1 and check W3 of §3.5 (D40); the former §4 "Done when" is now §5; approved by the owner on 2026-12-08.
 
 # Testing Guide — Brand Kit
 
@@ -20,7 +20,7 @@ How we verify the stamping core (automated, outside Obsidian) and the plugin (ma
 | Integration (core + real PDFs) | `stampPdf()` and `preflight()` on fixture PDFs: preservation checks, text extraction and positions with pdf.js, overlap check on real text boxes | `npm test -- stamp overlap` |
 | Guard | Import guard: `src/core` and `src/importers` import neither `obsidian` nor Node (`test/purity.test.ts`). Network guard: the bundle contains no network calls (`scripts/check-no-network.mjs`, run by `npm run build`) | `npm test -- purity` and `npm run check:no-network` |
 | Lint | Obsidian plugin review rules (`eslint-plugin-obsidianmd`) on `src/` and `test/`; the tooling is isolated in `tools/lint` (TypeScript 5 for `typescript-eslint`) | `npm run lint:install` once, then `npm run lint` |
-| Manual (Obsidian) | UI, vault I/O, two-step chain (mobile deferred until mobile support) | checklist 2.3 |
+| Manual (Obsidian) | UI, vault I/O, two-step chain; phones and tablets from 0.3.0 | checklist 2.4; devices §4 |
 
 ### 2.2 Core tests in detail
 
@@ -118,12 +118,9 @@ Set-up: a test vault with the plugin symlinked into `.obsidian/plugins/<id>/`, d
 - [ ] P1 Preview shows page 1 with the kit; switching kit updates it.
 - [ ] P2 Preview failure does not block stamping.
 
-**Mobile (iOS or Android): deferred until mobile support (v0.1.0 is desktop-only, D10)**
+**Mobile (iOS, iPadOS and Android)**
 
-- [ ] M1 (deferred until mobile support) Stamp a vault PDF of ≥ 10 MB; output correct; no crash.
-- [ ] M2 (deferred until mobile support) Desktop-only commands are absent.
-- [ ] M3 (deferred until mobile support) Record memory behaviour with a 50 MB PDF (open research item Q7).
-- [ ] M4 (deferred until mobile support) Stamping a PDF larger than 50 MB shows a warning first; Continue goes on, Cancel stops.
+From 0.3.0, the device checks are in §4.3 (M1 to M20) and §4.4 (U2, U3). They replace the deferred items M1 to M4 of earlier versions: the 10 MB stamp is now M4, the absent desktop-only commands M2, and the memory record M5. The 50 MB warning is gone; PDFs over the device limits are refused instead (M6, M7).
 
 **Compatibility (0.2.1)**
 
@@ -230,7 +227,7 @@ Same set-up as §2.4. Use sample files only (D25 covers the owner's real files).
 
 - [ ] W1 Image watermark → centered, at the set width, rotation and opacity.
 - [ ] W2 "Watermark on the first page" off → no watermark on page 1 only.
-- [ ] W3 Watermark image file deleted → a note in the dialog; the stamp goes on without a watermark.
+- [ ] W3 Watermark image file deleted → the dialog names it ("Watermark image: <path> (not in the vault on this device)") and **Stamp** stays off; nothing is written. Restore the file and press **Retry** → the stamp has the watermark. Delete it again, open the dialog again and press **Stamp without them** → the stamp goes on without a watermark, and the result notice says so (from 0.3.0, D40).
 - [ ] O1 Mirroring on → on even pages the left and right texts, the logo and the side margins swap.
 
 **Letterhead**
@@ -265,10 +262,93 @@ Same set-up as §2.4. Use sample files only (D25 covers the owner's real files).
 - [ ] N2 After S10 to S13, search `data.json`, the kit folders and the developer console for the typed password: no match.
 - [ ] R1 The owner's real PDFs (D25) stamp with shrink on and off; problems are filed as tasks.
 
-## 4. Done when
+## 4. Release 0.3.0 additions (phones and tablets)
+
+How 0.3.0 ([PRD §7](PRD.md#7-release-030-phones-and-tablets), design in [TRD §6](TRD.md#6-release-030-design-phones-and-tablets)) is verified. Everything in §2 and §3 still applies on desktop. The tasks are in [IMPLEMENTATION-PLAN §5](IMPLEMENTATION-PLAN.md#5-release-030).
+
+### 4.1 Device matrix
+
+| Device | Platform flags | Role |
+| --- | --- | --- |
+| iPhone | `isIosApp`, `isPhone` | Every "all" item; the iOS side of the limits |
+| iPad | `isIosApp`, `isTablet` | Every "all" item |
+| Android phone | `isAndroidApp`, `isPhone` | Every "all" item; the Android memory numbers |
+| Android tablet | `isAndroidApp`, `isTablet` | Every "all" item |
+
+- For each device, record the model, the OS version, the RAM, the Obsidian version and how the vault syncs.
+- The weakest device is the one with the least RAM; the limits come from it (TRD §6.2).
+- A device type that is not available is tested on a simulator or an emulator for the screen items only, and marked so. It then does not count as tested in the README.
+
+Set-up: the test vault of §2.4 on a computer, with the release candidate installed and the plugin folder synced to every device (Obsidian Sync with community plugins on, or any sync of `.obsidian`). The fixtures and Sample Kit are those of TRD §6.2; they are not committed.
+
+### 4.2 Automated tests (additions)
+
+| Layer | Covers | Command |
+| --- | --- | --- |
+| Unit (core) | Device limits: the boundaries, the messages and the checks threshold (`test/mobile-limits.test.ts`) | `npm test -- mobile-limits` |
+| Unit (Obsidian layer, `Platform` mocked) | The size refusal before reading, the page refusal before the password step, the checks-skipped and no-pdf.js paths, the watcher on a phone, the pause switch (`test/mobile-pause.test.ts` and the dialog tests) | `npm test` |
+| Unit (kit files, every platform) | Each reason of TRD §6.10, from `prepareStamp` and from the stamp; nothing written in any of them; **Retry**; **Stamp without them** only off mobile; the quick stamp opens the dialog (`test/kit-files.test.ts` and the dialog tests) | `npm test -- kit-files` |
+| Unit (synced settings and background) | No **Overwrite original** row on a phone; the two computer-only rows disabled; `onExternalSettingsChange` reloads; `hidden` stops the check and drops the preview, `visible` runs them again, a stamp in progress is untouched; no `Uint8Array` left in a closed dialog | `npm test` |
+| Guard (Should) | No regex lookbehind in `main.js` (`scripts/check-mobile-syntax.mjs`, run by `npm run build`) | `npm run build` |
+
+### 4.3 Device checklist
+
+Each item says where it runs: **all** (every device of §4.1), **weakest** (the weakest device of each platform) or **one** (one device of each platform). One device takes about 30 minutes for the "all" items.
+
+**Start and sync**
+
+- [ ] M1 (all) Synced start. Before the update, the device's copy of the vault has the plugin folder with `isDesktopOnly: true`, and the plugin is not loaded. Install the release candidate on the computer, let the plugin folder sync, and restart Obsidian on the device: the plugin loads with no action on the device. Record whether the device asked anything.
+- [ ] M2 (all) **Stamp a PDF from disk…** is not in the command palette. The kit editor has no **Import from disk…**, and kit and Rhino import offer no **Choose a file from disk…**.
+- [ ] M3 (weakest) Start time: with the plugin, Obsidian starts within {P5} ms of its start without the plugin (the debug build of TRD §6.4, median of 3 starts each).
+
+**Stamping**
+
+- [ ] M4 (all) Stamp a 10 MB PDF from the vault with Sample Kit, from the file menu (long-press the PDF). The copy opens, the original is unchanged, and Obsidian does not reload.
+- [ ] M5 (weakest) Record the measurements of TRD §6.2: paths A, B and C, 3 runs each; on Android, the peak memory of each step.
+- [ ] M6 (one) A PDF just over {P1} MB → the size message with only **Close**; nothing is read or written.
+- [ ] M7 (one) A protected PDF with {P2} + 1 pages → the page message, before the password step.
+- [ ] M8 (weakest) A PDF at both limits ({P1} MB with {P2} pages) completes 3 runs of 3 on paths A, B and C.
+- [ ] M9 (all) A protected PDF. The keyboard opens on the password field, and Go unlocks. A wrong password shows "Wrong password." and keeps the text for another try. The copy opens with the same password. Record whether the system offers to save the password. Then N2: on a computer, search the synced `data.json` and kit folders for the password: no match.
+- [ ] M10 (one) A signed PDF → the signature warning and **Stamp anyway** (there is no **Overwrite original** row on a phone or tablet, D41); the copy starts with the signed bytes (as S14).
+- [ ] M11 (all) Up to {P3} MB, the overlap check runs, then the preview, and the pager reaches the last page. Over {P3} MB, the checks-skipped note shows and **Stamp** is enabled at once. On a platform without pdf.js, the no-pdf.js note shows and the stamp works.
+- [ ] M12 (one) Synced settings. On the computer, turn on **Offer to stamp new PDFs** and **Allow overwriting the original**. On the device:
+  - a PDF that syncs in shows no notice, and **Stamp the latest PDF export…** opens it;
+  - the stamp dialog has no **Overwrite original** row, and the stamp writes a new file;
+  - both settings rows show the value, disabled, with their notes.
+
+  Then change **Output name suffix** on the computer and, without restarting Obsidian on the device, stamp there: the copy has the new suffix. Afterwards `data.json` on the computer still has both settings on.
+- [ ] M13 (one) During a stamp of a {P1} MB PDF, lock the screen for 30 s, then unlock. Record what happened: finished, finished after the unlock, or Obsidian reloaded. Expected: the original is unchanged, and there is a complete stamped copy or none. Record the size of any partial file.
+- [ ] M14 (one) Same output. Stamp one PDF with one kit (no `{date}`, cover off) on the device and on a computer. The two copies look the same page by page. Record whether their SHA-256 hashes are equal.
+
+**Screens**
+
+- [ ] M15 (each phone) The kit editor: every section can be reached by scrolling, and a field stays visible above the keyboard while you type. A color field takes a hex value; a number field takes a negative angle and a decimal.
+- [ ] M16 (all) The stamp dialog in portrait and in landscape, and rotated while it is open: every row is visible, every button can be tapped, and the output name field can be edited.
+
+**Kit files, background, repeated stamps and sync**
+
+- [ ] M17 (one) A kit file that has not synced. Make the kit's watermark image or letterhead unavailable on the device: turn off the sync of images or PDFs for the device during this check, or add a new image to the kit on the computer and stamp on the device before it arrives. Record which way was used and what the device's vault showed (no file, or an empty file). The dialog names the file and the reason, **Stamp** stays off, there is no **Stamp without them**, and nothing is written. Let the file sync and press **Retry**: the stamp has it. In a second run, **Cancel** closes the dialog with nothing written.
+- [ ] M18 (one) Background for 30 s.
+  - During the overlap check of a protected {P3} MB PDF, switch to another app for 30 s and come back. The check and the preview run again, the password is not asked again, and **Stamp** works.
+  - Press **Stamp** on a {P1} MB PDF, switch to another app at once for 30 s, and come back. Record what happened (finished in the background, finished after the return, or Obsidian reloaded) and what is left (a complete copy, no copy, or a partial file and its size). The original is unchanged in every case.
+  - Record whether `visibilitychange` fired both ways (the debug build of TRD §6.4 logs it).
+- [ ] M19 (weakest) Repeated stamps. Without restarting Obsidian, stamp the same {P1} MB PDF twice in a row, with the overlap check and the preview (path C): the second stamp completes like the first. Go on to 5 stamps in all. On Android, record the PSS 30 s after each stamp: the fifth is at most {P1} MB above the first [inferred threshold]. On iOS, record pass or fail.
+- [ ] M20 (weakest) Sync busy. On the computer, add about 200 MB of files to the vault, for example 50 PDFs of 4 MB. As soon as the device starts to download them, stamp a PDF at both limits ({P1} MB with {P2} pages) on path C. The stamp completes, and no notice shows for the PDFs that arrive. Record how long it took, compared with M5. Once sync is done, the computer has the stamped copy and no conflict file.
+
+### 4.4 Version skew (two devices, two versions, one vault)
+
+Plugin folder sync is off for these checks, so that each device keeps its own version.
+
+- [ ] U2 A computer on 0.2.1 and a phone on 0.3.0. A kit created and edited on the phone opens, edits and stamps on the computer, and the other way round. No kit file changes without Save, and `data.json` keeps its keys on both devices.
+- [ ] U3 A kit with `brand-kit-schema: 3`, written by hand on the computer, opens read-only on the phone with the newer-version warning and still stamps. **Duplicate** and **Export** copy it as written (ADR-0009).
+- [ ] U1 (§2.4) is also run with the release candidate on one phone.
+
+## 5. Done when
 
 - [x] Unit, integration and guard commands exist and pass in CI.
-- [ ] Manual checklist completed on Windows and macOS (mobile items deferred until mobile support).
+- [ ] Manual checklist completed on Windows and macOS (phones and tablets: §4).
 - [x] Header `Status` is set to `Approved` with approver name and date (0.2.0 sections approved 2026-12-05).
 - [ ] 0.2.0: the canary, encryption and performance tests exist and pass in CI.
 - [ ] 0.2.0: the manual additions of §3.5 are completed on Windows and macOS.
+- [ ] 0.3.0: the automated additions of §4.2 exist and pass in CI.
+- [ ] 0.3.0: the device checks of §4.3 and the skew checks of §4.4 pass on the device matrix of §4.1.

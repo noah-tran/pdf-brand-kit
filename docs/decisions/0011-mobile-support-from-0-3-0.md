@@ -1,8 +1,8 @@
 # ADR-0011: Mobile support from release 0.3.0
 
 - **Date:** 2026-12-08
-- **Status:** Proposed. When accepted, it supersedes [ADR-0003](0003-desktop-only-first-release.md).
-- **Owner decisions:** answered on 2026-12-08, all as recommended (D33 to D41; see "Questions for the owner"). The status moves to Accepted, with the Approved-doc edits of the proposal applied, once the spike placeholders `P1` to `P5` are filled from the owner's device runs.
+- **Status:** Accepted (2026-12-08, by the owner). It supersedes [ADR-0003](0003-desktop-only-first-release.md).
+- **Owner decisions:** answered on 2026-12-08, all as recommended (D33 to D41; see "Questions for the owner"). The owner approved this ADR, the 0.3.0 proposal and the edits to the Approved docs on 2026-12-08, and the edits are applied. The device numbers `P1` to `P5` are not measured yet. They stay as named placeholders and are filled from the owner's device results before the release candidate (task 12.11 in the plan).
 
 ## Context
 
@@ -165,7 +165,7 @@ On a phone, the kit note may arrive before its logo, watermark image or letterhe
 
 ### 5. Numbers that wait for the spike
 
-`P1` to `P5` and the spike checks are listed in [§3 of the 0.3.0 proposal](../proposals/0.3.0-mobile.md#3-numbers-and-checks-from-the-spike). The numbers are filled in before implementation (task 12.1 there). The owner answered the rules on 2026-12-08; this ADR moves to Accepted once the numbers are filled in (see Status).
+`P1` to `P5` and the spike checks are listed in [§3 of the 0.3.0 proposal](../proposals/0.3.0-mobile.md#3-numbers-and-checks-from-the-spike). The owner answered the rules on 2026-12-08 and accepted this ADR the same day. The numbers are filled in from the owner's device results before the release candidate (task 12.11 there); until then they stay as named placeholders (see Status).
 
 ## Alternatives considered
 
