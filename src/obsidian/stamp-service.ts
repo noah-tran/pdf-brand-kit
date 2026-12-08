@@ -2,6 +2,7 @@ import { Notice, Platform } from 'obsidian';
 import type { TFile } from 'obsidian';
 import type { App } from 'obsidian';
 import {
+  KitFileError,
   MODIFY_DENIED_MESSAGE,
   PROTECT_FAILED_MESSAGE,
   ProtectPdfError,
@@ -11,6 +12,7 @@ import {
   findBandOverlaps,
   isSigned,
   incompleteCheckMessage,
+  kitFileProblemsFromWarnings,
   keepsProtection,
   kitDrawsBands,
   outputProtectionFor,
@@ -29,6 +31,8 @@ import type {
   EncryptionInfo,
   FieldError,
   Kit,
+  KitFileKey,
+  KitFileProblem,
   PasswordKind,
   PreflightResult,
   StampAssets,
@@ -43,7 +47,17 @@ import { extractTextBoxes } from './pdf-preview';
 import type { ExtractOptions, TextBoxScan } from './pdf-preview';
 import { confirm } from './pickers';
 import type { NoteInfo } from './note-context';
-import { errorMessage, formatNow, isVaultFile, sanitizeName, toArrayBuffer, trashOrThrow, uniquePath } from './vault-utils';
+import {
+  errorMessage,
+  formatNow,
+  isSafeRelativePath,
+  isVaultFile,
+  joinPath,
+  sanitizeName,
+  toArrayBuffer,
+  trashOrThrow,
+  uniquePath,
+} from './vault-utils';
 
 /** Files above this size show a "Stamping…" notice. */
 export const PROGRESS_NOTICE_BYTES = 5 * 1024 * 1024;
@@ -90,6 +104,10 @@ export interface PreparedStamp {
   readOnly: boolean;
   /** Non-fatal problems found while loading assets (for example a missing logo). */
   notes: string[];
+  /** TRD §6.10, step 1: the kit files the stamp would use that are missing or unusable. The stamp stops on these (D40). */
+  kitFileProblems: KitFileProblem[];
+  /** The notes of 0.2.1 that `kitFileProblems` account for: a subset of `notes`, so a dialog that stops on them does not say it twice. */
+  kitFileNotes: string[];
 }
 
 /**
@@ -169,45 +187,47 @@ export async function prepareStamp(
   for (const e of loaded.errors) {
     notes.push(`Kit field "${e.key}" was invalid and the default was used. ${e.message}`);
   }
-  if (kit.logo !== '' && kit['logo-position'] !== 'none') {
-    const ext = kit.logo.split('.').pop()?.toLowerCase() ?? '';
-    const type = ext === 'png' ? 'png' : ext === 'jpg' || ext === 'jpeg' ? 'jpg' : null;
-    if (!type) {
-      notes.push(`The logo is not a PNG or JPG file, so it was skipped: ${kit.logo}`);
-    } else {
-      try {
-        assets.logo = await plugin.store.readAsset(kitId, kit.logo);
-        assets.logoType = type;
-      } catch {
-        notes.push(`Logo file not found, so it was skipped: ${kit.logo}`);
+
+  // TRD §6.10, step 1: every kit file the stamp would use is checked here, before any stamp work. Each
+  // problem is kept (the dialog stops on it) and keeps the note of 0.2.1, so "Stamp without them" reports
+  // exactly what 0.2.1 reported. `kitFileNotes` is the part of `notes` that the problems account for.
+  const kitFileProblems: KitFileProblem[] = [];
+  const kitFileNotes: string[] = [];
+  const checked = async (key: KitFileKey, path: string): Promise<Uint8Array | undefined> => {
+    const read = await readKitFile(plugin, kitId, key, path);
+    if (read.problem) {
+      kitFileProblems.push(read.problem);
+      const note = kitFileNote(read.problem);
+      if (note) {
+        notes.push(note);
+        kitFileNotes.push(note);
       }
+    }
+    return read.bytes;
+  };
+
+  if (kit.logo !== '' && kit['logo-position'] !== 'none') {
+    const bytes = await checked('logo', kit.logo);
+    if (bytes) {
+      assets.logo = bytes;
+      assets.logoType = imageTypeOf(kit.logo) ?? 'png';
     }
   }
 
   // The watermark image replaces the text (D19), so without the file there is no watermark at all.
   if (kit.watermark && kit['watermark-image'] !== '') {
-    const path = kit['watermark-image'];
-    const ext = path.split('.').pop()?.toLowerCase() ?? '';
-    const type = ext === 'png' ? 'png' : ext === 'jpg' || ext === 'jpeg' ? 'jpg' : null;
-    if (!type) {
-      notes.push(`The watermark image is not a PNG or JPG file, so no watermark was drawn: ${path}`);
-    } else {
-      try {
-        assets.watermarkImage = await plugin.store.readAsset(kitId, path);
-        assets.watermarkImageType = type;
-      } catch {
-        notes.push(`Watermark image file not found, so no watermark was drawn: ${path}`);
-      }
+    const bytes = await checked('watermark-image', kit['watermark-image']);
+    if (bytes) {
+      assets.watermarkImage = bytes;
+      assets.watermarkImageType = imageTypeOf(kit['watermark-image']) ?? 'png';
     }
   }
 
   const format = kit['date-format'].trim() === '' ? 'YYYY-MM-DD' : kit['date-format'];
-  // Letterhead templates (ADR-0008): read like the logo. A missing file is noted here; one that needs
-  // a password, is empty or is not a PDF is skipped by the stamp, which says why in its warnings.
-  for (const [key, label] of [
-    ['letterhead', 'Letterhead'],
-    ['letterhead-first', 'First-page letterhead'],
-  ] as const) {
+  // Letterhead templates (ADR-0008): read like the logo. A template that is not there, cannot be read or
+  // is not a PDF is a problem here; one that needs a password, has an empty first page or cannot be read
+  // as a PDF is found by the stamp (step 2), which says why in its warnings.
+  for (const key of ['letterhead', 'letterhead-first'] as const) {
     const path = kit[key];
     if (path === '') continue;
     // Page 1 has no letterhead at all when `first-page-letterhead` is off, so its template is not read.
@@ -217,17 +237,10 @@ export async function prepareStamp(
       assets.letterheadFirst = assets.letterhead;
       continue;
     }
-    if (!path.toLowerCase().endsWith('.pdf')) {
-      notes.push(`${label} is not a PDF file, so it was skipped: ${path}`);
-      continue;
-    }
-    try {
-      const bytes = await plugin.store.readAsset(kitId, path);
-      if (key === 'letterhead') assets.letterhead = bytes;
-      else assets.letterheadFirst = bytes;
-    } catch {
-      notes.push(`${label} file not found, so it was skipped: ${path}`);
-    }
+    const bytes = await checked(key, path);
+    if (!bytes) continue;
+    if (key === 'letterhead') assets.letterhead = bytes;
+    else assets.letterheadFirst = bytes;
   }
 
   const ctx: StampContext = {
@@ -236,7 +249,81 @@ export async function prepareStamp(
     file: pdfBaseName,
     properties: info.properties,
   };
-  return { kit, applied: merged.applied, ignored: merged.ignored, assets, ctx, errors, readOnly: loaded.readOnly, notes };
+  return {
+    kit,
+    applied: merged.applied,
+    ignored: merged.ignored,
+    assets,
+    ctx,
+    errors,
+    readOnly: loaded.readOnly,
+    notes,
+    kitFileProblems,
+    kitFileNotes,
+  };
+}
+
+/** `png` or `jpg` for a file name that ends in .png, .jpg or .jpeg; otherwise null. */
+function imageTypeOf(path: string): 'png' | 'jpg' | null {
+  const lower = path.toLowerCase();
+  if (lower.endsWith('.png')) return 'png';
+  return lower.endsWith('.jpg') || lower.endsWith('.jpeg') ? 'jpg' : null;
+}
+
+/**
+ * Step 1 for one kit file (TRD §6.10), in this order: the file type, then "is it in the vault on this
+ * device" (`vault.adapter.exists`), then the read, then "is it empty". An empty file's bytes are still
+ * returned: the stamp skips it as 0.2.1 did.
+ */
+async function readKitFile(
+  plugin: BrandKitPlugin,
+  kitId: string,
+  key: KitFileKey,
+  path: string,
+): Promise<{ bytes?: Uint8Array; problem?: KitFileProblem }> {
+  const problem = (reason: KitFileProblem['reason']): { problem: KitFileProblem } => ({ problem: { key, path, reason } });
+  const isImage = key === 'logo' || key === 'watermark-image';
+  if (isImage ? imageTypeOf(path) === null : !path.toLowerCase().endsWith('.pdf')) return problem('wrong-type');
+  // An unsafe path is not looked up: `readAsset` refuses it below.
+  if (isSafeRelativePath(path)) {
+    let there: boolean;
+    try {
+      there = await plugin.app.vault.adapter.exists(joinPath(plugin.store.folderPath(kitId), path));
+    } catch {
+      return problem('unreadable');
+    }
+    if (!there) return problem('missing');
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = await plugin.store.readAsset(kitId, path);
+  } catch {
+    return problem('unreadable');
+  }
+  return bytes.length === 0 ? { bytes, ...problem('empty') } : { bytes };
+}
+
+/**
+ * The note that 0.2.1 showed for a kit file that was left out. An empty file had none (the stamp skips
+ * it without a word), and nothing is invented for it here: "Stamp without them" gives the 0.2.1 output.
+ */
+function kitFileNote(problem: KitFileProblem): string | null {
+  const { key, path, reason } = problem;
+  if (reason === 'empty') return null;
+  const wrongType = reason === 'wrong-type';
+  switch (key) {
+    case 'logo':
+      return wrongType ? `The logo is not a PNG or JPG file, so it was skipped: ${path}` : `Logo file not found, so it was skipped: ${path}`;
+    case 'watermark-image':
+      return wrongType
+        ? `The watermark image is not a PNG or JPG file, so no watermark was drawn: ${path}`
+        : `Watermark image file not found, so no watermark was drawn: ${path}`;
+    case 'letterhead':
+    case 'letterhead-first': {
+      const label = key === 'letterhead' ? 'Letterhead' : 'First-page letterhead';
+      return wrongType ? `${label} is not a PDF file, so it was skipped: ${path}` : `${label} file not found, so it was skipped: ${path}`;
+    }
+  }
 }
 
 /**
@@ -307,6 +394,61 @@ export function stampUnlocked(input: Uint8Array, prepared: PreparedStamp, source
   const perms = featurePermissions(source.info);
   if (!perms.stamp) return Promise.reject(new Error(MODIFY_DENIED_MESSAGE));
   return runStamp(input, { ...prepared, kit: restrictKit(prepared.kit, perms) }, { incremental: false });
+}
+
+/**
+ * What a stamp made ahead of the write found out about the kit files (TRD §6.10, step 2). `result` is null
+ * when a kit file problem stops the stamp: the dialog and the quick stamp then write nothing.
+ */
+export interface CheckedStamp {
+  result: StampResult | null;
+  /** The problems that stop the stamp; empty when `result` is set. */
+  problems: KitFileProblem[];
+  /** The stamp as it was made: `prepared`, or a copy without the logo that could not be embedded (only when `accept` is true). */
+  prepared: PreparedStamp;
+}
+
+/**
+ * Sorts a stamp result by the kit files it could not use: the `watermark-image` and `letterhead` warnings
+ * name them. `accept` is the dialog's "Stamp without them" (a computer only): the problems are let through,
+ * and the result is the 0.2.1 one, with its warnings.
+ */
+export function checkStamped(result: StampResult, prepared: PreparedStamp, accept: boolean): CheckedStamp {
+  const problems = accept ? [] : [...prepared.kitFileProblems, ...kitFileProblemsFromWarnings(result.warnings)];
+  return { result: problems.length > 0 ? null : result, problems, prepared };
+}
+
+/**
+ * `stampUnlocked`, then step 2 of TRD §6.10. Without `accept`, nothing is stamped while step 1 found a
+ * problem, and a logo that cannot be embedded (`KitFileError`) or a warning that names a kit file comes back
+ * as `problems`. With `accept`, the stamp goes on without those files: a logo that cannot be embedded is left
+ * out (0.2.1 had no way past it) and a note says so. Any other error is thrown as before.
+ */
+export async function stampChecked(
+  input: Uint8Array,
+  prepared: PreparedStamp,
+  source: ProtectedSource | null,
+  accept: boolean,
+): Promise<CheckedStamp> {
+  if (!accept && prepared.kitFileProblems.length > 0) return { result: null, problems: prepared.kitFileProblems, prepared };
+  let used = prepared;
+  let result: StampResult;
+  try {
+    result = await stampUnlocked(input, used, source);
+  } catch (e) {
+    if (!(e instanceof KitFileError)) throw e;
+    if (!accept) return { result: null, problems: [e.file], prepared };
+    const assets = { ...prepared.assets };
+    delete assets.logo;
+    delete assets.logoType;
+    used = {
+      ...prepared,
+      assets,
+      notes: [...prepared.notes, `The logo could not be read as a PNG or JPG file, so it was skipped: ${e.file.path}`],
+    };
+    result = await stampUnlocked(input, used, source);
+  }
+  return checkStamped(result, used, accept);
 }
 
 /**
@@ -476,6 +618,13 @@ export async function quickStamp(plugin: BrandKitPlugin, pdf: TFile, kitId: stri
       new Notice(`This kit has errors (${prepared.errors[0]?.message ?? 'invalid'}). Open the kit editor to fix them.`);
       return;
     }
+    // D40 (TRD §6.10): a kit file that is missing or unusable stops the stamp on every platform. Nothing is
+    // written; the dialog says which file and offers Retry and Edit kit….
+    if (prepared.kitFileProblems.length > 0) {
+      progress.hide();
+      plugin.stampPdfFile(pdf);
+      return;
+    }
     // Same overlap check as the dialog (all pages, 10 s budget). With warnings, let the user decide in the dialog.
     let scan: TextBoxScan | null = null;
     if (needsOverlapCheck(prepared, pre.pageCount)) {
@@ -489,7 +638,15 @@ export async function quickStamp(plugin: BrandKitPlugin, pdf: TFile, kitId: stri
       plugin.stampPdfFile(pdf);
       return;
     }
-    const result = await runStamp(bytes, prepared);
+    // Step 2: a logo that cannot be embedded, or a watermark image or template that the stamp could not use,
+    // also stops the stamp before the write. The dialog shows the message.
+    const checkedStamp = await stampChecked(bytes, prepared, null, false);
+    const result = checkedStamp.result;
+    if (!result) {
+      progress.hide();
+      plugin.stampPdfFile(pdf);
+      return;
+    }
     const typed = sanitizeName(`${pdf.basename}${plugin.settings.outputSuffix}`);
     const base = typed === '' ? `${pdf.basename}${plugin.settings.outputSuffix}`.trim() : typed;
     const out = await uniquePath(plugin.app, pdf.parent?.path ?? '', base, '.pdf');

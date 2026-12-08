@@ -3,6 +3,7 @@
 // Node built-ins or Electron.
 
 import type { EncryptionInfo } from './encryption';
+import type { KitFileProblem } from './kit-files';
 
 /** Current kit schema version written to `brand-kit-schema`. */
 export const KIT_SCHEMA_VERSION = 2;
@@ -151,6 +152,8 @@ export interface StampWarning {
   page?: number; // 1-based
   /** Pages a grouped warning covers (the overlap check: one warning per band), ascending, 1-based. */
   pages?: number[];
+  /** Set on the `watermark-image` and `letterhead` warnings: the kit file the stamp could not use (TRD §6.10). */
+  file?: KitFileProblem;
 }
 
 /** Options of one `stampPdf` call. */

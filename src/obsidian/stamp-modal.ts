@@ -1,4 +1,4 @@
-import { debounce, Modal, Notice, Setting, TFile } from 'obsidian';
+import { debounce, Modal, Notice, Platform, Setting, TFile } from 'obsidian';
 import type { ButtonComponent, ToggleComponent } from 'obsidian';
 import {
   NEW_OPEN_PASSWORD_PROMPT,
@@ -12,6 +12,7 @@ import {
   ignoredPropertiesLine,
   copyProtection,
   keepsProtection,
+  kitFilesMessage,
   overwriteRule,
   preflight,
   protectionRow,
@@ -21,7 +22,7 @@ import {
   startStage,
   unlockPdf,
 } from '../core';
-import type { CopyProtection, PasswordStage, PreflightResult, StampResult, StampWarning } from '../core';
+import type { CopyProtection, KitFileProblem, PasswordStage, PreflightResult, StampResult, StampWarning } from '../core';
 import type { KitSummary } from '../ports/kit-store';
 import type BrandKitPlugin from './main';
 import { trackModal, untrackModal } from './modal-registry';
@@ -34,6 +35,7 @@ import {
   OutputError,
   PROGRESS_NOTICE_BYTES,
   announceResult,
+  checkStamped,
   confirmLargeOnMobile,
   defaultOutputName,
   isSignedPdf,
@@ -48,11 +50,11 @@ import {
   readTextBoxes,
   signedWarningText,
   scanNote,
-  stampUnlocked,
+  stampChecked,
   withShrink,
   writeNewOutput,
 } from './stamp-service';
-import type { PreparedStamp, ProtectedSource } from './stamp-service';
+import type { CheckedStamp, PreparedStamp, ProtectedSource } from './stamp-service';
 import { baseNameOf, errorMessage, isVaultFile, sanitizeName, uniquePath } from './vault-utils';
 
 export type StampSource =
@@ -114,6 +116,8 @@ export class StampModal extends Modal {
   private shrinkToggle: ToggleComponent | null = null;
   /** True while refresh() sets the toggle: Obsidian's setValue fires onChange, which must not count as a user choice. */
   private syncingShrink = false;
+  /** The user pressed "Stamp without them" (a computer only, TRD §6.10): the kit files that are missing or unusable are let through for this kit. */
+  private acceptKitFiles = false;
 
   private stepEl!: HTMLElement;
   private sourceEl!: HTMLElement;
@@ -439,6 +443,7 @@ export class StampModal extends Modal {
       dd.onChange((value) => {
         this.kitId = value;
         this.missingBrand = null;
+        this.acceptKitFiles = false; // the files of another kit are not accepted by the answer for this one
         this.shrinkChoice = null; // a new kit brings its own default
         this.gen++; // a refresh still running for the old kit must not touch the form
         this.coverEl.addClass('pdf-brand-kit-hidden'); // the old kit's cover line must not stay during the debounce
@@ -617,7 +622,11 @@ export class StampModal extends Modal {
     const ignoredLine = ignoredPropertiesLine(prepared.ignored);
     this.ignoredEl.setText(ignoredLine ?? '');
     this.ignoredEl.toggleClass('pdf-brand-kit-hidden', ignoredLine === null);
-    for (const note of prepared.notes) this.addWarning(note, false);
+    // While a kit file problem stops the stamp (D40), its message says what the notes of those files would say.
+    const stopped = !this.acceptKitFiles && prepared.kitFileProblems.length > 0;
+    for (const note of prepared.notes) {
+      if (!stopped || !prepared.kitFileNotes.includes(note)) this.addWarning(note, false);
+    }
     if (cover.note) this.addWarning(cover.note, false);
 
     if (prepared.errors.length > 0) {
@@ -634,6 +643,14 @@ export class StampModal extends Modal {
     if (prepared.readOnly) {
       this.addWarning('This kit was made with a newer version of the plugin. Results may differ.', false);
     }
+    // TRD §6.10, step 1: a kit file that is missing or unusable stops everything: no overlap check, no
+    // pre-stamp, no preview, and Stamp stays off until Retry finds the files usable.
+    if (stopped) {
+      this.preview.reset();
+      this.statusEl.addClass('pdf-brand-kit-hidden');
+      this.showKitFilesMessage(prepared.kitFileProblems);
+      return;
+    }
 
     // Overlap check on the INPUT, so it also works when the preview is skipped. The kit is loaded
     // fresh from kit.md on every refresh (prepareStamp); only the input's text boxes are cached.
@@ -649,10 +666,10 @@ export class StampModal extends Modal {
       return;
     }
 
-    let result: StampResult;
+    let checkedStamp: CheckedStamp;
     try {
       // The preview reads this unprotected stamp of the unlocked bytes: pdf.js never gets a password.
-      result = await stampUnlocked(bytes, prepared, source);
+      checkedStamp = await stampChecked(bytes, prepared, source, this.acceptKitFiles);
     } catch (e) {
       if (stale()) return;
       this.preview.reset();
@@ -660,6 +677,17 @@ export class StampModal extends Modal {
       return;
     }
     if (stale()) return;
+    // TRD §6.10, step 2: the stamp found a kit file it cannot use. The result is dropped; nothing is written.
+    const result = checkedStamp.result;
+    if (!result) {
+      this.preview.reset();
+      this.showKitFilesMessage(checkedStamp.problems);
+      return;
+    }
+    // "Stamp without them" and a logo that cannot be embedded: the stamp left the logo out and added a note.
+    for (const note of checkedStamp.prepared.notes.slice(prepared.notes.length)) this.addWarning(note, false);
+    prepared = checkedStamp.prepared;
+    this.prepared = prepared;
     this.stamped = result;
     for (const w of result.warnings) {
       if (w.code === 'band-fit') this.addOverlapWarning(w); // grouped: clickable page numbers
@@ -758,6 +786,30 @@ export class StampModal extends Modal {
     line.appendText(split.suffix);
   }
 
+  /**
+   * The kit files message of APP-FLOW §2.7 (Flow 13) in the Warnings area, as an error, with Retry and Edit kit…,
+   * and "Stamp without them" on a computer only (D40). Stamp stays off: Retry reads `kit.md` and the files again.
+   */
+  private showKitFilesMessage(problems: readonly KitFileProblem[]): void {
+    this.setStampEnabled(false);
+    const box = this.warningsEl.createDiv({ attr: { role: 'alert' } });
+    for (const line of kitFilesMessage(problems)) box.createDiv({ text: line, cls: 'pdf-brand-kit-error' });
+    const row = box.createDiv();
+    row.createEl('button', { text: 'Retry' }).addEventListener('click', () => void this.refresh());
+    const id = this.kitId;
+    row.createEl('button', { text: 'Edit kit…' }).addEventListener('click', () => {
+      this.close();
+      if (id) this.plugin.openKitEditor(id);
+    });
+    if (!Platform.isMobileApp) {
+      row.createEl('button', { text: 'Stamp without them' }).addEventListener('click', () => {
+        this.acceptKitFiles = true;
+        void this.refresh();
+      });
+    }
+    box.scrollIntoView({ block: 'nearest' });
+  }
+
   private addWarning(text: string, isError: boolean): void {
     this.warningsEl.createDiv({
       text,
@@ -775,12 +827,27 @@ export class StampModal extends Modal {
 
     let out: TFile | null = null;
     let warnings: string[] = [];
+    let notes = prepared.notes;
     const source = this.protectedSource;
     const keep = this.keepProtection;
     let protection: CopyProtection = 'none';
     let stage: 'stamp' | 'write' = 'stamp';
     try {
-      const result = this.stamped ?? (await stampUnlocked(bytes, prepared, source));
+      // TRD §6.10: a kit file problem stops the stamp here too, before anything is written. The problem can
+      // show only now (above the preview limit, where nothing was stamped ahead), or the dialog's result can
+      // carry a warning that names a kit file. Stamp stays off until Retry.
+      const accept = this.acceptKitFiles;
+      const checkedStamp = this.stamped
+        ? checkStamped(this.stamped, prepared, accept)
+        : await stampChecked(bytes, prepared, source, accept);
+      const result = checkedStamp.result;
+      if (!result) {
+        this.stamped = null;
+        this.busy = false;
+        this.showKitFilesMessage(checkedStamp.problems);
+        return;
+      }
+      notes = checkedStamp.prepared.notes;
       // Stamped bytes, keep protection?, protectPdf, then the write. A ProtectPdfError leaves nothing written.
       let outBytes = result.bytes;
       if (source) {
@@ -796,7 +863,7 @@ export class StampModal extends Modal {
         const path = await uniquePath(this.app, folder, this.outputBaseName(), '.pdf');
         out = await writeNewOutput(this.plugin, path, outBytes);
       }
-      warnings = [...prepared.notes, ...result.warnings.map((w) => w.message)];
+      warnings = [...notes, ...result.warnings.map((w) => w.message)];
     } catch (e) {
       // OutputError messages already say what happened to the original. A ProtectPdfError carries its
       // own fixed message (no password, no library text). Other failures happen before anything is

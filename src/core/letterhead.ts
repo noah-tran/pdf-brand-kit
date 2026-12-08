@@ -437,8 +437,10 @@ export function sizeWarning(pages: readonly number[], fit: LetterheadFit): Stamp
 
 /** The warning for a template that was skipped, naming the reason. `first`: it is the first-page template alone. */
 export function skippedWarning(path: string, failed: LetterheadInfo, first: boolean): StampWarning {
+  const reason = letterheadErrorText(failed);
   return {
     code: 'letterhead',
-    message: `The ${first ? 'first-page letterhead' : 'letterhead'} was skipped because ${letterheadErrorText(failed)}: ${path}`,
+    message: `The ${first ? 'first-page letterhead' : 'letterhead'} was skipped because ${reason}: ${path}`,
+    file: { key: first ? 'letterhead-first' : 'letterhead', path, reason: 'not-decodable', detail: reason },
   };
 }

@@ -21,6 +21,7 @@ import { inspectEncryption, lostEncryption, unsupportedEncryptionInfo } from './
 import { MM, slotX, toUser, toUserAngle } from './layout';
 import { FONT_NAMES } from './fonts';
 import { sniffImage } from './image';
+import { KitFileError } from './kit-files';
 import {
   drawLetterheadOver,
   drawLetterheadUnder,
@@ -244,7 +245,11 @@ export async function stampPdf(
     try {
       logo = type === 'jpg' ? await doc.embedJpg(assets.logo) : await doc.embedPng(assets.logo);
     } catch (e) {
-      throw new Error(`The logo could not be read as a PNG or JPG image: ${errorMessage(e)}`, { cause: e });
+      throw new KitFileError(
+        `The logo could not be read as a PNG or JPG image: ${errorMessage(e)}`,
+        { key: 'logo', path: kit.logo, reason: 'not-decodable' },
+        { cause: e },
+      );
     }
   }
   // Width of a string as drawText writes it: one plain Tj, so no kerning pairs. The font's

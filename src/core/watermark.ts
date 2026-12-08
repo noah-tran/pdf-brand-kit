@@ -38,6 +38,7 @@ export async function embedWatermarkImage(
     warnings.push({
       code: 'watermark-image',
       message: `The watermark image could not be read as a PNG or JPG file, so no watermark was drawn: ${kit['watermark-image']}`,
+      file: { key: 'watermark-image', path: kit['watermark-image'], reason: 'not-decodable' },
     });
     return null;
   }

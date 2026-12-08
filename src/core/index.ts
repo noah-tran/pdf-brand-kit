@@ -239,6 +239,14 @@ export {
 } from './mobile-limits';
 export type { MobileRefusal } from './mobile-limits';
 
+// kit-files.ts (TRD §6.10): a kit file that is missing or cannot be used stops the stamp, on every platform
+//   KitFileKey, KitFileReason, KitFileProblem { key, path, reason, detail? }
+//   KitFileError: thrown by the stamp when the logo cannot be embedded (the message text is the one of 0.2.1; `file` names the problem)
+//   kitFileProblemsFromWarnings(warnings): the problems the stamp reported in its warnings (`watermark-image`, `letterhead`)
+//   kitFilesMessage(problems): the lines of the kit files message of APP-FLOW §2.7, in kit order
+export { KitFileError, kitFileProblemsFromWarnings, kitFilesMessage } from './kit-files';
+export type { KitFileKey, KitFileProblem, KitFileReason } from './kit-files';
+
 // letterhead-field.ts
 //   letterheadFieldState({ slot, path, fileFound, info }): { kind: 'empty' | 'reading' | 'ok' | 'error'; text }   (what a picker in the kit editor shows)
 //   formatLetterheadInfo(info): string   ("A4 portrait (210 × 297 mm), 1 page"); formatPageSize(widthPt, heightPt): string
