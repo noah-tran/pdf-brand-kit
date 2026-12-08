@@ -181,15 +181,25 @@ async function drawPage(
   canvas.setCssProps({
     '--pdf-brand-kit-preview-width': `${Math.round((viewport.width / ratio) * shrink)}px`,
   });
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('Canvas is not available');
-  const task = page.render({ canvasContext: context, viewport });
-  onTask(task);
-  await withinPdfTimeout(task.promise, () => task.cancel?.());
-  if (isStale()) return;
-  releaseCanvases(host); // the canvas this one replaces gives its bitmap back now (TRD §6.3)
-  host.empty();
-  host.appendChild(canvas);
+  let attached = false;
+  try {
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Canvas is not available');
+    const task = page.render({ canvasContext: context, viewport });
+    onTask(task);
+    await withinPdfTimeout(task.promise, () => task.cancel?.());
+    if (isStale()) return;
+    releaseCanvases(host); // the canvas this one replaces gives its bitmap back now (TRD §6.3)
+    host.empty();
+    host.appendChild(canvas);
+    attached = true;
+  } finally {
+    // A render that was superseded or failed never shows its canvas: it gives its bitmap back too (TRD §6.3).
+    if (!attached) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
 }
 
 /**

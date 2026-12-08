@@ -766,7 +766,6 @@ export class StampModal extends Modal {
     } catch (e) {
       if (stale()) return;
       this.preview.reset();
-      this.stopScan(false); // Stamp stays off, so a check that is still running has no use
       this.addWarning(`Could not stamp this PDF: ${errorMessage(e)}`, true);
       return;
     }

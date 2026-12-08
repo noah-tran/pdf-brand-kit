@@ -14,7 +14,7 @@ const state = vi.hoisted(() => ({
   opened: 0,
   /** Loading tasks destroyed (every call counts). */
   destroyed: 0,
-  renders: [] as { page: number; cancelled: boolean; finish: () => void }[],
+  renders: [] as { page: number; cancelled: boolean; finish: () => void; fail: (message: string) => void }[],
   numPages: 3,
   failOpen: false,
   /** Never finishes opening. */
@@ -44,7 +44,7 @@ function fakeDocument() {
                 finish = resolve;
                 reject = rej;
               });
-              const entry = { page: pageNumber, cancelled: false, finish };
+              const entry = { page: pageNumber, cancelled: false, finish, fail: (message: string) => reject(new Error(message)) };
               state.renders.push(entry);
               return {
                 promise,
@@ -103,6 +103,9 @@ function fakeHost() {
   return host as unknown as HTMLElement & { children: unknown[] };
 }
 
+/** Every canvas that createEl('canvas') made in the current test, in order. */
+const made: { width: number; height: number }[] = [];
+
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /** A promise to release by hand. */
@@ -125,12 +128,12 @@ beforeEach(() => {
   state.loadGate = null;
   state.openGate = null;
   vi.stubGlobal('window', globalThis);
-  vi.stubGlobal('createEl', () => ({
-    width: 0,
-    height: 0,
-    setCssProps: () => undefined,
-    getContext: () => ({}),
-  }));
+  made.length = 0;
+  vi.stubGlobal('createEl', () => {
+    const canvas = { width: 0, height: 0, setCssProps: () => undefined, getContext: () => ({}) };
+    made.push(canvas);
+    return canvas;
+  });
 });
 
 afterEach(() => {
@@ -203,6 +206,49 @@ describe('PreviewDocument', () => {
     doc.destroy();
   });
 
+  it('the canvas of a superseded or stale render is given back too: width and height 0 (TRD §6.3)', async () => {
+    const doc = await openPreviewDocument(new Uint8Array([1]));
+    const host = fakeHost();
+    const old = doc.render(0, host);
+    await flush();
+    const newer = doc.render(1, host);
+    await flush();
+    expect(made).toHaveLength(2);
+    state.renders[0]!.finish(); // too late: the newer render has replaced it
+    await old;
+    expect(made[0]!.width).toBe(0);
+    expect(made[0]!.height).toBe(0);
+    expect(made[1]!.width).toBeGreaterThan(0); // the newer one is still drawing
+    state.renders[1]!.finish();
+    await newer;
+    expect(host.children).toEqual([made[1]]);
+
+    let stale = false;
+    const third = doc.render(2, host, () => stale);
+    await flush();
+    stale = true;
+    state.renders[2]!.finish();
+    await third;
+    expect(made[2]!.width).toBe(0);
+    expect(made[2]!.height).toBe(0);
+    doc.destroy();
+  });
+
+  it('the canvas of a render that failed is given back: width and height 0', async () => {
+    const doc = await openPreviewDocument(new Uint8Array([1]));
+    const host = fakeHost();
+    const pending = doc.render(0, host);
+    const rejected = expect(pending).rejects.toThrow('render failed');
+    await flush();
+    expect(made).toHaveLength(1);
+    expect(made[0]!.width).toBeGreaterThan(0);
+    state.renders[0]!.fail('render failed');
+    await rejected;
+    expect(made[0]!.width).toBe(0);
+    expect(made[0]!.height).toBe(0);
+    expect(host.children).toHaveLength(0);
+    doc.destroy();
+  });
   it('a render superseded by a newer one is cancelled and never draws', async () => {
     const doc = await openPreviewDocument(new Uint8Array([1]));
     const host = fakeHost();

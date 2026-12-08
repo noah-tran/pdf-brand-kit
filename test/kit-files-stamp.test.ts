@@ -1,7 +1,7 @@
 // Missing or unusable kit files, the Obsidian side (task 12.13, TRD §6.10, APP-FLOW Flow 13, D40): `prepareStamp`
 // (step 1), `stampChecked` (step 2), the quick stamp, and the real stamp dialog driven through a fake DOM.
-// The real VaultKitStore, prepareStamp, quickStamp and StampModal run against an in-memory vault; `obsidian`,
-// the preview and the pickers are fakes. The live dialog is checked by hand (TESTING-GUIDE W3, M17).
+// The real VaultKitStore, prepareStamp, quickStamp and StampModal run against an in-memory vault; `obsidian`
+// and the preview are fakes. The live dialog is checked by hand (TESTING-GUIDE W3, M17).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MOBILE_CHECK_MAX_BYTES, kitFilesMessage } from '../src/core';
 import type { Kit, KitFileKey } from '../src/core';
@@ -21,7 +21,6 @@ const state = vi.hoisted(
 const probes = vi.hoisted(() => ({ previewShown: 0, scans: 0, previewMax: 10 * 1024 * 1024, pdfJs: true }));
 
 vi.mock('obsidian', async () => (await import('./helpers/obsidian-dom')).makeObsidianMock(state));
-vi.mock('../src/obsidian/pickers', () => ({ confirm: () => Promise.resolve(true) }));
 vi.mock('../src/obsidian/pdf-preview', () => ({
   get PREVIEW_MAX_BYTES() {
     return probes.previewMax;

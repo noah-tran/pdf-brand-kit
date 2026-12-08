@@ -36,10 +36,20 @@ const probes = vi.hoisted(() => ({
   active: 0,
   maxActive: 0,
   calls: [] as unknown[],
+  /** The core's `stampPdf` fails with this message (a failure that is not a kit file problem). */
+  stampFails: null as string | null,
 }));
 const scanCalls = () => probes.calls as ScanCall[];
 
 vi.mock('obsidian', async () => (await import('./helpers/obsidian-dom')).makeObsidianMock(state));
+vi.mock('../src/core', async (original) => {
+  const core = await original<typeof import('../src/core')>();
+  return {
+    ...core,
+    stampPdf: (...args: Parameters<typeof core.stampPdf>) =>
+      probes.stampFails === null ? core.stampPdf(...args) : Promise.reject(new Error(probes.stampFails)),
+  };
+});
 vi.mock('../src/obsidian/pdf-preview', () => ({
   PREVIEW_MAX_BYTES: 10 * 1024 * 1024,
   pdfJsAvailable: () => Promise.resolve(true),
@@ -150,6 +160,7 @@ beforeEach(() => {
   probes.active = 0;
   probes.maxActive = 0;
   probes.calls = [];
+  probes.stampFails = null;
 });
 
 describe('the listener', () => {
@@ -470,7 +481,7 @@ describe('after onClose no field of the dialog holds a byte array', () => {
     expect(probes.previewDisposed).toBe(1);
   });
 
-  it('after a dialog that was refused for its size, on desktop too (no byte array was ever read)', async () => {
+  it('after a dialog that is closed without a stamp, on desktop too (no byte array is held)', async () => {
     desktop();
     const v = makeVault();
     v.addKit();
@@ -514,6 +525,26 @@ describe('a kit file problem found by the stamp while the overlap check runs (re
     await vi.waitFor(() => expect(d.stampButton().disabled).toBe(false));
     expect(d.lines()).not.toContain(HEAD);
     expect(probes.maxActive).toBe(1);
+  });
+});
+
+describe('a stamp error that is not a kit file problem (a computer, as in 0.2.1; review note N1 of 12.5)', () => {
+  it('keeps the overlap check running, with its progress line, and shows the error', async () => {
+    desktop();
+    probes.stampFails = 'boom';
+    const v = makeVault();
+    v.addKit();
+    const d = await open(v);
+    await vi.waitFor(() => expect(d.lines()).toContain('Could not stamp this PDF: boom'));
+    expect(probes.scans).toBe(1);
+    await later(60); // several polls of the fake check: a check that was stopped would have ended by now
+    expect(scanCalls()[0]!.ended).toBe(false);
+    expect(scanCalls()[0]!.abandoned).toBe(false);
+    expect(d.status().hasClass('pdf-brand-kit-hidden')).toBe(false);
+    expect(d.status().allText()).toContain('Checking pages for overlap…');
+    expect(d.stampButton().disabled).toBe(true);
+    scanCalls()[0]!.finish();
+    await vi.waitFor(() => expect(d.status().allText()).toEqual([]));
   });
 });
 

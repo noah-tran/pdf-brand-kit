@@ -24,9 +24,21 @@ const probes = vi.hoisted(() => ({
   pdfJs: true,
   /** When set, the overlap check does not finish until it is released. */
   scanGate: null as Promise<null> | null,
+  /** Calls of the core's stampPdf: the pre-stamp of the dialog (and the stamp itself). */
+  stamps: 0,
 }));
 
 vi.mock('obsidian', async () => (await import('./helpers/obsidian-dom')).makeObsidianMock(state));
+vi.mock('../src/core', async (original) => {
+  const core = await original<typeof import('../src/core')>();
+  return {
+    ...core,
+    stampPdf: (...args: Parameters<typeof core.stampPdf>) => {
+      probes.stamps++;
+      return core.stampPdf(...args);
+    },
+  };
+});
 vi.mock('../src/obsidian/pdf-preview', () => ({
   PREVIEW_MAX_BYTES: 10 * 1024 * 1024,
   extractTextBoxes: () => {
@@ -88,8 +100,6 @@ async function open(v: Vault, bytes?: Uint8Array) {
   return { modal, pdf, content, lines, stampButton, statusHidden };
 }
 
-const later = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 function desktop() {
   state.platform.isDesktopApp = true;
   state.platform.isMobile = false;
@@ -107,6 +117,7 @@ beforeEach(() => {
   probes.asked = 0;
   probes.pdfJs = true;
   probes.scanGate = null;
+  probes.stamps = 0;
 });
 
 describe('above the check limit', () => {
@@ -228,12 +239,14 @@ describe('up to the check limit: one pdf.js document at a time', () => {
     v.addKit();
     const d = await open(v);
     await vi.waitFor(() => expect(probes.scans).toBe(1));
-    await later(300); // a pre-stamp of two pages takes a few milliseconds: it would be done by now
+    // The check is open, so the pre-stamp has not been called: no pdf.js document is open beside the check's.
+    expect(probes.stamps).toBe(0);
     expect(probes.previewShown).toBe(0);
     expect(d.stampButton().disabled).toBe(true);
     expect(d.lines()).toEqual([]);
     scan.open();
     await vi.waitFor(() => expect(d.stampButton().disabled).toBe(false));
+    expect(probes.stamps).toBe(1); // the pre-stamp ran once the check had ended
     expect(probes.previewShown).toBe(1);
     expect(probes.scans).toBe(1);
   });
