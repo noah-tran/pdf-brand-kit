@@ -222,6 +222,23 @@ export type {
 export { LETTERHEAD_ERROR_TEXT, inspectLetterhead, letterheadErrorText } from './letterhead';
 export type { LetterheadError, LetterheadInfo } from './letterhead';
 
+// mobile-limits.ts (TRD §6.2): the device limits of phones and tablets; the numbers are one set of named constants (provisional until task 12.1)
+//   MOBILE_MAX_BYTES, MOBILE_MAX_PAGES, MOBILE_CHECK_MAX_BYTES
+//   mobileRefusal(sizeBytes, pageCount?): MobileRefusal | null   (size first; a PDF exactly at a limit is allowed)
+//   mobileRefusalMessage(refusal): the texts of APP-FLOW §2.7
+//   mobileRunsChecks(sizeBytes): preview and overlap check run; checksSkippedNote(); PDFJS_UNAVAILABLE_NOTE
+export {
+  MOBILE_CHECK_MAX_BYTES,
+  MOBILE_MAX_BYTES,
+  MOBILE_MAX_PAGES,
+  PDFJS_UNAVAILABLE_NOTE,
+  checksSkippedNote,
+  mobileRefusal,
+  mobileRefusalMessage,
+  mobileRunsChecks,
+} from './mobile-limits';
+export type { MobileRefusal } from './mobile-limits';
+
 // letterhead-field.ts
 //   letterheadFieldState({ slot, path, fileFound, info }): { kind: 'empty' | 'reading' | 'ok' | 'error'; text }   (what a picker in the kit editor shows)
 //   formatLetterheadInfo(info): string   ("A4 portrait (210 × 297 mm), 1 page"); formatPageSize(widthPt, heightPt): string
