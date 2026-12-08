@@ -15,6 +15,8 @@ import {
   kitFileProblemsFromWarnings,
   keepsProtection,
   kitDrawsBands,
+  mobileRefusal,
+  mobileRefusalMessage,
   outputProtectionFor,
   preflight,
   protectFailureMessage,
@@ -45,7 +47,6 @@ import type BrandKitPlugin from './main';
 import { getNoteInfo } from './note-context';
 import { extractTextBoxes } from './pdf-preview';
 import type { ExtractOptions, TextBoxScan } from './pdf-preview';
-import { confirm } from './pickers';
 import type { NoteInfo } from './note-context';
 import {
   errorMessage,
@@ -62,9 +63,6 @@ import {
 /** Files above this size show a "Stamping…" notice. */
 export const PROGRESS_NOTICE_BYTES = 5 * 1024 * 1024;
 
-/** On mobile, files above this size get a warning before any work starts. */
-export const MOBILE_WARN_BYTES = 50 * 1024 * 1024;
-
 /**
  * A failure while writing the output. The message already says what happened to the
  * original file, so callers show it as is.
@@ -77,18 +75,24 @@ export class OutputError extends Error {
 }
 
 /**
- * On mobile, asks before working on a PDF above 50 MB (it can run out of memory).
- * Resolves to true when it is fine to go on.
+ * On a phone or tablet only (TRD §6.3): the refusal text for a file that is over the size limit, or null.
+ * It looks at the size the vault reports (`TFile.stat.size`), so it runs before the file is read.
  */
-export async function confirmLargeOnMobile(plugin: BrandKitPlugin, sizeBytes: number): Promise<boolean> {
-  if (!Platform.isMobile || sizeBytes <= MOBILE_WARN_BYTES) return true;
-  const mb = Math.round(sizeBytes / (1024 * 1024));
-  return confirm(
-    plugin.app,
-    'Large PDF',
-    `This PDF is ${mb} MB. Stamping a file this large on a phone or tablet can be slow or run out of memory. Continue?`,
-    'Continue',
-  );
+export function mobileSizeRefusal(sizeBytes: number): string | null {
+  if (!Platform.isMobileApp) return null;
+  const refusal = mobileRefusal(sizeBytes);
+  return refusal ? mobileRefusalMessage(refusal) : null;
+}
+
+/**
+ * On a phone or tablet only (TRD §6.3): the refusal text for a PDF that is over the size limit or has too
+ * many pages, or null. Used once the file is read and `preflight` has counted the pages. `sizeBytes` 0 checks
+ * the pages alone (the unlocked copy of a protected PDF: its size is not the size of the file in the vault).
+ */
+export function mobileLimitRefusal(sizeBytes: number, pageCount: number): string | null {
+  if (!Platform.isMobileApp) return null;
+  const refusal = mobileRefusal(sizeBytes, pageCount);
+  return refusal ? mobileRefusalMessage(refusal) : null;
 }
 
 export interface PreparedStamp {
@@ -595,7 +599,12 @@ export async function quickStamp(plugin: BrandKitPlugin, pdf: TFile, kitId: stri
     new Notice('This PDF is outside the vault, so it cannot be stamped here.');
     return;
   }
-  if (!(await confirmLargeOnMobile(plugin, pdf.stat.size))) return;
+  // The quick stamp is for computers (D38); this keeps it from reading a PDF that a phone or tablet would refuse.
+  const tooLarge = mobileSizeRefusal(pdf.stat.size);
+  if (tooLarge) {
+    new Notice(tooLarge);
+    return;
+  }
   const progress = new Notice('Stamping…', 0);
   try {
     const bytes = await readPdf(plugin.app, pdf);

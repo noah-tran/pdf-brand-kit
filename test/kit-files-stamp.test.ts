@@ -3,10 +3,8 @@
 // The real VaultKitStore, prepareStamp, quickStamp and StampModal run against an in-memory vault; `obsidian`,
 // the preview and the pickers are fakes. The live dialog is checked by hand (TESTING-GUIDE W3, M17).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { App, TFile } from 'obsidian';
-import { DEFAULT_KIT, kitFilesMessage, serializeKit } from '../src/core';
+import { kitFilesMessage } from '../src/core';
 import type { Kit, KitFileKey } from '../src/core';
-import type BrandKitPlugin from '../src/obsidian/main';
 import { A4, makeEncryptedPdf, makePdf } from './helpers/fixtures';
 import { makeTemplate } from './helpers/letterhead-fixtures';
 import { noticeTexts } from './helpers/obsidian-dom';
@@ -45,112 +43,15 @@ vi.mock('../src/obsidian/stamp-preview', () => ({
   },
 }));
 
-const obsidian = await import('obsidian');
-const { VaultKitStore } = await import('../src/obsidian/vault-kit-store');
+const { makeVault } = await import('./helpers/stamp-vault');
 const { StampModal } = await import('../src/obsidian/stamp-modal');
 const { checkStamped, prepareStamp, quickStamp, stampChecked } = await import('../src/obsidian/stamp-service');
+type Vault = ReturnType<typeof makeVault>;
 
-const enc = new TextEncoder();
-const dec = new TextDecoder();
 const HEAD = 'Some files this kit uses are missing or cannot be used, so nothing can be stamped yet:';
 const TAIL = 'If the vault is still syncing, wait and press Retry. Otherwise, press Edit kit… to fix the kit.';
 const LOGO_KIT: Partial<Kit> = { logo: 'assets/logo.png', 'logo-position': 'header-left' };
 const noInfo = { note: null, title: null, properties: {} };
-
-/** An in-memory vault with just what the kit store, the stamp service and the stamp dialog use. */
-function makeVault() {
-  const files = new Map<string, TFile>();
-  const data = new Map<string, Uint8Array>();
-  const folders = new Map<string, { path: string; children: unknown[] }>();
-  const writes: string[] = [];
-  /** Paths whose read fails although the file is there. */
-  const unreadable = new Set<string>();
-  const parentOf = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('/')));
-  const addFolder = (path: string): void => {
-    if (path === '' || folders.has(path)) return;
-    const folder = Object.assign(Object.create(obsidian.TFolder.prototype) as object, {
-      path,
-      name: path.slice(path.lastIndexOf('/') + 1),
-      children: [] as unknown[],
-    });
-    folders.set(path, folder);
-    addFolder(parentOf(path));
-    folders.get(parentOf(path))?.children.push(folder);
-  };
-  const put = (path: string, bytes: Uint8Array): TFile => {
-    let f = files.get(path);
-    if (!f) {
-      const name = path.slice(path.lastIndexOf('/') + 1);
-      f = Object.assign(Object.create(obsidian.TFile.prototype) as TFile, {
-        path,
-        name,
-        basename: name.replace(/\.[^.]+$/, ''),
-        extension: name.slice(name.lastIndexOf('.') + 1),
-        stat: { size: bytes.length },
-        parent: null,
-      });
-      files.set(path, f);
-      addFolder(parentOf(path));
-      folders.get(parentOf(path))?.children.push(f);
-      (f as unknown as { parent: unknown }).parent = folders.get(parentOf(path)) ?? null;
-    }
-    (f as unknown as { stat: { size: number } }).stat.size = bytes.length;
-    data.set(path, bytes);
-    return f;
-  };
-  const toBuffer = (b: Uint8Array): ArrayBuffer => b.slice().buffer;
-  const bytesOf = (f: TFile): Uint8Array => data.get(f.path) ?? new Uint8Array();
-  const app = {
-    vault: {
-      getAbstractFileByPath: (p: string) => files.get(p) ?? folders.get(p) ?? null,
-      getFiles: () => [...files.values()],
-      read: (f: TFile) => Promise.resolve(dec.decode(bytesOf(f))),
-      cachedRead: (f: TFile) => Promise.resolve(dec.decode(bytesOf(f))),
-      readBinary: (f: TFile) => Promise.resolve(toBuffer(bytesOf(f))),
-      createBinary: (p: string, b: ArrayBuffer) => {
-        writes.push(p);
-        return Promise.resolve(put(p, new Uint8Array(b)));
-      },
-      adapter: {
-        exists: (p: string) => Promise.resolve(files.has(p) || folders.has(p)),
-        readBinary: (p: string) => {
-          const bytes = data.get(p);
-          if (!bytes || unreadable.has(p)) return Promise.reject(new Error('read failed'));
-          return Promise.resolve(toBuffer(bytes));
-        },
-      },
-    },
-    metadataCache: { getFileCache: () => null },
-    workspace: { getLeaf: () => ({ openFile: () => Promise.resolve() }) },
-    fileManager: { trashFile: () => Promise.resolve(true) },
-  } as unknown as App;
-
-  const store = new VaultKitStore(app, () => 'Kits');
-  const stampPdfFile = vi.fn();
-  const openKitEditor = vi.fn();
-  const plugin = {
-    app,
-    store,
-    settings: { kitsRoot: 'Kits', defaultKit: 'Sample Kit', outputSuffix: ' (branded)', allowOverwrite: false, tipDismissed: true },
-    watcher: { markOwn: vi.fn(), unmarkOwn: vi.fn() },
-    stampPdfFile,
-    openKitEditor,
-    createKitFlow: vi.fn(),
-    saveSettings: vi.fn(() => Promise.resolve()),
-  } as unknown as BrandKitPlugin;
-
-  /** Adds `Kits/Sample Kit/kit.md` with the default kit and this patch, and the files (paths relative to the kit folder). */
-  const addKit = (patch: Partial<Kit> = {}, extra: Record<string, Uint8Array> = {}): void => {
-    addFolder('Kits/Sample Kit/assets');
-    addFolder('Kits/Sample Kit/blocks');
-    for (const [rel, bytes] of Object.entries(extra)) put(`Kits/Sample Kit/${rel}`, bytes);
-    const fm = serializeKit({ ...DEFAULT_KIT, name: 'Sample Kit', ...patch }, { tags: ['brand-kit'] });
-    put('Kits/Sample Kit/kit.md', enc.encode(`---\n${JSON.stringify(fm)}\n---\n\n# Sample Kit\n`));
-  };
-  const addPdf = async (): Promise<TFile> => put('Docs/sample.pdf', await makePdf([{ size: A4 }, { size: A4 }]));
-  return { app, store, plugin, stampPdfFile, openKitEditor, files, data, put, writes, unreadable, addKit, addPdf };
-}
-type Vault = ReturnType<typeof makeVault>;
 
 /** `prepareStamp` for a kit whose values are patched after they were read, as a kit.md that parseKit would not pass. */
 async function prepared(v: Vault, patch: Partial<Kit> = {}) {

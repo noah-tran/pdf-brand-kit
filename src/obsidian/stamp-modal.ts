@@ -36,9 +36,10 @@ import {
   PROGRESS_NOTICE_BYTES,
   announceResult,
   checkStamped,
-  confirmLargeOnMobile,
   defaultOutputName,
   isSignedPdf,
+  mobileLimitRefusal,
+  mobileSizeRefusal,
   needsOverlapCheck,
   overlapWarnings,
   overwriteOutput,
@@ -180,11 +181,12 @@ export class StampModal extends Modal {
   }
 
   private async init(): Promise<void> {
-    if (this.source.kind === 'vault' && !(await confirmLargeOnMobile(this.plugin, this.source.file.stat.size))) {
-      this.close();
+    // TRD §6.3, a phone or tablet: a PDF over the size limit is refused before it is read, with only Close.
+    const tooLarge = this.source.kind === 'vault' ? mobileSizeRefusal(this.source.file.stat.size) : null;
+    if (tooLarge) {
+      this.showBlocked(tooLarge);
       return;
     }
-    if (this.closed) return;
     if (this.source.kind === 'vault' && !isVaultFile(this.app, this.source.file)) {
       this.messageEl.setText('This PDF is outside the vault, so it cannot be stamped here.');
       this.messageEl.addClass('pdf-brand-kit-error');
@@ -205,8 +207,9 @@ export class StampModal extends Modal {
     }
     if (this.closed) return;
 
-    const problem = preflightMessage(this.pre);
+    const problem = preflightMessage(this.pre) ?? mobileLimitRefusal(raw.length, this.pre.pageCount);
     if (problem) {
+      // A phone or tablet refuses a PDF with too many pages here, before the password step (TRD §6.3).
       this.showBlocked(problem);
       return;
     }
@@ -392,8 +395,10 @@ export class StampModal extends Modal {
     const pre = await preflightUnlocked(unlocked, source.info);
     if (this.closed) return;
     this.pre = pre;
-    if (pre.error !== null) {
-      this.showBlocked(pre.error);
+    // A protected PDF may not give its page count before it is unlocked: the page limit is checked again here.
+    const refusal = pre.error ?? mobileLimitRefusal(0, pre.pageCount);
+    if (refusal !== null) {
+      this.showBlocked(refusal);
       return;
     }
     this.clearStep();
