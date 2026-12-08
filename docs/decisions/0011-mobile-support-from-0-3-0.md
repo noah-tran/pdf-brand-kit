@@ -2,6 +2,7 @@
 
 - **Date:** 2026-12-08
 - **Status:** Proposed. When accepted, it supersedes [ADR-0003](0003-desktop-only-first-release.md).
+- **Owner decisions:** answered on 2026-12-08, all as recommended (D33 to D41; see "Questions for the owner"). The status moves to Accepted, with the Approved-doc edits of the proposal applied, once the spike placeholders `P1` to `P5` are filled from the owner's device runs.
 
 ## Context
 
@@ -70,7 +71,7 @@ Release 0.3.0 sets `isDesktopOnly: false`. On iOS, iPadOS and Android (`Platform
 - Above `P1` or `P2`, the dialog refuses with a message and **Close** only; there is no **Continue**. This replaces the 50 MB question (`confirmLargeOnMobile`) and changes a state in the approved APP-FLOW §2.5.
 - One set of numbers covers phones and tablets. It is measured on the weakest device the owner tests, with a kit that has every feature on and about 3 MB of images:
   - **Path A:** an AES-256 protected PDF, unlocked; no preview and no overlap check; protection kept; written to a new file.
-  - **Path B:** an unprotected PDF; no preview and no overlap check; written to a new file. It sets the limits alone on a platform where path A cannot run (no `crypto.subtle`). If question 8 keeps **Overwrite original** on phones and tablets, path B uses it.
+  - **Path B:** an unprotected PDF; no preview and no overlap check; written to a new file. It sets the limits alone on a platform where path A cannot run (no `crypto.subtle`). Question 8 was answered "not offered on phones and tablets", so path B never overwrites.
   - **Path C:** path A with the overlap check and the preview, one after the other.
   - A size or page count *completes* when 3 runs of 3 finish without an app reload, each run after a fresh app start.
   - The limits must also hold while sync downloads a large batch (2.8).
@@ -79,7 +80,7 @@ Release 0.3.0 sets `isDesktopOnly: false`. On iOS, iPadOS and Android (`Platform
   - `P3` = half the largest size that completes on path C, rounded down to a whole MB, capped at 10 MB and at `P1`.
   - A PDF at both limits at once (`P1` MB with `P2` pages) must complete on all three paths. If it does not, both limits come down one step.
   - Android adds the peak memory per step (read, preflight, unlock, overlap check, pre-stamp, preview, protect, write) from `adb shell dumpsys meminfo`. The web view on iOS has no memory API, so iOS results are pass or fail.
-- If half the largest size that completes is below 10 MB, the floor cannot hold with this margin. The owner decides (question 2).
+- If half the largest size that completes is below 10 MB, the floor cannot hold with this margin. Question 2 (answered 2026-12-08) sets the rule: `P1` = 10 MB if the weakest device completes at least 15 MB; below 15 MB, that device is taken off the supported list.
 - These are device limits, not format limits. The frozen surface of ADR-0009 is unchanged, and speed and memory use are outside it, so a later release may raise or lower them. A 20 MB kit package (the ADR-0009 cap) is measured too. If its import or export fails on the weakest device, the README lists that as a known limit; the format does not change.
 
 #### 2.3 Degraded features
@@ -164,7 +165,7 @@ On a phone, the kit note may arrive before its logo, watermark image or letterhe
 
 ### 5. Numbers that wait for the spike
 
-`P1` to `P5` and the spike checks are listed in [§3 of the 0.3.0 proposal](../proposals/0.3.0-mobile.md#3-numbers-and-checks-from-the-spike). The numbers are filled in before implementation (task 12.1 there). This ADR can be accepted with the rules alone.
+`P1` to `P5` and the spike checks are listed in [§3 of the 0.3.0 proposal](../proposals/0.3.0-mobile.md#3-numbers-and-checks-from-the-spike). The numbers are filled in before implementation (task 12.1 there). The owner answered the rules on 2026-12-08; this ADR moves to Accepted once the numbers are filled in (see Status).
 
 ## Alternatives considered
 
@@ -206,14 +207,16 @@ On a phone, the kit note may arrive before its logo, watermark image or letterhe
 
 ## Questions for the owner
 
-1. **Above the limit: refuse or warn?** Recommendation: refuse, with **Close** only, for both size and pages. Trade-off: a strong tablet cannot stamp a file it could handle. In return, a weak phone never reloads halfway through a stamp after a question the user could not judge. A warning band can be added later.
-2. **The numbers.** Recommendation: approve the rule of Decision 2.2 now; the numbers follow the spike. If the weakest device cannot complete 20 MB, `P1` would fall below the 10 MB floor. Then set `P1` = 10 MB as long as that device completes at least 15 MB (a margin of 1.5). Below 15 MB, take that device off the supported list and say so in the README. Trade-off: a thinner safety margin versus fewer supported devices.
-3. **A beta first?** Recommendation: no public BRAT beta. The owner runs the release candidate in a synced vault on every test device for at least 7 days. Trade-off: more devices and users versus a release workflow change, a second channel to maintain, and few testers.
-4. **Files from outside the vault on phones and tablets in 0.3.0?** Recommendation: no, even if the spike shows that `<input type=file>` works. Revisit in 0.3.x. Trade-off: the convenience of stamping a PDF from Files or Downloads versus a new test surface: the `cancel` event, cloud files, and an unbounded read before the size check.
-5. **Offer to stamp new PDFs on phones and tablets?** Recommendation: desktop only. Trade-off: no notice on the phone versus notices for every PDF that sync brings in, reads while the app starts, and duplicate stamps from two devices.
-6. **Rollback.** Recommendation: the pause switch in a patch release. Set `isDesktopOnly` back to `true` only if the plugin cannot load on mobile at all. Trade-off: one constant and one check in the code versus a plugin that disappears from phones silently, or a faulty version that stays on them.
-7. **Kit files that are missing or cannot be used: stop on every platform?** Recommendation: yes (2.7). The dialog names each file and why, keeps **Stamp** off, and offers **Retry**, **Edit kit…** and **Cancel**; on a computer also **Stamp without them**. This changes approved desktop behavior: the lead of the letterhead and watermark messages in APP-FLOW §2.6, TRD §5.5.6 and §5.5.8, check W3 and two README paragraphs. Trade-off: one more step on a computer when a file was left out on purpose, versus a branded PDF without its letterhead or logo that looks finished. The other answers: phones and tablets only (no desktop change, but the same kit then stamps differently on a computer), or no **Stamp without them** anywhere (the strictest; a computer user must fix the kit first).
-8. **Overwrite original on phones and tablets?** Recommendation: not offered there; the stamp always writes a new file, whatever the synced setting says (2.4). Trade-off: someone who overwrites on a computer gets a new file on a phone and tidies up by hand, versus an overwrite that the system may end halfway through, two devices that overwrite one synced file, and a stamp drawn twice.
+All answered by the owner on 2026-12-08, each as recommended. The decision numbers of the [proposal](../proposals/0.3.0-mobile.md#2-decisions-for-the-owner) are D33 (accept this ADR: **yes**) and D34 to D41 for questions 1 to 8, in order.
+
+1. **Above the limit: refuse or warn? (D34)** Answered: refuse, with **Close** only, for both size and pages. Trade-off: a strong tablet cannot stamp a file it could handle. In return, a weak phone never reloads halfway through a stamp after a question the user could not judge. A warning band can be added later.
+2. **The numbers. (D35)** Answered: the rule of Decision 2.2 is approved; the numbers follow the spike. If the weakest device cannot complete 20 MB, `P1` would fall below the 10 MB floor. Then `P1` = 10 MB as long as that device completes at least 15 MB (a margin of 1.5). Below 15 MB, that device is taken off the supported list and the README says so. Trade-off: a thinner safety margin versus fewer supported devices.
+3. **A beta first? (D36)** Answered: no beta. The owner runs a release candidate on 4 devices, in a synced vault, for at least 7 days before 0.3.0 ships. Trade-off: more devices and users versus a release workflow change, a second channel to maintain, and few testers. Not chosen: an opt-in beta (the alternative from the Codex review).
+4. **Files from outside the vault on phones and tablets in 0.3.0? (D37)** Answered: no, even if the spike shows that `<input type=file>` works. Revisit in 0.3.x. Trade-off: the convenience of stamping a PDF from Files or Downloads versus a new test surface: the `cancel` event, cloud files, and an unbounded read before the size check.
+5. **Offer to stamp new PDFs on phones and tablets? (D38)** Answered: desktop only. Trade-off: no notice on the phone versus notices for every PDF that sync brings in, reads while the app starts, and duplicate stamps from two devices.
+6. **Rollback. (D39)** Answered: the pause switch in a patch release (F32). `isDesktopOnly` goes back to `true` only if the plugin cannot load on mobile at all. Trade-off: one constant and one check in the code versus a plugin that disappears from phones silently, or a faulty version that stays on them. Not chosen: a desktop-only patch (the alternative from the Codex review).
+7. **Kit files that are missing or cannot be used: stop on every platform? (D40)** Answered: yes (2.7). The stamp stops on every platform. The dialog names each file and why, keeps **Stamp** off, and offers **Retry**, **Edit kit…** and **Cancel**; on a computer only, it also offers **Stamp without them**. This changes approved desktop behavior: the lead of the letterhead and watermark messages in APP-FLOW §2.6, TRD §5.5.6 and §5.5.8, check W3 and two README paragraphs. Trade-off: one more step on a computer when a file was left out on purpose, versus a branded PDF without its letterhead or logo that looks finished. Not chosen: stopping on phones and tablets only (no desktop change, but the same kit would then stamp differently on a computer), and no **Stamp without them** anywhere (the strictest; a computer user would have to fix the kit first).
+8. **Overwrite original on phones and tablets? (D41)** Answered: not offered there; the stamp always writes a new file, whatever the synced setting says (2.4). Trade-off: someone who overwrites on a computer gets a new file on a phone and tidies up by hand, versus an overwrite that the system may end halfway through, two devices that overwrite one synced file, and a stamp drawn twice.
 
 ## Follow-up doc changes
 
