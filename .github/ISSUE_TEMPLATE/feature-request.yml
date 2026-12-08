@@ -37,7 +37,7 @@ body:
         - Windows
         - macOS
         - Linux
-        - Mobile (not supported yet)
+        - iOS or Android
     validations:
       required: false
   - type: checkboxes

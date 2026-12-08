@@ -7,9 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Phones and tablets: stamp a PDF that is already in the vault on iPhone, iPad and Android ([ADR-0011](docs/decisions/0011-mobile-support-from-0-3-0.md)); the manifest no longer says desktop only. PDFs over 10 MB or 200 pages are refused there with a message, and above 5 MB the preview and the overlap check are skipped with a note. <!-- device numbers: provisional until task 12.1 --> Files from outside the vault (**Stamp a PDF from disk…** and the pickers that read from disk) stay computer only. See the README section "Phones and tablets".
+- On phones and tablets, the overlap check and the preview stop when Obsidian goes to the background, and run again on return. A pause switch (`MOBILE_STAMPING_ENABLED` in `src/obsidian/mobile.ts`) lets a patch release pause stamping on phones and tablets without touching computers.
+- For developers: `npm run build` now also runs `npm run check:mobile-syntax` (`scripts/check-mobile-syntax.mjs`), which fails the build when `main.js` contains a regex lookbehind, because older iOS versions cannot parse one and the whole plugin would not load.
+
 ### Changed
 
-- Docs: the 0.3.0 mobile design is approved ([ADR-0011](docs/decisions/0011-mobile-support-from-0-3-0.md), decisions D33 to D41) and applied to the PRD, APP-FLOW, TRD, IMPLEMENTATION-PLAN, TESTING-GUIDE and RELEASE docs. ADR-0003 is superseded. The device numbers {P1} to {P5} are still to be measured. No code change.
+- A kit file that is missing or cannot be used (the logo, the watermark image or a letterhead) now stops the stamp on every platform, and the dialog names it and the reason, with **Retry** and **Edit kit…**. Before, the stamp went ahead without it and only a warning said so. On a computer, **Stamp without them** stamps as before and the result notice lists the files.
+- On phones and tablets, the "Large PDF" question above 50 MB is replaced by the limits above.
+- **Offer to stamp new PDFs** and **Allow overwriting the original** have no effect on phones and tablets; the stamp always writes a new file there. The settings tab shows their synced values, disabled.
+- Docs: the 0.3.0 mobile design is approved ([ADR-0011](docs/decisions/0011-mobile-support-from-0-3-0.md), decisions D33 to D41) and applied to the PRD, APP-FLOW, TRD, IMPLEMENTATION-PLAN, TESTING-GUIDE and RELEASE docs. ADR-0003 is superseded.
+
+### Fixed
+
+- Settings that sync changes are reloaded (`onExternalSettingsChange`), so a device no longer writes its old values back over a change made on another device.
 
 ## [0.2.1] - 2026-12-07
 

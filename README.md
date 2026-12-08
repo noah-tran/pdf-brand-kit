@@ -11,7 +11,7 @@ PDF Brand Kit is an Obsidian plugin that stamps a reusable brand kit onto a PDF.
 ## Requirements
 
 - Obsidian 1.13.0 or later.
-- Desktop only for now. Mobile support may follow after testing on devices.
+- Obsidian on a computer, and from 0.3.0 on iPhone, iPad and Android phones and tablets. On phones and tablets the plugin stamps PDFs that are already in the vault, within the limits under [Phones and tablets](#phones-and-tablets).
 
 ## Install
 
@@ -34,7 +34,7 @@ The check succeeds only when the file was built from this repository by the rele
 2. Export a note to PDF with Obsidian's built-in **Export to PDF** or with your export plugin. Save the PDF inside the vault.
 3. Run **Stamp with brand kit** on the PDF: right-click it in the file explorer and choose **Stamp with brand kit…**, or use the command palette. Check the preview and press **Stamp**.
 
-The result is saved as `<name> (branded).pdf` in the same folder. You can turn on **Offer to stamp new PDFs** in the settings to get a notice with a Stamp button whenever a new PDF appears in the vault.
+The result is saved as `<name> (branded).pdf` in the same folder. On a computer, you can turn on **Offer to stamp new PDFs** in the settings to get a notice with a Stamp button whenever a new PDF appears in the vault.
 
 ### Margins and overlap
 
@@ -164,7 +164,7 @@ See [ADR-0007](docs/decisions/0007-shrink-content-with-a-wrapped-transform.md) f
 The kit editor's Watermark section has a text watermark and an optional image watermark.
 
 - **Text:** a diagonal watermark with the kit's text, size, color, opacity and angle. Placeholders are allowed.
-- **Image:** a PNG or JPG in the kit's `assets/` folder replaces the text. It is drawn at the center of the visible page, at the watermark angle and opacity, with a width of **Image width (% of page)** (5 to 100) of the visible page width. A PNG keeps its transparency. Choose **Choose from vault…** or **Import from disk…**: the image is copied into `assets/`. An image path outside `assets/` shows a warning, because a kit export would leave that file out. If the image is missing or cannot be read, the stamp goes ahead without a watermark and the dialog says so.
+- **Image:** a PNG or JPG in the kit's `assets/` folder replaces the text. It is drawn at the center of the visible page, at the watermark angle and opacity, with a width of **Image width (% of page)** (5 to 100) of the visible page width. A PNG keeps its transparency. Choose **Choose from vault…** or, on a computer, **Import from disk…**: the image is copied into `assets/`. An image path outside `assets/` shows a warning, because a kit export would leave that file out. If the image is missing or cannot be read, the dialog names it and does not stamp (see [Missing kit files](#missing-kit-files)).
 - **Watermark on the first page:** turn it off to hide the watermark (text or image) on page 1 only. A note can do the same with `brand-first-page-watermark`.
 
 A kit without an image keeps the 0.1 text watermark unchanged. The watermark is drawn over the letterhead and the page content, and the cover page gets it too when the watermark is on.
@@ -181,7 +181,7 @@ A letterhead is a page of a PDF, such as a design with a logo, an address bar an
 
 In the kit editor's **Letterhead** section:
 
-- **Letterhead PDF:** the template for every page. Pick a PDF from the vault or from disk; it is copied into the kit's `assets/` folder. Only page 1 of the file is used. The editor shows the template's size and page count, for example "A4 portrait (210 × 297 mm), 1 page".
+- **Letterhead PDF:** the template for every page. Pick a PDF from the vault or, on a computer, from disk; it is copied into the kit's `assets/` folder. Only page 1 of the file is used. The editor shows the template's size and page count, for example "A4 portrait (210 × 297 mm), 1 page".
 - **First-page letterhead PDF:** an optional second template for page 1. Without it, page 1 uses **Letterhead PDF**.
 - **Letterhead on the first page:** turn it off for no letterhead on page 1. A note can do the same with `brand-first-page-letterhead`.
 - **When sizes differ:** **Fit** (the default) scales the template to fit the page and centers it, without distortion. **Stretch** fills the visible page. Either way the template's own rotation and crop box (the visible area the PDF defines for the page) are honored.
@@ -189,7 +189,7 @@ In the kit editor's **Letterhead** section:
 
 Rules and limits:
 
-- The editor refuses to save a template that is missing, password-protected, empty on its first page, or unreadable, and shows the reason next to the picker. A template that becomes unusable later (for example a file changed outside the editor) is skipped when stamping, with a warning that names the reason. A template you just picked that cannot be used is removed from `assets/` at once, the field is cleared and a notice gives the reason; a file already in the kit keeps its error next to the picker.
+- The editor refuses to save a template that is missing, password-protected, empty on its first page, or unreadable, and shows the reason next to the picker. A template that becomes unusable later (for example a file changed outside the editor) stops the stamp, and the dialog names it and the reason (see [Missing kit files](#missing-kit-files)). A template you just picked that cannot be used is removed from `assets/` at once, the field is cleared and a notice gives the reason; a file already in the kit keeps its error next to the picker.
 - If the template's proportions differ from the page, one warning names the affected pages.
 - Content shrink does not scale the letterhead. To keep body text clear of the letterhead's art, turn on Make room and set the space at the top and bottom.
 - The cover page never gets a letterhead.
@@ -221,7 +221,7 @@ See the [cover page design](docs/TRD.md#559-cover-page-f23).
 
 The stamp dialog previews the stamped PDF, any page of it. Use the arrow buttons under the preview (Previous page and Next page, with "Page 2 of 41" between them). The page numbers in overlap warnings are links that show that page. Changing the kit or the shrink switch stamps again and keeps the current page when it still exists. Note properties are read when the dialog opens, so close and reopen it after you change them.
 
-The preview is skipped for PDFs larger than 10 MB. If the preview cannot be drawn, the dialog shows "Preview unavailable" and you can still stamp.
+The preview is skipped for PDFs larger than 10 MB (on phones and tablets, see [Phones and tablets](#phones-and-tablets)). If the preview cannot be drawn, the dialog shows "Preview unavailable" and you can still stamp.
 
 ### Overlap check
 
@@ -238,6 +238,10 @@ Before you stamp, the plugin looks for existing text where the header, footer or
 ### Header and footer fit
 
 The stamp also checks its own header and footer. If the items of a row (the left, center and right text, and the logo) overlap each other or run past the page edge, for example because of a long `{title}` or `{file}` or on a narrow page such as A6, the dialog shows one warning per band with a page list: "Header items overlap or run past the page edge on pages 1–4. Shorten the text or use a smaller font size." The page numbers are links that show that page. Nothing is moved or shortened. Text width is measured as it is drawn, without kerning. For a PDF over 10 MB, and for **Stamp** on the new-PDF notice when it stamps without opening the dialog, the warning appears only in the result notice.
+
+### Missing kit files
+
+If a file the kit uses (the logo, the watermark image or a letterhead) is not in the vault, is empty, or cannot be read, the dialog names it, says why, and does not stamp. This often means that sync has not brought the file to this device yet: wait, then press **Retry**. Otherwise, press **Edit kit…** to pick the file again or clear the field. On a computer you can also press **Stamp without them** to stamp without those files, as earlier versions did; the result notice lists them.
 
 ## Password-protected PDFs
 
@@ -278,6 +282,18 @@ See the [design notes](docs/TRD.md#555-signed-pdfs-f20).
 
 The stamp's own drawing (header, footer, page numbers, logo, rule, watermark and letterhead) is marked as an artifact. Screen readers and tagged-PDF tools skip it, and a tagged PDF keeps its structure tree. The text of a generated cover page is not tagged (see Limitations).
 
+## Phones and tablets
+
+From 0.3.0, PDF Brand Kit works in Obsidian on iPhone, iPad and Android. You stamp a PDF that is already in the vault, with a kit in the vault: long-press the PDF in the file explorer and choose **Stamp with brand kit…**, or use a stamp command. Password-protected and signed PDFs, the letterhead, the cover and every other kit setting work as on a computer, and so do the kit editor, kit export and import, and content blocks.
+
+- **Limits.** A phone has less memory than a computer, and a stamp that runs out of memory makes the app reload. So on phones and tablets, a PDF larger than 10 MB or with more than 200 pages is not stamped. <!-- device numbers: provisional until task 12.1 --> The dialog says so before it reads the file (for the page count, before it asks for a password). Stamp such a PDF on a computer.
+- **Preview and overlap check.** For PDFs larger than 5 MB, the dialog skips the preview and the overlap check and says so. Check the stamped file before you send it. On a device where the plugin cannot use Obsidian's PDF reader, the dialog says that the preview and the overlap check are not available, and you can still stamp. <!-- device numbers: provisional until task 12.1 -->
+- **On a computer only:** **Stamp a PDF from disk…**, picking a logo, image, letterhead or kit file from outside the vault, and the settings **Offer to stamp new PDFs** and **Allow overwriting the original**. On a phone or tablet those two settings have no effect and cannot be changed: a PDF that sync brings in does not show a notice there, and the stamp always writes a new file. On your computer they keep working.
+- **Kit files and sync.** If a kit's logo, watermark image or letterhead has not reached the device yet, the dialog names it and does not stamp. Wait for sync, then press **Retry**.
+- **Switching apps.** If you switch to another app while the dialog checks the PDF, the check and the preview stop to save memory and start again when you come back. A stamp that has started goes on, but keep Obsidian open until it is done: if the system closes Obsidian meanwhile, the stamp is lost. The original is never changed on a phone or tablet.
+- **Synced vaults.** If your vault syncs its plugin folder (`.obsidian/plugins`), updating the plugin on a computer also turns it on on your phones and tablets at their next start. Use the same plugin version on every device (see [Compatibility](#compatibility)). The plugin's settings sync too, and a change made on one device is used on the others without a restart.
+- **Starting Obsidian.** The plugin reads no file when Obsidian starts. It works only when you run a command.
+
 ## Commands
 
 All commands appear in the command palette under "PDF Brand Kit".
@@ -286,7 +302,7 @@ All commands appear in the command palette under "PDF Brand Kit".
 | --- | --- |
 | Stamp current PDF with brand kit… | Opens the stamp dialog for the PDF you are viewing. |
 | Stamp a PDF… | Choose a PDF from the vault, then open the stamp dialog. |
-| Stamp a PDF from disk… | Choose a PDF anywhere on your computer; the stamped copy is saved in a vault folder you choose. |
+| Stamp a PDF from disk… | Choose a PDF anywhere on your computer; the stamped copy is saved in a vault folder you choose. Computer only. |
 | Stamp the latest PDF export… | Opens the stamp dialog for the most recent PDF created since Obsidian started. It does not stamp directly. |
 | Create brand kit | Creates a kit folder with defaults and opens the editor. |
 | Edit brand kit… | Opens the editor for a kit. |
@@ -306,13 +322,13 @@ A content block is a Markdown note in a kit's `blocks/` folder, for example a di
 
 **Export brand kit to file…** writes one file, `<kit name>.brandkit.json`, to the vault root. It holds the kit properties, the notes text, the files in `assets/` (the logo, the watermark image and the letterhead PDFs) and the notes in `blocks/` (up to 20 MB). Send the file to someone else, or put it in another vault. A kit over 20 MB, or with a file name the importer would refuse, is not exported. The export notice names files that were left out because they are missing or outside the `assets/` folder.
 
-**Import brand kit from file…** reads a `.brandkit.json` file from the vault or from disk. If a kit with the same name already exists, you can **Replace** it or **Keep both**. Replacing keeps the existing kit's folder name, so a default kit or a `brand` property that points to it keeps working.
+**Import brand kit from file…** reads a `.brandkit.json` file from the vault or, on a computer, from disk. If a kit with the same name already exists, you can **Replace** it or **Keep both**. Replacing keeps the existing kit's folder name, so a default kit or a `brand` property that points to it keeps working.
 
 A package from 0.2.0 carries kit schema 2. Plugin versions before 0.2.0 refuse it.
 
 ## Importing Rhino PDF Export themes
 
-**Import Rhino PDF Export theme…** lists the themes in `.obsidian/rhino-pdf-themes.json` (when that file exists) and any JSON theme file in your vault, or lets you pick a file from disk. Each chosen theme becomes a kit. These fields are converted:
+**Import Rhino PDF Export theme…** lists the themes in `.obsidian/rhino-pdf-themes.json` (when that file exists) and any JSON theme file in your vault, or, on a computer, lets you pick a file from disk. Each chosen theme becomes a kit. These fields are converted:
 
 - colors (primary and accent become the primary and secondary colors),
 - the logo, which is copied into the kit when the file exists in your vault, and the logo height,
@@ -327,8 +343,8 @@ Fields the importer does not convert, such as cover page, table of contents, bod
 - **Kits root folder:** the vault folder that holds the kits. Default `Brand kits`.
 - **Default kit:** used when a PDF has no `brand` property.
 - **Output name suffix:** added to the stamped file name. Default: a space and "(branded)".
-- **Offer to stamp new PDFs:** show a notice with a Stamp button when a PDF is created in the vault.
-- **Allow overwriting the original:** adds an **Overwrite original** switch to the stamp dialog. The original is replaced. A temporary `.brandkit-backup` copy of the original is kept only until the write has succeeded, then moved to the trash, following Obsidian's **Deleted files** setting. The switch is disabled for signed and password-protected PDFs, which are always stamped to a new file.
+- **Offer to stamp new PDFs:** show a notice with a Stamp button when a PDF is created in the vault. Computer only: on phones and tablets this setting has no effect.
+- **Allow overwriting the original:** adds an **Overwrite original** switch to the stamp dialog. Computer only: on phones and tablets this setting has no effect, and the stamp always writes a new file. The original is replaced. A temporary `.brandkit-backup` copy of the original is kept only until the write has succeeded, then moved to the trash, following Obsidian's **Deleted files** setting. The switch is disabled for signed and password-protected PDFs, which are always stamped to a new file.
 
 ## Compatibility
 
@@ -337,6 +353,7 @@ Kits, `.brandkit.json` packages and note properties written by any released vers
 - A version of the plugin opens a kit made with a newer version read-only, and can still stamp with it. Update the plugin on every device that uses the vault, so that you can edit such a kit.
 - **Duplicate** and **Export** keep every value of a kit made with a newer version, including settings this version does not know (the YAML quoting, list style and comments may change). **Import** refuses a kit package made with a newer version.
 - Older versions ignore `brand-*` properties they do not know. New overridable properties are always named `brand-` followed by the kit key.
+- Phones and tablets (from 0.3.0) read and write the same kits as computers. A phone on 0.3.0 and a computer on 0.2.x can share a vault.
 
 ## Limitations
 
@@ -362,7 +379,7 @@ Kits, `.brandkit.json` packages and note properties written by any released vers
 - Damaged or truncated PDFs are rejected with a message, and nothing is written.
 - The preview is skipped for PDFs larger than 10 MB. Stamping still works.
 - The stamp is drawn over the page (a letterhead under the page content, unless you choose **Over the content**). If the PDF already has text in the header or footer area, the dialog warns about the overlap and you can stamp anyway or shrink the content.
-- Desktop only for now.
+- **Phones and tablets.** PDFs over 10 MB or 200 pages cannot be stamped there, and above 5 MB there is no preview or overlap check. Files from outside the vault, the new-PDF notice and **Overwrite original** are for computers only. If the system ends Obsidian during a stamp, for example for lack of memory or while it is in the background, the stamp is lost and the original is unchanged. A kit file that sync delivered only in part may not be caught before the stamp. See [Phones and tablets](#phones-and-tablets). <!-- device numbers: provisional until task 12.1 -->
 - Obsidian 1.13.0 or later (`minAppVersion` 1.13.0). Older Obsidian versions keep the last release that supports them.
 
 ## Disclosures
@@ -372,7 +389,7 @@ Kits, `.brandkit.json` packages and note properties written by any released vers
 - **Files inside the vault.** Stamping writes a new PDF next to the original. With **Allow overwriting the original** on, the original is replaced and a temporary `.brandkit-backup` copy of the original is kept only until the write has succeeded, then moved to the trash, following Obsidian's **Deleted files** setting. Kit export writes a `.brandkit.json` file to the vault root. Picking a logo, watermark image or letterhead copies it into the kit's `assets/` folder. When the kit editor closes, a copy that the saved kit does not use (the editor was cancelled, or another file was picked) is moved to the trash, following Obsidian's **Deleted files** setting; so is a letterhead pick that was rejected, at once. A file that was already in `assets/` is never removed.
 - **Passwords.** The password of a protected PDF is used in memory for one stamp. It is not saved and not written to any file, and it is forgotten when the stamp dialog closes. The unlocked copy of the PDF is also kept only in memory.
 - **A mark in stamped PDFs.** From 0.2.1, every page the plugin stamps, and the cover it adds, carries an invisible mark in the page content (`/PDBK_Stamp`), so that a later version can recognize pages it has already stamped. The mark only says that the page was stamped with this plugin and whether it is the cover. It contains no kit name, file name, folder, date, plugin version or anything else from your vault, and the PDF's document properties are not changed. Tools that rebuild a PDF may remove the mark.
-- **Hidden vault files.** The Rhino theme import reads `.obsidian/rhino-pdf-themes.json` in your own vault if it exists. It can also read a theme file that you pick from disk.
+- **Hidden vault files.** The Rhino theme import reads `.obsidian/rhino-pdf-themes.json` in your own vault if it exists. On a computer, it can also read a theme file that you pick from disk.
 
 ## Third-party software
 
