@@ -205,7 +205,7 @@ describe('the settings tab', () => {
       it(`${name} on a phone or tablet: shows the synced value (${synced}), disabled, with the note of APP-FLOW`, () => {
         const { row } = tabFor({ [key]: synced });
         const item = row(name);
-        expect(item?.control).toBeUndefined(); // a render row: the declarative control has no disabled state
+        expect(item?.control).toBeUndefined(); // a render row (TRD §6.7)
         expect(item?.desc).toBe(desc);
         const setting = renderRow(item!);
         expect(setting.name).toBe(name);

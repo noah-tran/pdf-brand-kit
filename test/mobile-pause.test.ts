@@ -80,7 +80,7 @@ function pluginOf(v: Vault) {
 describe('the switch', () => {
   it('is on in this release', () => {
     expect(MOBILE_STAMPING_ENABLED).toBe(true);
-    expect(stampingPaused()).toBe(false); // the real rule with the real switch, on a phone
+    expect(stampingPaused()).toBe(false); // the wrapper above: the real rule, with the mocked platform (a phone) and the mocked switch (on by default)
   });
 
   it('pauses only a phone or tablet with the switch off', () => {

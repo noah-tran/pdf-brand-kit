@@ -17,6 +17,12 @@ A running try-and-fail log recorded during development and **Stage 7 (Post-relea
 
 <!-- Add newest entries at the top -->
 
+### 2026-12-09 — The declarative settings control does have a disabled state
+
+- **What we tried:** in task 12.5 (the two computer-only settings rows on phones and tablets), we assumed that the declarative `control` of `getSettingDefinitions()` has no way to show a disabled toggle, so we wrote `render` rows with `setDisabled(true)` (TRD §6.7 says so, marked [inferred]).
+- **What happened:** the B3 review found `disabled?: boolean | (() => boolean)` in `SettingControlBase` of `obsidian.d.ts`, `@since 1.13.0`. That is our `minAppVersion` (ADR-0005), not above it, so the declarative toggle could have been used. The `render` rows still work and are covered by tests, so the code stays.
+- **What we do now:** read `obsidian.d.ts` for an option before we write that it does not exist, and record such claims as facts only after the check. A later cleanup may replace the two `render` rows with `control: { type: 'toggle', key, disabled: true }` (and fix the sentence in TRD §6.7, which needs the owner's approval).
+
 ### 2026-12-07 — Reading Obsidian toggles in a scripted live test
 
 - **What we tried:** in the 0.2.0 post-release smoke test, set the kit editor's toggles through the debugging protocol and read their state from `input.checked`.

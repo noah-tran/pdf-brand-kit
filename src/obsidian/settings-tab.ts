@@ -67,8 +67,8 @@ export class BrandKitSettingTab extends PluginSettingTab {
             desc: 'Added to the file name of a stamped PDF, for example "report (branded).pdf".',
             control: { type: 'text', key: 'outputSuffix', placeholder: DEFAULT_SETTINGS.outputSuffix },
           },
-          // The two computer-only rows. On a phone or tablet they show the synced value, disabled, with a note: the
-          // declarative `control` has no disabled state, so there they are `render` rows (TRD §6.7).
+          // The two computer-only rows. On a phone or tablet they show the synced value, disabled, with a note: they are
+          // `render` rows (TRD §6.7).
           Platform.isMobileApp
             ? this.disabledToggleRow('Offer to stamp new PDFs', OFFER_ROW_MOBILE_DESC, 'offerToStampNewPdfs')
             : {

@@ -528,7 +528,7 @@ describe('a kit file problem found by the stamp while the overlap check runs (re
   });
 });
 
-describe('a stamp error that is not a kit file problem (a computer, as in 0.2.1; review note N1 of 12.5)', () => {
+describe('a stamp error that is not a kit file problem (a computer, as in 0.2.1; B2 review note N1)', () => {
   it('keeps the overlap check running, with its progress line, and shows the error', async () => {
     desktop();
     probes.stampFails = 'boom';
