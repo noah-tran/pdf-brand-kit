@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Added
 
-- Phones and tablets: stamp a PDF that is already in the vault on iPhone, iPad and Android ([ADR-0011](docs/decisions/0011-mobile-support-from-0-3-0.md)); the manifest no longer says desktop only. PDFs over 10 MB or 200 pages are refused there with a message, and above 5 MB the preview and the overlap check are skipped with a note. <!-- device numbers: provisional until task 12.1 --> Files from outside the vault (**Stamp a PDF from disk…** and the pickers that read from disk) stay computer only. See the README section "Phones and tablets".
+- Phones and tablets: stamp a PDF that is already in the vault on iPhone, iPad and Android ([ADR-0011](docs/decisions/0011-mobile-support-from-0-3-0.md)); the manifest no longer says desktop only. PDFs over 10 MB or 200 pages are refused there with a message, and above 5 MB the preview and the overlap check are skipped with a note. <!-- device numbers: set without device measurement for 0.3.0; revisit after task 12.1 --> Files from outside the vault (**Stamp a PDF from disk…** and the pickers that read from disk) stay computer only. See the README section "Phones and tablets".
 - On phones and tablets, the overlap check and the preview stop when Obsidian goes to the background, and run again on return.
 - For developers: a pause switch (`MOBILE_STAMPING_ENABLED` in `src/obsidian/mobile.ts`) lets a patch release pause stamping on phones and tablets without touching computers.
 - For developers: `npm run build` now also runs `npm run check:mobile-syntax` (`scripts/check-mobile-syntax.mjs`), which fails the build when `main.js` contains a regex lookbehind, because older iOS versions cannot parse one and the whole plugin would not load.
@@ -18,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A kit file that is missing or cannot be used (the logo, the watermark image or a letterhead) now stops the stamp on every platform, and the dialog names it and the reason, with **Retry** and **Edit kit…**. Before, a missing or empty logo, and a watermark image or letterhead that could not be used, were left out and the stamp went ahead (mostly with a warning), and a logo that could not be read as an image made the whole stamp fail. On a computer, **Stamp without them** leaves such files out and stamps, and the result notice lists them (an empty logo or watermark image is left out without a note).
 - On phones and tablets, the "Large PDF" question above 50 MB is replaced by the limits above.
+- The limits of 10 MB, 200 pages and 5 MB were set without measurement on real devices; measured values replace them in a later patch ([ADR-0011](docs/decisions/0011-mobile-support-from-0-3-0.md), note of 2026-12-10).
 - **Offer to stamp new PDFs** and **Allow overwriting the original** have no effect on phones and tablets; the stamp always writes a new file there. The settings tab shows their synced values, disabled.
 - Docs: the 0.3.0 mobile design is approved ([ADR-0011](docs/decisions/0011-mobile-support-from-0-3-0.md), decisions D33 to D41) and applied to the PRD, APP-FLOW, TRD, IMPLEMENTATION-PLAN, TESTING-GUIDE and RELEASE docs. ADR-0003 is superseded.
 

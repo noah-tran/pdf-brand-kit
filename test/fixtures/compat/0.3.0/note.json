@@ -1,0 +1,17 @@
+{
+  "title": "Sample note",
+  "brand": "Sample Kit",
+  "brand-header-left": "Client A",
+  "brand-footer-right": "",
+  "brand-watermark": "true",
+  "brand-page-numbers": true,
+  "brand-first-page-header": "true",
+  "brand-header-size": 14,
+  "brand-foo": "x",
+  "brand-cover": true,
+  "brand-cover-title": [
+    "Annual",
+    "Report"
+  ],
+  "brand-shrink-content": "false"
+}

@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-07 (0.2.1 sections); Project owner, 2026-12-08 (0.3.0 sections)
-Last updated: 2026-12-09
-Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10), approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 plan, unchanged. 2026-12-07 added §4 "Release 0.2.1" (milestone M11); the former §4 "Done when" is now §5; approved by the owner on 2026-12-07. 2026-12-08 added §5 "Release 0.3.0" (milestone M12); the former §5 "Done when" is now §6; approved by the owner on 2026-12-08. 2026-12-08 (owner ruling, after the approval) the §5 Gate lets code tasks 12.2 onward start before the device numbers are measured, and task 12.1 fills {P1} to {P5} in before the release candidate (12.11); task 12.1 gains a Status line and its approval criterion is ticked. The Gate now says where the code reads each number ({P1} to {P3} from `src/core/mobile-limits.ts`, {P4} from the per-platform flags of `pdf-preview.ts`, {P5} as the check M3 budget), that "Depends on: 12.1" means the approval part, that code tasks are accepted with the provisional values and re-checked when the numbers arrive, and that the README limits of task 12.10 are written then. The 0.3.0 "Done when" item is ticked. 2026-12-09 ticked the acceptance criteria of tasks 12.2 to 12.7, 12.9, 12.10, 12.13 and 12.14 that the code and the tests meet; the criteria that name a device number ({P1} to {P3}) or a device result stay open until task 12.1 fills them in, as do the conditional criterion of 12.14 (check M18) and the first criterion of 12.10 (its README and CHANGELOG limits are provisional).
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-07 (0.2.1 sections); Project owner, 2026-12-08 (0.3.0 sections); Project owner, 2026-12-10 (release without the device run)
+Last updated: 2026-12-10
+Change log: 2026-12-05 added §3 "Release 0.2.0" (milestones M8 to M10), approved by the owner on 2026-12-05; §1 and §2 are the approved v0.1 plan, unchanged. 2026-12-07 added §4 "Release 0.2.1" (milestone M11); the former §4 "Done when" is now §5; approved by the owner on 2026-12-07. 2026-12-08 added §5 "Release 0.3.0" (milestone M12); the former §5 "Done when" is now §6; approved by the owner on 2026-12-08. 2026-12-08 (owner ruling, after the approval) the §5 Gate lets code tasks 12.2 onward start before the device numbers are measured, and task 12.1 fills {P1} to {P5} in before the release candidate (12.11); task 12.1 gains a Status line and its approval criterion is ticked. The Gate now says where the code reads each number ({P1} to {P3} from `src/core/mobile-limits.ts`, {P4} from the per-platform flags of `pdf-preview.ts`, {P5} as the check M3 budget), that "Depends on: 12.1" means the approval part, that code tasks are accepted with the provisional values and re-checked when the numbers arrive, and that the README limits of task 12.10 are written then. The 0.3.0 "Done when" item is ticked. 2026-12-09 ticked the acceptance criteria of tasks 12.2 to 12.7, 12.9, 12.10, 12.13 and 12.14 that the code and the tests meet; the criteria that name a device number ({P1} to {P3}) or a device result stay open until task 12.1 fills them in, as do the conditional criterion of 12.14 (check M18) and the first criterion of 12.10 (its README and CHANGELOG limits are provisional). 2026-12-10 (owner decision, given in chat) 0.3.0 is released without the 7-day release-candidate run and without the device measurements of task 12.1, by the decision recorded in ADR-0011 (note of 2026-12-10): the shipped limits are the provisional constants of the code, listed in TRD §6.2, and the {P1} to {P5} symbols stay as the derivation rules. Tasks 12.1 and 12.11 are deferred to after the release; task 12.12 is done (release prepared 2026-12-10), with its device-dependent criteria left open; approved by the owner on 2026-12-10.
 
 # Implementation Plan — Brand Kit
 
@@ -647,7 +647,7 @@ Approved by the owner on 2026-12-08 with [ADR-0011](decisions/0011-mobile-suppor
 
 #### Task 12.1: Owner approval, device results and numbers
 
-- **Status:** Partly done. Owner approval done on 2026-12-08 (ADR-0011, the 0.3.0 sections and decisions D33 to D41, and the edits to the Approved docs, applied that day). The device numbers {P1} to {P5} are pending: they stay as named placeholders and are filled from the owner's spike runs before the release candidate (task 12.11).
+- **Status:** Deferred to after the 0.3.0 release, by the owner's decision of 2026-12-10 (ADR-0011). Partly done: owner approval done on 2026-12-08 (ADR-0011, the 0.3.0 sections and decisions D33 to D41, and the edits to the Approved docs, applied that day). The device numbers {P1} to {P5} are pending: they stay as named placeholders and are filled from the owner's spike runs before the release candidate (task 12.11). 0.3.0 ships the provisional constants (TRD §6.2); the measured values replace them in a later patch.
 - **Tier:** `user` (approval and devices), then `orchestrator` (records the results)
 - **Depends on:** the 0.3.0 proposal; the spike build
 - **Scope / files:** ADR-0011; the 0.3.0 sections of the six lifecycle docs; the tables of TRD §6.1 and §6.2; `docs/decisions/0003-desktop-only-first-release.md` (status); `docs/decisions/README.md`; `AGENTS.md` (project facts)
@@ -752,6 +752,7 @@ Approved by the owner on 2026-12-08 with [ADR-0011](decisions/0011-mobile-suppor
 
 #### Task 12.11: Device checks and the release candidate
 
+- **Status:** Deferred to after the 0.3.0 release, by the owner's decision of 2026-12-10 (ADR-0011). If the checks find a problem, the fix is a patch release; for a serious problem, the pause switch (D39) ships in 0.3.1.
 - **Tier:** `user`
 - **Depends on:** 12.10
 - **Scope / files:** TESTING-GUIDE §4 (the device matrix, M1 to M20, U1 to U3) and check W3 on Windows and macOS; a release candidate build installed in the test vault on a computer and synced to the devices
@@ -763,12 +764,14 @@ Approved by the owner on 2026-12-08 with [ADR-0011](decisions/0011-mobile-suppor
 
 #### Task 12.12: Release 0.3.0
 
+- **Status:** Done (release prepared 2026-12-10). The owner released without task 12.11 and without the device numbers of task 12.1 (ADR-0011, note of 2026-12-10). Tag, release workflow and smoke test are still to do.
 - **Tier:** `fast-worker` and `user`
-- **Depends on:** 12.11
+- **Depends on:** 12.11 (waived by the owner on 2026-12-10)
 - **Scope / files:** `manifest.json`, `package.json`, `versions.json` (`"0.3.0": "1.13.0"`, unless 12.1 raised `minAppVersion`), `CHANGELOG.md`, the 0.3.0 release corpus (`npm run gen:compat`), the `docs/RELEASE.md` checklist
 - **Acceptance criteria:**
-  - [ ] Version 0.3.0 everywhere, with the CHANGELOG entries under `[0.3.0]`. CI is green. The 0.3.0 corpus is added and `npm run check:skew` passes.
-  - [ ] The RELEASE.md checklist is followed, including the smoke test on a phone.
+  - [x] Version 0.3.0 everywhere, with the CHANGELOG entries under `[0.3.0]`. The 0.3.0 corpus is added and `npm run check:skew` passes.
+  - [ ] CI is green on the release tag.
+  - [ ] The RELEASE.md checklist is followed, including the smoke test on a phone. (The 0.3.0 item of §2.1 is waived by the owner, 2026-12-10.)
 - **Verification:** the `docs/RELEASE.md` checklist
 
 #### Task 12.13: Missing or unusable kit files (every platform)

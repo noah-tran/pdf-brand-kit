@@ -1,8 +1,8 @@
 Status: Approved
 Owner: Project owner
-Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-07 (0.2.1 sections); Project owner, 2026-12-08 (0.3.0 sections)
-Last updated: 2026-12-08
-Change log: 2026-12-05 added §5 "Release 0.2.0", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 content, unchanged. 2026-12-05 added decisions D27 to D29, made by the owner after the 8.14 security review. 2026-12-07 added §6 "Release 0.2.1 and the road to 1.0.0" (decisions D30 to D32, requirements F25 and F26); the former §6 "Done when" is now §7; approved by the owner on 2026-12-07. 2026-12-08 added §7 "Release 0.3.0: phones and tablets" (decisions D33 to D41, requirements F27 to F35) and updated the §2.5 lead and item 11 and row D10 of §2.7 for ADR-0011; the former §7 "Done when" is now §8; approved by the owner on 2026-12-08.
+Approved by / date: Project owner, 2026-12-04 (v0.1 content); Project owner, 2026-12-05 (0.2.0 sections); Project owner, 2026-12-07 (0.2.1 sections); Project owner, 2026-12-08 (0.3.0 sections); Project owner, 2026-12-10 (note on D36)
+Last updated: 2026-12-10
+Change log: 2026-12-05 added §5 "Release 0.2.0", approved by the owner on 2026-12-05; sections 1 to 4 are the approved v0.1 content, unchanged. 2026-12-05 added decisions D27 to D29, made by the owner after the 8.14 security review. 2026-12-07 added §6 "Release 0.2.1 and the road to 1.0.0" (decisions D30 to D32, requirements F25 and F26); the former §6 "Done when" is now §7; approved by the owner on 2026-12-07. 2026-12-08 added §7 "Release 0.3.0: phones and tablets" (decisions D33 to D41, requirements F27 to F35) and updated the §2.5 lead and item 11 and row D10 of §2.7 for ADR-0011; the former §7 "Done when" is now §8; approved by the owner on 2026-12-08. 2026-12-10 added a note under the §7.1 decisions table: the owner released 0.3.0 without the D36 release-candidate run; approved by the owner on 2026-12-10.
 
 # Product Requirements Document (PRD) — Brand Kit
 
@@ -267,6 +267,8 @@ Approved by the owner on 2026-12-08 with [ADR-0011](decisions/0011-mobile-suppor
 | D39 | Rollback for phones and tablets | A pause switch in the code, shipped in a patch release. `isDesktopOnly` goes back to `true` only if the plugin cannot load on mobile at all. | ADR-0011 §2.5 |
 | D40 | Kit files that are missing or cannot be used | On every platform, the stamp stops before anything is written. The dialog names each file and why, with **Retry**, **Edit kit…** and **Cancel**; on a computer also **Stamp without them**, which stamps as 0.2.x did. | ADR-0011 §2.7, [TRD §6.10](TRD.md#610-missing-or-unusable-kit-files) |
 | D41 | **Overwrite original** on phones and tablets | Not offered there: the stamp always writes a new file, whatever the synced setting says. The setting keeps its value and its meaning on computers. | ADR-0011 §2.4 and §3 |
+
+Note on D36 (2026-12-10): the owner released 0.3.0 without the 7-day release-candidate run, by a decision of that day ([ADR-0011](decisions/0011-mobile-support-from-0-3-0.md)). The device checks run after the release.
 
 ### 7.2 Scope of 0.3.0
 

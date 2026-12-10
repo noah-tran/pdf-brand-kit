@@ -225,3 +225,10 @@ The exact edits to the PRD, APP-FLOW, TRD, IMPLEMENTATION-PLAN, TESTING-GUIDE, R
 - ADR-0003's status becomes "Superseded by ADR-0011 (from 0.3.0)".
 - Both index rows in [README.md](README.md) change.
 - The project facts line in AGENTS.md names this ADR.
+
+## Note of 2026-12-10: 0.3.0 released without the device run
+
+On 2026-12-10 the owner decided in chat to release 0.3.0 now. This overrides two things: decision D36 (the release candidate runs for at least 7 days on every test device, §2.6 above) and the 0.3.0 item of [RELEASE.md §2.1](../RELEASE.md#21-pre-release-checklist) (the device checks and the skew checks of TESTING-GUIDE §4, and no {P placeholder left in the docs). The status stays Accepted.
+
+- **Shipped values.** The five values are the provisional constants of the code, set without device measurement: P1 = 10 MB (MOBILE_MAX_BYTES), P2 = 200 pages (MOBILE_MAX_PAGES), P3 = 5 MB (MOBILE_CHECK_MAX_BYTES), P4 = pdf.js is tried on every platform (PDFJS_PLATFORM_FLAGS, all true), P5 = start-time budget not measured. They are listed in [TRD §6.2](../TRD.md#62-device-limits), and the {P1} to {P5} symbols in the docs keep defining the derivation rules.
+- **Follow-up.** The measurements of task 12.1, the TESTING-GUIDE §4 device checks and the release-candidate run (task 12.11) move to after the release. If they find a problem, the fix is a patch release. For a serious problem, the pause switch of 2.5 (D39) ships in 0.3.1. The measured values replace the shipped ones in a later patch once task 12.1 is done.
